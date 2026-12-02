@@ -495,9 +495,7 @@ def test_the_passive_correction_is_planned_with_the_moving_rest():
     assert violation([]) > 1e-3  # and without the stage it is another controller
 
 
-def test_a_collocation_and_an_mpc_plan_the_moving_rest():
-    from virtualmodelcontrol.control import underactuated as ua
-
+def test_a_collocation_plans_the_moving_rest():
     arm, system = _arm_reach()
     tip, q0 = arm.point("tip"), np.array([0.3, 0.3, 0.3])
     problem = opt.Problem(system, rest="moving")
@@ -505,21 +503,6 @@ def test_a_collocation_and_an_mpc_plan_the_moving_rest():
     problem.add(opt.Cost(tip - [0.45, 0.15, 0.0], 1.0, name="reach"))
     result = problem.solve()
     assert result.converged and np.isfinite(result.q).all()
-    # an MPC that plans the stiffness of the spring, applied to the controller that runs
-    problem = opt.Problem(system, rest="moving")
-    # 2.5 ms steps: with 10 ms ones the plan of either rest does not converge
-    problem.add(opt.Shooting(q0, 0.5, 6, steps=["ctrl.reach.stiffness"], substeps=40))
-    problem.add(opt.Cost(tip - [0.45, 0.15, 0.0], 1.0, name="reach"))
-    problem.add(opt.Effort(0.01))
-    mpc = opt.MPC(problem)
-    controller = ua.controller(vmc.compile(system, runtime=["ctrl.reach.stiffness"]), "frozen",
-                               rest="moving")  # fmt: skip
-    B = np.asarray(arm.actuation.params["B"].value)
-    meas = vmc.Signals(0.0, motor_position=B.T @ q0, motor_velocity=np.zeros(2))
-    controller.reset(0.0, meas)
-    controller.step(0.0, meas)
-    jump = mpc.step(controller, q0, np.zeros(3), latency=0.0)
-    assert mpc.applied and np.isfinite(jump)
 
 
 def test_the_moving_rest_of_a_plan_balances_with_the_robot_params_of_the_solve():

@@ -14,12 +14,13 @@ from .terms import Term
 
 
 class TankBudget(Term):
-    """The Params that step in a ``Shooting`` are changed within the energy of a ``Tank``.
+    """The Params that step in a ``Shooting``, or that a ``QuasiStatic`` tunes, are changed within
+    the energy of a ``Tank``.
 
     Changing them at the start of an interval gives the controller's energy a jump (``Tank.set``
     pays it from the tank, a step that releases energy refills it). The plan tracks the level of
     the tank interval by interval, from ``level`` [J] now (the Param ``tank.level``, a parameter
-    of each solve in a receding-horizon controller), and keeps it at least zero. With ``refill``
+    of each solve when it is declared one), and keeps it at least zero. With ``refill``
     the energy that the controller's own dampers take refills it, as ``Tank.step`` does. The
     tank's capacity is not planned.
     """
@@ -36,7 +37,9 @@ class TankBudget(Term):
         """Add the level of each interval as a variable, and its balance as constraints."""
         trajectory = builder.trajectory
         if not isinstance(trajectory, ShootingTrajectory):
-            raise ValueError(f"{self.name!r} needs a Shooting: the Params must step")
+            raise ValueError(
+                f"{self.name!r} needs a Shooting or a QuasiStatic: the Params must step"
+            )
         compiled = builder.compiled
         count = len(trajectory.params)
         start = float(self._level.param.value[0])

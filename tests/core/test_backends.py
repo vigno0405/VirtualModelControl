@@ -102,6 +102,7 @@ def test_the_dynamics_of_a_crawler_with_its_contacts_and_a_floating_body_agree()
     for name, args in {
         "forward": (q, v, u, p, t),
         "residual": (q, v, a, u, p, t),
+        "forces": (q, v, u, p, t),
         "mass": (q, p),
         "energy": (q, v, p, t),
         "power": (q, v, u, p, t),

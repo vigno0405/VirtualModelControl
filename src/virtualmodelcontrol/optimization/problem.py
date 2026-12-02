@@ -24,8 +24,8 @@ WARM_START = ("q", "v", "a", "z", "horizon", "params", "steps")
 class Problem:
     """Optimize the Params of a ``VirtualMechanismSystem`` over a planned motion.
 
-    Add a ``Collocation``, a ``Shooting`` or an ``Equilibrium`` and terms (``Effort``, ``Cost``,
-    ``Bound``). ``free`` chooses the Params
+    Add a ``Collocation``, a ``Shooting``, a ``QuasiStatic`` or an ``Equilibrium`` and terms
+    (``Effort``, ``Cost``, ``Bound``). ``free`` chooses the Params
     to optimize (bounds and scale come from the Param) and ``parameter`` the ones set at every
     solve (references, say). The program is built at the first ``solve`` and kept: the values of
     those Params and the bounds of the free ones are read again at every solve, every other Param
@@ -78,7 +78,6 @@ class Problem:
                     f"{type(stage).__name__} has no symbolic form: it cannot be in a plan"
                 )
         self.solver = solver
-        self._solver_before_rti: str | None = None  # what an MPC with ``rti`` replaced
         self.options: dict[str, Any] = dict(options or {})
         self.params = ParamSet()
         for name, param in system.params.items():
@@ -95,17 +94,18 @@ class Problem:
         self._iteration = 0
 
     def add(self, block: Any) -> Any:
-        """Add a ``Collocation``, an ``Equilibrium`` or a term (see ``Term``); returns it, named
-        uniquely."""
+        """Add a ``Collocation``, a ``Shooting``, a ``QuasiStatic``, an ``Equilibrium`` or a term
+        (see ``Term``); returns it, named uniquely."""
         if any(block is b for b in self._blocks):
             raise ValueError(f"{block.name!r} is in the problem already; add a new term")
         motion = getattr(block, "motion", False)
         has_motion = any(getattr(b, "motion", False) for b in self._blocks)
         if motion and has_motion:
-            raise ValueError("a problem has one Collocation, Shooting or Equilibrium")
+            raise ValueError("a problem has one Collocation, Shooting, QuasiStatic or Equilibrium")
         if not motion and not has_motion:
             raise ValueError(
-                f"add the Collocation, Shooting or Equilibrium before the term {block.name!r}"
+                f"add the Collocation, Shooting, QuasiStatic or Equilibrium before the term "
+                f"{block.name!r}"
             )
         taken = {b.name for b in self._blocks}
         name, k = block.name, 2
@@ -236,7 +236,10 @@ class Problem:
         if failure is not None:
             raise failure
         seconds = time.perf_counter() - start
-        stats = solver.stats()
+        try:
+            stats = solver.stats()
+        except RuntimeError:  # CasADi's sqpmethod leaves no status after some failed QPs
+            stats = {"return_status": "Solver_Error", "iter_count": 0}
         x = np.array(solution["x"]).ravel()
         found = nlp.unpack(x)
         g = np.array(solution["g"]).ravel()
@@ -249,7 +252,10 @@ class Problem:
         found["steps"] = self._within_bounds(found["steps"])
         nodes = len(nlp.trajectory.t)
         horizon = float(nlp.outputs["horizon"](x, p)) if "horizon" in nlp.outputs else 0.0
-        times = np.arange(nodes) * (horizon / (nodes - 1)) if nodes > 1 else np.zeros(nodes)
+        if "horizon" in nlp.variables.slices:  # a free horizon: the nodes stretch with it
+            times = np.arange(nodes) * (horizon / (nodes - 1))
+        else:  # the nodes' own times (a QuasiStatic's last step is longer)
+            times = np.asarray(nlp.trajectory.t, dtype=float).copy()
         return Result(
             t=times,
             horizon=horizon,
@@ -328,7 +334,7 @@ class Problem:
 
     def _solver_for(self, nlp: NLP, watched: bool) -> Any:
         """The solver, with the iteration callback only when ``solve`` is given a ``progress``: a
-        Python callback is not safe to call from the thread of an asynchronous ``MPC``."""
+        Python callback is not safe to call from the thread of a ``Retuner``."""
         key = (self.solver, dict(self.options), watched)
         if self._solver is None or self._solver_key != key:
             self._callback = (

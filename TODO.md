@@ -729,6 +729,24 @@ Controllers that look ahead, and robots with passive joints or unmeasured coordi
 - [x] **The finger's compensation** (`adapt.COMPENSATION`) is 0.04 N·m, under the motors' breakaway, in place
   of the 0.20 N·m the lab ran.
 
+## 2.1.0: quasi-static tuning
+
+- [x] **Removed:** `MPC`. On a soft arm it predicted inertia and the controller at its own rate:
+  one SQP iteration took 132 ms, and a converged plan 2.2 s, too slow for 10 Hz. Done
+  (2 December 2026).
+- [x] **`QuasiStatic`:** the closed loop without inertia, a balance of forces with damping. The
+  path from the measured q is backward Euler, stable for any step, and one long last step lands
+  at the rest pose of the path's basin. The tuned Params take one value for the whole path.
+  Done (2 December 2026), with mutation checks: the rest step, the balance at the start, the
+  damping check, `Result.t`.
+- [x] **`Retuner`:** re-tunes them from the measured q, in a thread, and applies a converged
+  answer through `controller.set`, so a `Tank` pays for it. **`Change`:** of the Params that give
+  the same motion, the ones closest to now. **`Dynamics.forces`:** the forces without inertia.
+  Done (2 December 2026), with mutation checks: `Change` against the values now, only converged
+  answers applied, the warm start kept, the tank's jump.
+- [x] **Docs:** the concept page and the tutorial "Quasi-static tuning"; the solver presets move
+  to "Optimize a controller". Done (2 December 2026).
+
 ---
 
 ## Research the library must carry

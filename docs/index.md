@@ -148,7 +148,7 @@ tutorials/underactuated
 tutorials/optimize
 tutorials/optimize-obstacles
 tutorials/optimize-periodic
-tutorials/mpc
+tutorials/quasistatic
 tutorials/crawl
 ```
 
@@ -171,6 +171,7 @@ examples/turtle
 concepts/library
 concepts/vmc
 concepts/passivity
+concepts/quasistatic
 concepts/underactuated
 concepts/pcc
 concepts/finger

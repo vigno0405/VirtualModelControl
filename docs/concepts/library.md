@@ -46,7 +46,8 @@ a robot middleware such as ROS: signals come in and go out as arrays.
 | estimate the state, forces and stiffness | `vmc.estimation`: `KalmanFilter`, `ContactForce`, `TaskStiffness` |
 | change a running controller's Params to track a goal | `vmc.adaptation`: `ForceTracking`, `StiffnessTracking`, `DitherSeeking` |
 | fit stiffness, damping and efficiencies to data | `vmc.identification` |
-| plan a motion and optimize a controller's Params | `vmc.optimization`: `Problem`, `Collocation`, `Shooting`, `MPC`, `Effort`, `Cost`, `Bound` |
+| plan a motion and optimize a controller's Params | `vmc.optimization`: `Problem`, `Collocation`, `Shooting`, `Effort`, `Cost`, `Bound` |
+| tune a running controller again and again | `vmc.optimization`: `QuasiStatic`, `Retuner`, `Change`, `TankBudget` ([Quasi-static tuning](quasistatic.md)) |
 | record, save, replay and compare runs | `vmc.sim`: `RunLog`, `replay`, `compare` |
 | describe an experiment in a file | `vmc.config`: `load`, `Experiment` |
 | draw and animate | `vmc.viz` |

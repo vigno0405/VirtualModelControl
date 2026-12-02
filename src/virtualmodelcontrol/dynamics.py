@@ -32,7 +32,9 @@ OPTS = {"cse": True}
 class Dynamics:
     """CasADi functions of a robot's dynamics; p holds its live Params.
 
-    ``forward`` (q, v, u, p, t) → a; ``residual`` (q, v, a, u, p, t) → r; ``mass`` (q, p) → M;
+    ``forward`` (q, v, u, p, t) → a; ``residual`` (q, v, a, u, p, t) → r; ``forces`` (q, v, u, p, t)
+    → f, every force but inertia (the components' and the motors', without the velocity-squared
+    terms), which a quasi-static motion balances; ``mass`` (q, p) → M;
     ``energy`` (q, v, p, t) → (T, V); ``power`` (q, v, u, p, t) → (input, dissipation, source)
     (both ``None`` for equations of motion without an energy: see ``needs_energy``);
     ``motors`` (q, v, p) → (θ, θ̇); ``step`` (q, v, u, p, t, h) → (q⁺, v⁺), a linearly implicit
@@ -46,6 +48,7 @@ class Dynamics:
     live: list[str]
     forward: ca.Function
     residual: ca.Function
+    forces: ca.Function
     mass: ca.Function
     energy: ca.Function | None
     power: ca.Function | None
@@ -63,7 +66,17 @@ class Dynamics:
         """The functions as Python callables of ``backend`` (``"numpy"`` or ``"torch"``), named
         as here, each with its ``source``, which needs no CasADi. The functions that this robot
         does not have (without an energy) are ``None``."""
-        names = ("forward", "residual", "mass", "energy", "power", "motors", "step", "elements")
+        names = (
+            "forward",
+            "residual",
+            "forces",
+            "mass",
+            "energy",
+            "power",
+            "motors",
+            "step",
+            "elements",
+        )
         return export({name: getattr(self, name) for name in names}, backend)
 
 
@@ -162,6 +175,7 @@ def compile_dynamics(
         # the component and input forces f are linearized (stiffness and damping); the
         # velocity-squared terms h stay explicit, which keeps the step first order and cheap.
         f_lin = f_gen + tau_u
+        forces = f_lin
         dq = ca.mtimes(ca.jacobian(f_lin, q), G)
         dv = ca.jacobian(f_lin, v)
         delta_v = ca.solve(M - h * dv - h**2 * dq, h * (rhs + h * ca.mtimes(dq, v)))
@@ -172,7 +186,8 @@ def compile_dynamics(
         M = ca.jacobian(r, a)
         if ca.depends_on(M, a):
             raise ValueError("the residual of the equations of motion must be affine in a")
-        acc = ca.solve(M, -ca.substitute(r, a, ca.SX.zeros(space.nv)))
+        forces = -ca.substitute(r, a, ca.SX.zeros(space.nv))  # its own velocity terms stay
+        acc = ca.solve(M, forces)
         dq = ca.mtimes(ca.jacobian(acc, q), G)
         dv = ca.jacobian(acc, v)
         delta_v = ca.solve(
@@ -202,6 +217,9 @@ def compile_dynamics(
             ["q", "v", "a", "u", "p", "t"],
             ["r"],
             OPTS,
+        ),
+        forces=ca.Function(
+            "forces", [q, v, u, p, t], [forces], ["q", "v", "u", "p", "t"], ["f"], OPTS
         ),
         mass=ca.Function("mass", [q, p], [M], ["q", "p"], ["M"], OPTS),
         energy=ca.Function("energy", [q, v, p, t], [T, V], ["q", "v", "p", "t"], ["T", "V"], OPTS)

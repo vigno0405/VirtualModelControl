@@ -254,7 +254,8 @@ class Builder:
         """The program: variables, parameters, cost and constraints, as built."""
         if self.trajectory is None:
             raise ValueError(
-                "add a Collocation, Shooting or Equilibrium to the problem before solving it"
+                "add a Collocation, Shooting, QuasiStatic or Equilibrium to the problem before "
+                "solving it"
             )
         self.make_free()
         variables = self.variables

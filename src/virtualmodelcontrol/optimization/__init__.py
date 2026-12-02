@@ -4,26 +4,27 @@ from .asktell import CMAES, Bayes, ExtremumSeeking, Grid, Random, bounds_of, tun
 from .collocation import Collocation
 from .equilibrium import Equilibrium
 from .horizon import MovingHorizon
-from .mpc import MPC
 from .nlp import NLP
 from .problem import Problem
+from .quasistatic import QuasiStatic, QuasiStaticTrajectory
 from .result import Result
+from .retuner import Retuner
 from .search import Search, search_references, sphere_points
 from .shooting import Shooting, ShootingTrajectory
 from .solver import CONVERGED, IPOPT, PRESETS
 from .tank import TankBudget
-from .terms import Bound, Cost, Effort, Period, Sparsity, Term
+from .terms import Bound, Change, Cost, Effort, Period, Sparsity, Term
 from .trajectory import Trajectory
 
 __all__ = [
     "CMAES",
     "CONVERGED",
     "IPOPT",
-    "MPC",
     "NLP",
     "PRESETS",
     "Bayes",
     "Bound",
+    "Change",
     "Collocation",
     "Cost",
     "Effort",
@@ -33,8 +34,11 @@ __all__ = [
     "MovingHorizon",
     "Period",
     "Problem",
+    "QuasiStatic",
+    "QuasiStaticTrajectory",
     "Random",
     "Result",
+    "Retuner",
     "Search",
     "Shooting",
     "ShootingTrajectory",

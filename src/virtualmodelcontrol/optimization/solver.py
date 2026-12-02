@@ -103,7 +103,7 @@ PRESETS: dict[str, tuple[str, dict[str, Any]]] = {
     "fatrop": ("fatrop", FATROP),
 }
 """Solver presets by name: the CasADi plugin and its default options. ``rti`` is one SQP
-iteration, the real-time iteration of a receding-horizon controller."""
+iteration, the real-time iteration."""
 
 
 def available(solver: str) -> bool:

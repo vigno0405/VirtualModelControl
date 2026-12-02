@@ -339,6 +339,84 @@ limit, and the optimizer picks a softer spring, {glue:text}`k_capped:.1f` N/m. T
 coordinate can be anything the library knows: a joint, a distance to a sphere or a plane (see
 [Contact](contact.md)), the sum of several, or your own `vmc.Custom`.
 
+## Solvers
+
+`Problem(system, solver=...)` chooses a preset by name. `opt.PRESETS` lists them: `"ipopt"`
+(the default, with a quasi-Newton Hessian), `"ipopt-exact"` (exact Hessians, far fewer
+iterations on a shooting), `"sqp"` (CasADi's SQP with the QP solver `qrqp`, any other with the
+`qpsol` option), `"rti"` (one SQP iteration) and `"fatrop"`. A preset needs its plugin in your
+CasADi build, and `opt.solver.available(name)` tells.
+
+They are compared here on a `Shooting`, the other way to plan a motion: the horizon is cut into
+intervals, and in each the closed loop is simulated as `vmc.sim.rollout` does, the controller's
+command held for `substeps` control steps; constraints join each interval to the next. A mass
+of 1 kg is pulled to 1 m by a spring capped at 5 N, and the plan picks the spring's stiffness
+and reference in each of 10 intervals (`steps`). All presets but `"rti"` find the same plan:
+
+```{code-cell} python
+import time
+from virtualmodelcontrol.models import JointSpace
+
+body = vmc.Mechanism("robot", model=JointSpace(1, unit="m"))
+xm = body.joint(0)
+body.add("mass", vmc.Inertance(xm, 1.0))
+body.add("friction", vmc.LinearDamper(xm, 1.0))
+k_mass = vmc.Param("stiffness", 2.0, bounds=(0.5, 50.0), scope="stage")
+goal = vmc.Param("goal", [0.0], bounds=(-1.0, 2.0), scope="stage")
+pull = vmc.Mechanism("ctrl")
+pull.add("spring", vmc.TanhSpring(xm - vmc.Ref("goal", 1, goal),
+                                  k_mass, 5.0))  # [N/m], [N]
+pull.add("damper", vmc.LinearDamper(xm, 1.0))
+mass_system = vmc.VirtualMechanismSystem(body, pull)
+STEPS = ["ctrl.spring.stiffness", "ctrl.spring.goal"]
+
+rows = {}
+for name in opt.PRESETS:
+    if not opt.solver.available(name):
+        continue
+    p = opt.Problem(mass_system, solver=name)
+    p.add(opt.Shooting([0.0], 1.0, 11, steps=STEPS, substeps=5))
+    p.add(opt.Effort(0.01))
+    p.add(opt.Cost(xm - 1.0, 1.0, name="reach"))
+    p.solve()  # builds the program and the solver
+    start = time.perf_counter()
+    result = p.solve()
+    rows[name] = (result.iterations, result.cost,
+                  1e3 * (time.perf_counter() - start), result.status)
+for name, (iterations, cost, ms, _) in rows.items():
+    print(f"{name:<12}{iterations:>4} iterations {ms:>6.1f} ms  "
+          f"cost {cost:.4f}")
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+costs = [c for name, (_, c, _, _) in rows.items() if name != "rti"]
+assert max(costs) - min(costs) < 0.01 * min(costs), costs
+assert rows["ipopt"][0] > 2 * rows["ipopt-exact"][0]  # the quasi-Newton Hessian needs more
+assert "Acceptable" in rows["ipopt"][3]  # it ends at an acceptable level
+glue("it_ipopt", int(rows["ipopt"][0]), display=False)
+glue("it_exact", int(rows["ipopt-exact"][0]), display=False)
+```
+
+The default `"ipopt"` takes {glue:text}`it_ipopt` iterations against {glue:text}`it_exact` for
+`"ipopt-exact"`, as its Hessian is approximate, and ends at an acceptable level; `"rti"` is one
+step from a cold start, so its plan is not the optimum. On a harder shooting the quasi-Newton
+Hessian can use all of its 500 iterations without converging (it does on another problem with
+CasADi 3.8.2): take `"ipopt-exact"` for a shooting, and read `plan.converged`.
+
+Which QP solver the SQP presets use is the `qpsol` option, and not every one of CasADi's
+suits a shooting. Tried on this problem with CasADi 3.7 and 3.8: `qrqp` (the default), `qpoases`
+and `daqp` find the same plan; `proxqp` stops at the iteration limit; `hpipm` needs the QP in
+stage order, and the program orders its variables by kind (all the $q$, then all the $v$);
+`ipqp` needs a positive definite Hessian, which a shooting QP does not have, and fails;
+`highs` reports an optimum with a primal infeasibility above its own tolerance, and a looser
+tolerance does not help; `osqp` needs a newer OSQP library than the one in that CasADi build.
+Your build may differ: pass the name in `qpsol` and read `plan.converged`.
+
+The library's `"fatrop"` treats the program as one general problem, without the stages it was
+made for, so it does not scale with the horizon as FATROP can: for a long horizon take
+`"ipopt-exact"`.
+
 ## Good to know
 
 - **Scales.** The solver works on q, v and a divided by `Collocation(scales=(s_q, s_v, s_a))`,
@@ -355,8 +433,8 @@ coordinate can be anything the library knows: a joint, a distance to a sphere or
   the free Params, are read at every solve. Everything else (a gain, a limit such as the 2 N
   here) is folded in when the program is built: to change it, make it free or a parameter, or
   build a new `Problem`.
-- **Options.** `Problem(system, solver="ipopt-exact")` takes a preset (the others are in
-  [Model predictive control](mpc.md)), and `options={...}` overrides its defaults: IPOPT's are
+- **Options.** `Problem(system, solver="ipopt-exact")` takes a preset (see "Solvers"
+  above), and `options={...}` overrides its defaults: IPOPT's are
   listed in `opt.IPOPT`, and any other IPOPT option is accepted, such as `"ipopt.max_wall_time"`.
   Changing `problem.options` later makes the next solve create the solver again.
 - **Status.** `plan.converged` is true for a solution and for an acceptable one; read
@@ -381,5 +459,6 @@ More plans: [around an obstacle, and which fields to keep](optimize-obstacles.md
 
 To change a running controller within an energy budget, see [Energy and
 passivity](energy.md), and to tune one by trial runs instead of a plan, see
-[Tuning](tuning.md). To plan again at every step from the measured state, with multiple shooting
-and a tank, see [Model predictive control](mpc.md), which also has the other solver presets.
+[Tuning](tuning.md). To tune a running controller again at every step from the measured
+configuration, on a path without inertia and within a tank, see
+[Quasi-static tuning](quasistatic.md).

@@ -233,5 +233,6 @@ The weight decides how much a field must earn to stay. Structure problems are ro
 elements switch on and off, and another weight, another start or other scales can end in
 another structure, so solve a few and compare.
 
-To plan again at every step from the measured state, see [Model predictive control](mpc.md), and
+To tune a running controller again at every step, see
+[Quasi-static tuning](quasistatic.md), and
 for motions that repeat, [Plan periodic motions and virtual states](optimize-periodic.md).

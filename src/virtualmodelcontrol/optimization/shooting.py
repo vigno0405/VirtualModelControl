@@ -21,6 +21,50 @@ from .virtual import advance, blended_law, nodes, start_of
 INTEGRATORS = ("implicit", "rk4")
 
 
+def add_steps(
+    builder: Builder, patterns: Sequence[str], count: int
+) -> tuple[dict[str, tuple[int, ...]], dict[str, list[Any]]]:
+    """``count`` decision variables (one per interval) for each live Param that matches
+    ``patterns``: its shape (``count``, then the Param's own) and its value in each interval."""
+    names: list[str] = []
+    for pattern in patterns:
+        found = builder.params.select(patterns=[pattern])
+        if not found:
+            raise KeyError(f"no Param matches {pattern!r}; the names are {list(builder.params)}")
+        names += [name for name in found if name not in names]
+    stepped: dict[str, tuple[int, ...]] = {}
+    steps: dict[str, list[Any]] = {}
+    for name in names:
+        param = builder.params[name]
+        if name in builder.free:
+            raise ValueError(f"{name!r} is free: a Param is free or steps, not both")
+        if name not in builder.compiled.live:
+            raise ValueError(f"{name!r} steps, so it must be live: give it scope='stage'")
+        lower, upper = param_bounds(param)
+        size = param.size
+        column = builder.variables.add(
+            f"step:{name}",
+            count * size,
+            np.tile(lower, count),
+            np.tile(upper, count),
+            np.tile(param.value.ravel("F"), count),
+            param.scale,
+        )
+        stepped[name] = (count, *param.shape)
+        steps[name] = [column[k * size : (k + 1) * size] for k in range(count)]
+    return stepped, steps
+
+
+def pack_steps(builder: Builder, steps: dict[str, list[Any]], k: int) -> Any:
+    """The live Params of the controller in interval ``k``: its steps, the others as given."""
+    compiled = builder.compiled
+    parts = [
+        steps[name][k] if name in steps else builder.value(compiled.params[name])
+        for name in compiled.live
+    ]
+    return ca.vertcat(*parts) if parts else ca.DM.zeros(0, 1)
+
+
 @dataclass
 class ShootingTrajectory(Trajectory):
     """The nodes of a shooting motion, plus what a term needs of its intervals: ``stepped`` gives
@@ -48,10 +92,10 @@ class Shooting:
     ``q0`` and ``v0`` (rest by default), which are parameters of the program when the problem
     declares ``shooting.q0`` and ``shooting.v0``.
 
-    ``steps`` names live Params (glob patterns) that take a new value in every interval, as the
-    inputs of a receding-horizon controller: the plan holds one value per interval and ``Result``
-    returns them in ``steps``. Declare them as parameters, and each solve starts from the values
-    they have now. ``initial`` and ``transition`` swap from the controller in place, as in
+    ``steps`` names live Params (glob patterns) that take a new value in every interval: the plan
+    holds one value per interval and ``Result`` returns them in ``steps``. Declare them as
+    parameters, and each solve starts from the values they have now. ``initial`` and
+    ``transition`` swap from the controller in place, as in
     ``Collocation``, except that the model does not carry the force that balances the robot at
     ``q0`` under it: start where it rests. ``scales`` are the typical sizes of q and v.
 
@@ -59,9 +103,9 @@ class Shooting:
     the controller advances them as it does in the simulator. They start from the state it is
     compiled with, as after a reset. With ``z0`` (positions, then velocities) they start from
     there, and ``z0`` is a parameter of the program like ``q0`` (``shooting.z0``). The controller
-    is then taken to be running already, as the one an ``MPC`` plans for: ``z0`` is the state its
-    next step reads. ``running=False`` says it starts with the plan, from that state, as a
-    controller reset at the start does (the first step does not advance its states).
+    is then taken to be running already: ``z0`` is the state its next step reads.
+    ``running=False`` says it starts with the plan, from that state, as a controller reset at the
+    start does (the first step does not advance its states).
     """
 
     name = "shooting"
@@ -132,9 +176,9 @@ class Shooting:
         vs = [V[k * nv : (k + 1) * nv] for k in range(n)]
 
         compiled, dynamics = builder.compiled, builder.dynamics
-        stepped, steps = self._add_steps(builder, k_int)
+        stepped, steps = add_steps(builder, self.steps, k_int)
         now = builder.pack(compiled.params, compiled.live)
-        law_params = [self._pack(builder, steps, k) for k in range(k_int)]
+        law_params = [pack_steps(builder, steps, k) for k in range(k_int)]
         p_dyn = builder.pack(dynamics.params, dynamics.live)
         hold = self._check_hold(builder)
         blend = np.array([blend_weight(float(tk), self.transition) if hold else 1.0 for tk in t])
@@ -210,49 +254,6 @@ class Shooting:
             now=now,
             dissipated=dissipated,
         )
-
-    def _add_steps(
-        self, builder: Builder, k_int: int
-    ) -> tuple[dict[str, tuple[int, ...]], dict[str, list[Any]]]:
-        """One decision variable per interval for each Param that steps."""
-        names: list[str] = []
-        for pattern in self.steps:
-            found = builder.params.select(patterns=[pattern])
-            if not found:
-                raise KeyError(
-                    f"no Param matches {pattern!r}; the names are {list(builder.params)}"
-                )
-            names += [name for name in found if name not in names]
-        stepped: dict[str, tuple[int, ...]] = {}
-        steps: dict[str, list[Any]] = {}
-        for name in names:
-            param = builder.params[name]
-            if name in builder.free:
-                raise ValueError(f"{name!r} is free: a Param is free or steps, not both")
-            if name not in builder.compiled.live:
-                raise ValueError(f"{name!r} steps, so it must be live: give it scope='stage'")
-            lower, upper = param_bounds(param)
-            size = param.size
-            column = builder.variables.add(
-                f"step:{name}",
-                k_int * size,
-                np.tile(lower, k_int),
-                np.tile(upper, k_int),
-                np.tile(param.value.ravel("F"), k_int),
-                param.scale,
-            )
-            stepped[name] = (k_int, *param.shape)
-            steps[name] = [column[k * size : (k + 1) * size] for k in range(k_int)]
-        return stepped, steps
-
-    def _pack(self, builder: Builder, steps: dict[str, list[Any]], k: int) -> Any:
-        """The live Params of the controller in interval ``k``: its steps, the others as given."""
-        compiled = builder.compiled
-        parts = [
-            steps[name][k] if name in steps else builder.value(compiled.params[name])
-            for name in compiled.live
-        ]
-        return ca.vertcat(*parts) if parts else ca.DM.zeros(0, 1)
 
     def _check_hold(self, builder: Builder) -> tuple[Any, Any, np.ndarray] | None:
         """The initial controller's law, its (fixed) live Params and its virtual state, or None."""

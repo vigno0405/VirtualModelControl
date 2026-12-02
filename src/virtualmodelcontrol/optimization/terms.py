@@ -1,4 +1,5 @@
-"""Terms of a problem: the effort, a coordinate to bring to zero, a coordinate to keep in bounds."""
+"""Terms of a problem: the effort, a coordinate to bring to zero, a coordinate to keep in bounds,
+and how much the tuned Params change."""
 
 from __future__ import annotations
 
@@ -57,7 +58,8 @@ class Term:
         trajectory = builder.trajectory
         if trajectory is None:
             raise ValueError(
-                f"add a Collocation, Shooting or Equilibrium before the term {self.name!r}"
+                f"add a Collocation, Shooting, QuasiStatic or Equilibrium before the term "
+                f"{self.name!r}"
             )
         cost = self.cost(trajectory)
         if cost is not None:
@@ -216,4 +218,44 @@ class Sparsity(Term):
             if np.any(param_bounds(builder.params[name])[0] < 0):
                 raise ValueError(f"{name!r} can be negative: the sum is an L1 norm only above 0")
             total = total + ca.sum1(builder.value(builder.params[name]))
+        builder.cost(self.name, self.weight * total)
+
+
+class Change(Term):
+    """``weight`` × how far the Params that step move: from their value now to the first planned
+    one, then from each interval to the next, each over its Param's ``scale``, squared.
+
+    Many values of the Params often give the same motion. This term picks, of those, the ones
+    closest to now: the answer is unique, moves little from one solve to the next, and asks
+    little of a ``Tank``. ``patterns`` choose among the Params that step (all by default). A
+    Param that is a parameter of the problem has its value now read at every solve (``Retuner``
+    declares them); otherwise its value when the program was built is used.
+    """
+
+    def __init__(self, weight: float, *patterns: str, name: str = "change") -> None:
+        self.weight, self.patterns, self.name = float(weight), patterns, name
+
+    def build(self, builder: Builder) -> None:
+        """Add the squared changes of the Params that step."""
+        steps: dict[str, list[Any]] = getattr(builder.trajectory, "steps", None) or {}
+        if not steps:
+            raise ValueError(
+                f"{self.name!r} needs Params that step: give the Shooting or the QuasiStatic steps"
+            )
+        names = list(steps)
+        if self.patterns:
+            chosen = set(builder.params.select(patterns=self.patterns))
+            names = [name for name in names if name in chosen]
+            if not names:
+                raise ValueError(
+                    f"{self.name!r}: no Param that steps matches {list(self.patterns)}; they "
+                    f"are {list(steps)}"
+                )
+        total = ca.MX(0)
+        for name in names:
+            param = builder.params[name]
+            previous = builder.value(param)
+            for value in steps[name]:
+                total = total + ca.sumsqr((value - previous) / param.scale)
+                previous = value
         builder.cost(self.name, self.weight * total)

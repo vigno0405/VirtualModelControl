@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [2.1.0] - 2026-12-02
+
+A minor release: quasi-static tuning replaces model predictive control. A running controller's
+Params are tuned again and again on a path of balanced forces, without the robot's inertia,
+from the measured configuration to rest. **This removes `MPC`** (see "Removed"), by choice without
+the deprecation that the support policy promises.
+
+### Removed
+
+- **Breaking.** `optimization.MPC`, and the `rti` swap of the problem's solver it made. On a soft
+  arm it predicted the inertia and the controller at its control rate: one SQP iteration took
+  132 ms, a converged plan 2.2 s. `Retuner` takes its place.
+
+### Added
+
+- `optimization.QuasiStatic(q0, horizon, nodes, steps=, rest=, scales=)`: the closed loop's path
+  without inertia, an implicit Euler step between nodes, stable for any step, and one long step
+  to rest that lands in the basin the path is in. The Params in `steps` take one value for the
+  whole path. The build checks that every coordinate is damped.
+- `optimization.Retuner(problem)`: tunes a running controller from the measured configuration
+  at every call (`step`, or `start` and `poll` in a thread), applies a converged answer through
+  `controller.set`, so that a `Tank` pays for it, and starts each solve from the last answer.
+- `optimization.Change(weight, *patterns)`: the squared change of the Params that step, from
+  their values now; of the Params that give the same motion, it picks the closest.
+- `Dynamics.forces(q, v, u, p, t)`: every force but inertia, which a quasi-static path balances.
+- The concept page and the tutorial "Quasi-static tuning".
+
+### Changed
+
+- `TankBudget` also takes a `QuasiStatic`.
+- `Result.t` holds the nodes' own times when the horizon is fixed.
+- A solve whose solver leaves no status (CasADi's `sqpmethod` after some failed QPs) is a failed
+  solve, `Solver_Error`, instead of an error.
+- The solver presets are documented in "Optimizing a virtual mechanism", and the MPC page
+  points to "Quasi-static tuning".
+
 ## [2.0.0] - 2026-11-17
 
 A major release: the static friction deprecated in 1.6.0 is removed, and the finger compensates less friction. **This
@@ -1051,7 +1087,8 @@ First public release.
 - `robots.adapt`: the ADAPT finger (two motors, coupled distal joints), joint-angle coordinate
   and joint-limit spring.
 
-[Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.6.0...v2.0.0
 [1.6.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.4.0...v1.5.0
