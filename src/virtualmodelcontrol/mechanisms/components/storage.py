@@ -204,32 +204,50 @@ class LimitSpring(Component):
     """Zero force inside [lower, upper] and linear outside, per axis (a joint-limit spring).
 
     V = ½ k (max(0, lower − y)² + max(0, y − upper)²).
+
+    ``width`` (in the coordinate's unit) rounds each max(0, ·) over that distance, as
+    w ln(1 + e^(x/w)): the force is then smooth, for a plan whose solver would otherwise step
+    back and forth across a limit. At the limit it pushes ½ k w ln 2 already; a few widths
+    inside or past it, it pushes as the sharp spring does. The default 0 is the sharp spring.
     """
 
     kind = "storage"
 
-    def __init__(self, coord: Coordinate, stiffness: Any, lower: Any, upper: Any) -> None:
+    def __init__(
+        self, coord: Coordinate, stiffness: Any, lower: Any, upper: Any, width: float = 0.0
+    ) -> None:
         super().__init__(coord)
+        if not width >= 0.0:
+            raise ValueError(f"width must be zero or positive, got {width}")
         self.stiffness = self._param(
             "stiffness", stiffness, unit=stiffness_unit(coord.unit), scope="stage"
         )
         free = (-np.inf, np.inf)
         self.lower = self._param("lower", lower, unit=coord.unit, scope="episode", bounds=free)
         self.upper = self._param("upper", upper, unit=coord.unit, scope="episode", bounds=free)
+        self.width = float(width)
+
+    def _past(self, x: Any) -> tuple[Any, Any]:
+        """How far past a limit (``x`` > 0 is past), and its slope by ``x`` where it is not 0."""
+        w = self.width
+        if w == 0.0:
+            return ca.fmax(0, x), 1.0
+        past = ca.fmax(0, x) + w * ca.log(1 + ca.exp(-ca.fabs(x) / w))
+        return past, 0.5 + 0.5 * ca.tanh(x / (2 * w))
 
     def energy(self, ctx: Context, y: Any) -> Any:
         """½ k (max(0, lower − y)² + max(0, y − upper)²)."""
         k = ctx.param(self.stiffness)
-        below = ca.fmax(0, ctx.param(self.lower) - y)
-        above = ca.fmax(0, y - ctx.param(self.upper))
+        below, _ = self._past(ctx.param(self.lower) - y)
+        above, _ = self._past(y - ctx.param(self.upper))
         return ca.sum1(0.5 * k * (below**2 + above**2))
 
     def force(self, ctx: Context, y: Any, yd: Any) -> Any:
-        """k (max(0, lower − y) − max(0, y − upper))."""
+        """k (max(0, lower − y) − max(0, y − upper)): −∂V/∂y."""
         k = ctx.param(self.stiffness)
-        below = ca.fmax(0, ctx.param(self.lower) - y)
-        above = ca.fmax(0, y - ctx.param(self.upper))
-        return k * (below - above)
+        below, d_below = self._past(ctx.param(self.lower) - y)
+        above, d_above = self._past(y - ctx.param(self.upper))
+        return k * (below * d_below - above * d_above)
 
 
 @register("component", "gravity")

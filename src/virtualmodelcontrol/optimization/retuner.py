@@ -23,8 +23,8 @@ class Retuner:
     tank's level (with a ``TankBudget``) and the references are the parameters of each solve.
     ``step`` solves, starting from the last answer, and sets the tuned Params on the controller
     through ``controller.set``, so that a ``Tank`` around it bounds what changes. An answer whose
-    solve did not converge is not applied, and the next solve starts from the measured
-    configuration; ``applied`` says whether the last answer was. ``start`` and ``poll`` do the
+    solve did not converge is not applied, and the next solve starts again from the last one
+    that did; ``applied`` says whether the last answer was. ``start`` and ``poll`` do the
     same in a thread, so that a control loop is not held while it solves (a solve lets the other
     threads run); ``start`` waits until the last answer has been polled, and ``reset`` drops one
     that is being made. The solver is created with the Retuner, so set the problem's solver and
@@ -138,11 +138,8 @@ class Retuner:
         with self._lock:
             if epoch == self._epoch:  # not after a reset: the answer is of the past
                 self.result = result
-                self._warm = (
-                    {"q": result.q, "v": result.v, "steps": result.steps}
-                    if result.converged
-                    else None
-                )
+                if result.converged:  # one that did not leaves the last that did as the start
+                    self._warm = {"q": result.q, "v": result.v, "steps": result.steps}
         return result
 
     def _apply(self, controller: Any, result: Result) -> float:

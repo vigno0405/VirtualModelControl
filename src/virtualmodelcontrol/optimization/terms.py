@@ -132,7 +132,15 @@ class Cost(Term):
 class Bound(Term):
     """The coordinate stays within ``lower`` and ``upper`` (numbers, or one per entry) at the
     nodes of the window ``t_from ≤ t ≤ t_to``, except the first node when it is the fixed start
-    (a periodic motion has none)."""
+    (a periodic motion has none).
+
+    With ``soft`` (a weight) the bound is a cost instead: ``soft`` × the square of how far it
+    is passed, summed over the entries and nodes, and nothing inside it. The problem then stays
+    feasible when the bound cannot hold, for instance when the start is already past it. Where
+    the other terms gain ``g`` a unit of passing, it gives way by about ``g / (2 soft)``: take
+    ``soft`` large. ``width`` rounds the corner of that cost at the bound, as ``LimitSpring``'s:
+    a steep soft bound with a sharp corner can leave the solver cycling across it.
+    """
 
     def __init__(
         self,
@@ -142,11 +150,18 @@ class Bound(Term):
         *,
         t_from: float = 0.0,
         t_to: float | None = None,
+        soft: float | None = None,
+        width: float = 0.0,
         name: str = "bound",
     ) -> None:
         if lower is None and upper is None:
             raise ValueError("give a lower bound, an upper bound or both")
+        if soft is not None and not soft > 0.0:
+            raise ValueError(f"{name!r}: soft is a positive weight, or None for a hard bound")
+        if not width >= 0.0 or (width and soft is None):
+            raise ValueError(f"{name!r}: width is zero or positive, and only for a soft bound")
         self.coordinate, self.t_from, self.t_to, self.name = coordinate, t_from, t_to, name
+        self.soft, self.width = None if soft is None else float(soft), float(width)
         dim = coordinate.dim
         self.lower = _per_entry(-np.inf if lower is None else lower, dim, "the lower bound", name)
         self.upper = _per_entry(np.inf if upper is None else upper, dim, "the upper bound", name)
@@ -166,6 +181,21 @@ class Bound(Term):
         values, _ = trajectory.coordinate(self.coordinate)
         lower, upper = np.tile(self.lower, len(nodes)), np.tile(self.upper, len(nodes))
         return [(ca.vertcat(*[values[k] for k in nodes]), lower, upper)]
+
+    def build(self, builder: Builder) -> None:
+        """Add the bound: constraints, or for a soft one the cost of passing it."""
+        if self.soft is None or builder.trajectory is None:
+            super().build(builder)
+            return
+        ((values, lower, upper),) = self.constraints(builder.trajectory)
+        w = self.width
+
+        def past(x: Any) -> Any:  # max(0, x), its corner rounded over w
+            return ca.fmax(0.0, x) + (w * ca.log(1 + ca.exp(-ca.fabs(x) / w)) if w else 0.0)
+
+        passed = [past(lower[i] - values[i]) for i in np.flatnonzero(np.isfinite(lower))]
+        passed += [past(values[i] - upper[i]) for i in np.flatnonzero(np.isfinite(upper))]
+        builder.cost(self.name, self.soft * ca.sumsqr(ca.vertcat(*passed)))
 
 
 class Period(Term):

@@ -105,6 +105,43 @@ def test_a_bound_on_a_vector_takes_one_limit_per_entry():
     assert r.q[1:, 0].max() <= 0.3 + 1e-6  # the tighter entry rules
 
 
+def test_a_soft_bound_holds_where_it_can_and_costs_the_square_of_how_far_it_is_passed():
+    def terms(soft):
+        return lambda x: [opt.Cost(x - 1.0, name="reach"), opt.Bound(x, upper=0.5, soft=soft)]
+
+    hard, soft = run(terms(None), free=[GOAL]), run(terms(1e6), free=[GOAL])
+    assert hard.converged and soft.converged
+    assert 0.5 < soft.q[1:, 0].max() < 0.5 + 1e-4  # it gives way a little: soft is finite
+    np.testing.assert_allclose(soft.q, hard.q, atol=1e-3)
+    passed = np.maximum(0.0, soft.q[1:, 0] - 0.5)  # every node but the fixed start
+    assert soft.costs["bound"] == pytest.approx(1e6 * np.sum(passed**2), rel=1e-6)
+
+
+def test_a_soft_bound_keeps_a_problem_feasible_that_a_hard_one_makes_infeasible():
+    # Nothing is free: the mass goes to its goal at 1 whatever the bound says.
+    hard = run(lambda x: [opt.Bound(x, upper=0.5)])
+    assert not hard.converged
+    soft = run(lambda x: [opt.Bound(x, upper=0.5, lower=-1.0, soft=10.0)])
+    free = run(lambda x: [])
+    assert soft.converged and soft.q[:, 0].max() > 0.9
+    np.testing.assert_allclose(soft.q, free.q, atol=1e-6)
+    assert soft.costs["bound"] == pytest.approx(10.0 * np.sum((soft.q[1:, 0] - 0.5).clip(0) ** 2))
+    with pytest.raises(ValueError, match="'wall': soft is a positive weight"):
+        opt.Bound(mass_spring()[1], upper=0.5, soft=0.0, name="wall")
+
+
+def test_a_soft_bound_can_round_its_corner():
+    # The rounded cost of a node at distance x past the bound is soft (w ln(1 + e^(x/w)))².
+    w = 0.01
+    soft = run(lambda x: [opt.Bound(x, upper=0.5, soft=10.0, width=w)])
+    x = soft.q[1:, 0] - 0.5
+    rounded = np.maximum(x, 0.0) + w * np.log1p(np.exp(-np.abs(x) / w))
+    assert soft.costs["bound"] == pytest.approx(10.0 * np.sum(rounded**2), rel=1e-9)
+    assert soft.costs["bound"] > 10.0 * np.sum(np.maximum(x, 0.0) ** 2)  # it costs inside too
+    with pytest.raises(ValueError, match="'wall': width is zero or positive, and only for a soft"):
+        opt.Bound(mass_spring()[1], upper=0.5, width=0.01, name="wall")
+
+
 class FinalPosition(opt.Term):
     """A custom term: end at ``target``, and pay for the squared peak acceleration at the nodes."""
 

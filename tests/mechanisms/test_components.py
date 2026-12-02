@@ -58,6 +58,33 @@ def test_storage_force_is_minus_energy_gradient(name):
         assert V(y) >= 0.0
 
 
+def test_a_rounded_limit_spring_is_the_sharp_one_but_near_the_limits_where_it_is_smooth():
+    k, w = 2.0, 0.002
+    sharp = component_function(LimitSpring(Y3, k, -0.05, 0.05), 3)
+    rounded = component_function(LimitSpring(Y3, k, -0.05, 0.05, width=w), 3)
+    away = np.array([[-0.2, 0.0, 0.2], [0.0, 0.01, -0.03]])  # 75 widths past, 10 or more inside
+    np.testing.assert_allclose(evaluate(rounded, away), evaluate(sharp, away), atol=1e-10)
+    at = evaluate(rounded, [[0.05, -0.05, 0.0]])[0]
+    np.testing.assert_allclose(at[:2], [-0.5 * k * w * np.log(2), 0.5 * k * w * np.log(2)])
+
+    def stiffness(fn, y, h=1e-7):
+        force = [evaluate(fn, [[x, 0.0, 0.0]])[0, 0] for x in (y - h, y + h)]
+        return (force[1] - force[0]) / (2 * h)
+
+    jump = [abs(stiffness(fn, 0.05 + 1e-5) - stiffness(fn, 0.05 - 1e-5)) for fn in (sharp, rounded)]
+    assert jump[0] == pytest.approx(k, rel=1e-6) and jump[1] < 0.01 * k  # no corner
+    h, wide = 1e-6, component_function(LimitSpring(Y3, k, -0.05, 0.05, width=0.01), 3)
+    for y in np.random.default_rng(7).uniform(-0.2, 0.2, (20, 3)):  # f = −∂V/∂y, V ≥ 0
+        V = lambda x: float(wide(x, np.zeros(3))[4])  # noqa: E731
+        grad = np.array([(V(y + h * e) - V(y - h * e)) / (2 * h) for e in np.eye(3)])
+        np.testing.assert_allclose(
+            np.array(wide(y, np.zeros(3))[1]).ravel(), -grad, rtol=1e-6, atol=1e-8
+        )
+        assert V(y) >= 0.0
+    with pytest.raises(ValueError, match="width must be zero or positive"):
+        LimitSpring(Y3, k, -0.05, 0.05, width=-1.0)
+
+
 def test_tanh_spring_with_zero_stiffness_is_inert():
     fn = component_function(TanhSpring(Y3, 0.0, 1.0), 3)
     tau, _, _, _, V = fn([0.1, -0.2, 0.3], np.zeros(3))

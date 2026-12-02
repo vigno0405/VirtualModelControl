@@ -25,10 +25,18 @@ the deprecation that the support policy promises.
   whole path. The build checks that every coordinate is damped.
 - `optimization.Retuner(problem)`: tunes a running controller from the measured configuration
   at every call (`step`, or `start` and `poll` in a thread), applies a converged answer through
-  `controller.set`, so that a `Tank` pays for it, and starts each solve from the last answer.
+  `controller.set`, so that a `Tank` pays for it, and starts each solve from the last answer that
+  converged.
 - `optimization.Change(weight, *patterns)`: the squared change of the Params that step, from
   their values now; of the Params that give the same motion, it picks the closest.
 - `Dynamics.forces(q, v, u, p, t)`: every force but inertia, which a quasi-static path balances.
+- `Bound(..., soft=weight, width=)`: the bound as a cost, `weight` × the square of how far it is
+  passed, its corner rounded over `width`, so that a problem stays feasible when it cannot hold
+  (a robot that starts inside an obstacle's clearance, say). A tuner that must answer at every
+  call needs it.
+- `LimitSpring(..., width=)`: the corner at each limit rounded over `width`, so that the force
+  is smooth. A plan whose solution sits at a limit converges with it: on a soft arm's tuner, 14
+  solves of 100 stalled at the corner of a sharp one, none with a rounded one.
 - The concept page and the tutorial "Quasi-static tuning".
 
 ### Changed

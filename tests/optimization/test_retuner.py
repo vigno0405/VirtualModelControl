@@ -165,17 +165,18 @@ def test_a_reset_drops_the_answer_that_is_being_made(monkeypatch):
     assert tuner.poll(controller) is None and controller.live_params()[GOAL] == 0.0
 
 
-def test_an_answer_that_did_not_converge_is_not_applied_nor_kept():
+def test_an_answer_that_did_not_converge_is_not_applied_and_the_last_good_one_stays_the_start():
     system, problem, tuner = program()
     controller, plant = ready(system)
     tuner.step(controller, plant.q)
     assert tuner.applied and tuner._warm is not None
+    good = tuner._warm
     calls = []
     controller.set = lambda *args, **kwargs: calls.append(args) or 0.0
     problem.options["ipopt.max_iter"] = 1  # a solve that stops far from a solution
     assert tuner.step(controller, [0.3], {"reach.target": [-0.5]}) == 0.0
     assert not tuner.applied and not tuner.result.converged and not calls
-    assert tuner._warm is None  # the next solve starts from the measured configuration
+    assert tuner._warm is good  # the next solve starts from the last answer that converged
 
 
 def test_a_solver_that_leaves_no_status_is_a_failed_solve_not_applied(monkeypatch):

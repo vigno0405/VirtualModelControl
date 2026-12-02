@@ -98,7 +98,9 @@ The path and the Params are found together, in one solve with exact derivatives.
 the ones of any plan:
 
 - a `Cost` on the rest node says where the robot should come to rest;
-- a `Bound` on every node keeps, say, a clearance from an obstacle all along the way;
+- a `Bound` on every node keeps, say, a clearance from an obstacle all along the way. Online,
+  make it `soft`: a robot that starts inside the clearance then gets an answer that leads it
+  out, instead of a failed solve;
 - `Change` is how far the Params move from their values now. Many Params often give the same
   motion: a stiffer spring pulled less far, two springs that share the pull. This term picks the
   one closest to now, so the answer is unique, steady from one solve to the next, and cheap in
