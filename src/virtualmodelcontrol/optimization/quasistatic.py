@@ -41,9 +41,10 @@ class QuasiStatic:
     few nodes cover a long motion. The damping, the robot's own or the controller's dampers,
     sets how fast the path goes; without damping on a coordinate the velocity is not defined,
     and the build says so. ``rest`` adds one node more, one step of ``rest`` × ``horizon``
-    after the last (at ``rest_time``): a step that long lands where the robot settles, at the
-    rest pose of the basin the path is in. Put a cost there with ``Cost(..., t_from=
-    rest_time)``. ``rest=None`` leaves it out.
+    after the last (at ``rest_time``): a step that long lands where the robot settles. Put the
+    task's cost there and on the path's last node, ``Cost(..., t_from=horizon)``: where the
+    springs make several rest poses (obstacle springs do), one long step may land in a basin
+    the path never enters, a rest the robot does not reach. ``rest=None`` leaves it out.
 
     ``steps`` names live Params (glob patterns) that the plan tunes: each takes one value for
     the whole path, applied at its start, and ``Result.steps`` gives it (one row). Declare them

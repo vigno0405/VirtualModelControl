@@ -27,6 +27,7 @@ from .components import (
     RotationalInertia,
     SigmoidSpring,
     SpeedRegulator,
+    SurfaceGaussianSpring,
     TanhDamper,
     TanhSpring,
 )
@@ -110,6 +111,7 @@ __all__ = [
     "Stack",
     "State",
     "Sum",
+    "SurfaceGaussianSpring",
     "TanhDamper",
     "TanhSpring",
     "Time",

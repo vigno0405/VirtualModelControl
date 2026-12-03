@@ -21,6 +21,7 @@ from .storage import (
     LinearSpring,
     PolynomialSpring,
     SigmoidSpring,
+    SurfaceGaussianSpring,
     TanhSpring,
 )
 
@@ -51,6 +52,7 @@ __all__ = [
     "RotationalInertia",
     "SigmoidSpring",
     "SpeedRegulator",
+    "SurfaceGaussianSpring",
     "TanhDamper",
     "TanhSpring",
 ]

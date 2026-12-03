@@ -23,6 +23,7 @@ from virtualmodelcontrol.mechanisms import (
     PolynomialSpring,
     Projection,
     SigmoidSpring,
+    SurfaceGaussianSpring,
     TanhDamper,
     TanhSpring,
 )
@@ -56,6 +57,44 @@ def test_storage_force_is_minus_energy_gradient(name):
         grad = np.array([(V(y + h * e) - V(y - h * e)) / (2 * h) for e in np.eye(3)])
         np.testing.assert_allclose(f, -grad, rtol=1e-6, atol=1e-8)
         assert V(y) >= 0.0
+
+
+def test_a_tanh_spring_along_y_pulls_back_along_y_at_most_its_largest_force():
+    k, F, h = 65.0, 0.5, 1e-6
+    fn = component_function(TanhSpring(Y3, k, F, element_wise=False), 3)
+    V = lambda x: float(fn(x, np.zeros(3))[4])  # noqa: E731
+    for y in np.random.default_rng(11).uniform(-0.2, 0.2, (20, 3)):
+        f = np.array(fn(y, np.zeros(3))[1]).ravel()
+        d = np.linalg.norm(y)
+        np.testing.assert_allclose(f, -F * np.tanh(k * d / F) * y / d, rtol=1e-9)
+        grad = np.array([(V(y + h * e) - V(y - h * e)) / (2 * h) for e in np.eye(3)])
+        np.testing.assert_allclose(f, -grad, rtol=1e-6, atol=1e-8)  # f = −∂V/∂y, V ≥ 0
+        assert V(y) >= 0.0 and np.linalg.norm(f) <= F
+    with pytest.raises(ValueError, match="one stiffness"):
+        TanhSpring(Y3, [1.0, 2.0, 3.0], F, element_wise=False)
+
+
+def test_a_surface_gaussian_peaks_at_the_surface_and_on_a_sphere_of_radius_sigma_is_a_gaussian():
+    A, s, h = 50.0, 0.06, 1e-6
+    fn = component_function(SurfaceGaussianSpring(Joint(slice(0, 1), unit="m"), A, s), 1)
+    push = lambda d: float(fn([d], [0.0])[1])  # noqa: E731
+    V = lambda d: float(fn([d], [0.0])[4])  # noqa: E731
+    for d in np.linspace(-0.1, 0.2, 31):  # f = −∂V/∂d, V ≥ 0
+        assert push(d) == pytest.approx(-(V(d + h) - V(d - h)) / (2 * h), rel=1e-6, abs=1e-8)
+        assert V(d) >= 0.0
+    d = np.linspace(-0.05, 0.1, 1501)
+    assert d[np.argmax([push(x) for x in d])] == pytest.approx(0.0, abs=1e-4)
+    assert push(0.0) == pytest.approx(A * s * np.exp(-0.5))
+    center = [0.1, -0.2, 0.3]
+    sphere = component_function(SurfaceGaussianSpring(vmc.SphereDistance(Y3, center, s), A, s), 3)
+    gaussian = component_function(GaussianSpring(Y3 - center, A, s), 3)
+    Q = np.random.default_rng(5).uniform(-0.3, 0.5, (10, 3))
+    for output in (0, 4):  # the generalized force and the energy
+        np.testing.assert_allclose(
+            evaluate(sphere, Q, output=output), evaluate(gaussian, Q, output=output), atol=1e-9
+        )
+    with pytest.raises(ValueError, match="one entry"):
+        SurfaceGaussianSpring(Y3, A, s)
 
 
 def test_a_rounded_limit_spring_is_the_sharp_one_but_near_the_limits_where_it_is_smooth():

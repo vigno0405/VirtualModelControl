@@ -34,7 +34,9 @@ signs. These are the components of the library:
 | --- | --- | --- |
 | `LinearSpring(y, K)` | storage | $-K y$, with $K$ a scalar, one value per axis, or a matrix |
 | `TanhSpring(y, k, F)` | storage | $-F \tanh(k y / F)$ per axis: never more than $F$ |
+| `TanhSpring(y, k, F, element_wise=False)` | storage | $-F \tanh(k \lVert y \rVert / F)\, y / \lVert y \rVert$ along $y$: never more than $F$, whatever the direction |
 | `GaussianSpring(y, A, σ)` | storage | $A\, e^{-\lVert y \rVert^2 / 2\sigma^2}\, y$: pushes away from $y = 0$ |
+| `SurfaceGaussianSpring(d, A, σ)` | storage | $A\,(d + \sigma)\, e^{-(d + \sigma)^2 / 2\sigma^2}$ along a signed distance $d$ to a surface (`SphereDistance`, `BoxDistance`, ...): pushes away hardest at the surface, whatever the obstacle's size |
 | `SigmoidSpring(y, k_min, k_max, d₀, α)` | storage | $-k(d)\, y$, $k$ rising from $k_\min$ to $k_\max$ around $d = d_0$, as a logistic curve that is the sharper the larger $\alpha$ [1/m] |
 | `PolynomialSpring(y, K, n, d₀)` | storage | $-K (d / d_0)^n\, y$ |
 | `LimitSpring(y, k, lower, upper, width=0)` | storage | zero inside $[\text{lower}, \text{upper}]$; outside, $k$ times the overshoot, inwards; `width` rounds the corners, for plans |

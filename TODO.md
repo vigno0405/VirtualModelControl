@@ -751,6 +751,24 @@ Controllers that look ahead, and robots with passive joints or unmeasured coordi
   limit's corner rounded, so that a plan sitting at a limit converges; the `Retuner` starts again
   from its last converged answer. Done (3 December 2026), with mutation checks.
 
+## 2.2.0: springs for tuning around obstacles
+
+- [x] **`SurfaceGaussianSpring`:** a Gaussian on a signed distance to a surface, hardest at the
+  surface whatever the obstacle's size; **`TanhSpring(element_wise=False)`**, saturating along
+  its stretch. Why: a soft arm's tuner kept the clearance from large obstacles only by stopping
+  the arm, since Gaussians from the centers pushed almost nothing at their surfaces. Done
+  (3 December 2026), with checks of f = −∂V/∂y, the peak at the surface and the sphere of radius
+  σ equal to `GaussianSpring`.
+- [x] **Docs:** "Quasi-static tuning" writes the problem out, keeps `TankBudget` in it, and says
+  how to choose springs that keep a clearance; both springs in the components table. Done
+  (3 December 2026).
+
+## 2.3.0: tuning among boxes
+
+- [ ] **Rounded box corners:** `BoxDistance(..., width=)`, its edges and faces rounded, so that a
+  tuner whose robot passes a box's edge or corner converges, as `LimitSpring(width=)` does at a
+  limit. Done when a tuner among boxes converges as it does among spheres.
+
 ---
 
 ## Research the library must carry

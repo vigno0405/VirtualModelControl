@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [2.2.0] - 2026-12-03
+
+A minor release: springs for tuning around obstacles.
+
+### Added
+
+- `SurfaceGaussianSpring(d, A, σ)`: a repulsive Gaussian on a signed distance to a surface,
+  `SphereDistance`, `BoxDistance` and the others: V = A σ² exp(−(d + σ)²/2σ²). It pushes hardest
+  at the surface whatever the obstacle's size, and only along the surface's normal, so a robot
+  slides around the obstacle. `GaussianSpring` on the offset from a center is the case of a
+  sphere of radius σ; on a larger obstacle it pushes hardest inside it. On a soft arm's tuner
+  among obstacles of radius 8 to 20 cm, the Gaussians from the centers pushed 0 to 3 N where the
+  clearance should hold, against a 10 N pull, and the tuner kept the clearance only by stopping
+  the arm.
+- `TanhSpring(..., element_wise=False)`: saturates along its stretch, f = −F tanh(k‖y‖/F) y/‖y‖,
+  so it pulls with at most F in every direction.
+- "Quasi-static tuning" writes the problem out, says why `TankBudget` stays in it (an answer the
+  tank cannot pay is applied only in part) and how to choose springs that can keep a clearance:
+  a floor on their strength, points closer together than the obstacles are wide, and a weight on
+  `Change` that moves the Params only part of the way at each solve, since the path has no inertia. On the soft arm, without them, the tuner turned
+  off the springs its path did not need and the arm, faster than predicted, entered obstacles
+  in 6 of 43 logged requests; with them, in none of those 6. It also says to put the task's cost
+  on the path's last node and not only at rest: with obstacle springs, the one long step to rest
+  landed in a basin the path never entered, and the tuner held the arm 24 cm from a target it
+  predicted to reach.
+
 ## [2.1.0] - 2026-12-03
 
 A minor release: quasi-static tuning replaces model predictive control. A running controller's

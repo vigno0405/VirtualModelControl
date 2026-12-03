@@ -53,30 +53,44 @@ class LinearSpring(Component):
 
 @register("component", "tanh_spring")
 class TanhSpring(Component):
-    """Saturating spring, per axis: f = −F tanh(k y / F), within ±F on each axis.
+    """Saturating spring: per axis, f = −F tanh(k y / F), within ±F on each axis; or, without
+    ``element_wise``, along y, f = −F tanh(k‖y‖/F) y/‖y‖, within F in every direction.
 
-    ``stiffness`` k is the slope at y = 0, a scalar or one value per axis; ``max_force`` F [N].
+    ``stiffness`` k is the slope at y = 0, a scalar or (per axis) one value per axis;
+    ``max_force`` F [N]. Along y, the pull is at most F however y points, and sideways the
+    spring is as stiff as its pull over ‖y‖.
     """
 
     kind = "storage"
 
-    def __init__(self, coord: Coordinate, stiffness: Any, max_force: Any) -> None:
+    def __init__(
+        self, coord: Coordinate, stiffness: Any, max_force: Any, *, element_wise: bool = True
+    ) -> None:
         super().__init__(coord)
         self.stiffness = self._param(
             "stiffness", stiffness, unit=stiffness_unit(coord.unit), scope="stage"
         )
         self.max_force = self._param("max_force", max_force, unit="N", scope="stage")
+        self.element_wise = element_wise
+        if not element_wise and np.size(self.stiffness.value) != 1:
+            raise ValueError("a TanhSpring along y has one stiffness, not one per axis")
 
     def energy(self, ctx: Context, y: Any) -> Any:
-        """Σ (F²/k) log cosh(k y / F); zero on axes with k = 0."""
-        k = ctx.param(self.stiffness) * ca.DM.ones(self.coord.dim, 1)
+        """Σ (F²/k) log cosh(k y / F), or (F²/k) log cosh(k‖y‖/F); zero where k = 0."""
         F = ctx.param(self.max_force)
+        if not self.element_wise:
+            k = ctx.param(self.stiffness)
+            return ca.if_else(k > 0, F**2 / k * logcosh(k * smooth_norm(y) / F), 0.0)
+        k = ctx.param(self.stiffness) * ca.DM.ones(self.coord.dim, 1)
         zero = ca.DM.zeros(self.coord.dim, 1)
         return ca.sum1(ca.if_else(k > 0, F**2 / k * logcosh(k * y / F), zero))
 
     def force(self, ctx: Context, y: Any, yd: Any) -> Any:
-        """−F tanh(k y / F)."""
+        """−F tanh(k y / F), or −F tanh(k‖y‖/F) y/‖y‖."""
         k, F = ctx.param(self.stiffness), ctx.param(self.max_force)
+        if not self.element_wise:
+            d = smooth_norm(y)
+            return -F * ca.tanh(k * d / F) * y / d
         return -F * ca.tanh(k * y / F)
 
 
@@ -106,6 +120,43 @@ class GaussianSpring(Component):
         """A exp(−‖y‖²/2σ²) y."""
         A, s = ctx.param(self.strength), ctx.param(self.sigma)
         return A * ca.exp(-ca.sumsqr(y) / (2 * s**2)) * y
+
+
+@register("component", "surface_gaussian_spring")
+class SurfaceGaussianSpring(Component):
+    """Repulsive Gaussian measured from a surface: on a point's signed distance d to it (a
+    ``SurfaceDistance``, negative inside), V = A σ² exp(−(d + σ)²/2σ²) and
+    f = A (d + σ) exp(−(d + σ)²/2σ²).
+
+    It pushes hardest, A σ e^(−½), at the surface, whatever the size of the obstacle, less inside
+    it and away from it, and only along the surface's normal: a point that slides along the
+    surface does no work against it. ``GaussianSpring`` on a point's offset from a center is the
+    case of a sphere of radius σ. ``strength`` A [N/m], ``sigma`` σ [m].
+    """
+
+    kind = "storage"
+
+    def __init__(self, distance: Coordinate, strength: Any, sigma: Any) -> None:
+        if distance.dim != 1:
+            raise ValueError(
+                "a SurfaceGaussianSpring acts on a distance, a coordinate of one entry: "
+                "SphereDistance, BoxDistance, ..."
+            )
+        super().__init__(distance)
+        self.strength = self._param(
+            "strength", strength, unit=stiffness_unit(distance.unit), scope="stage"
+        )
+        self.sigma = self._param("sigma", sigma, unit=distance.unit, scope="stage")
+
+    def energy(self, ctx: Context, y: Any) -> Any:
+        """A σ² exp(−(d + σ)²/2σ²)."""
+        A, s = ctx.param(self.strength), ctx.param(self.sigma)
+        return A * s**2 * ca.exp(-ca.sumsqr(y + s) / (2 * s**2))
+
+    def force(self, ctx: Context, y: Any, yd: Any) -> Any:
+        """A (d + σ) exp(−(d + σ)²/2σ²)."""
+        A, s = ctx.param(self.strength), ctx.param(self.sigma)
+        return A * ca.exp(-ca.sumsqr(y + s) / (2 * s**2)) * (y + s)
 
 
 @register("component", "sigmoid_spring")
