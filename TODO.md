@@ -746,6 +746,10 @@ Controllers that look ahead, and robots with passive joints or unmeasured coordi
   answers applied, the warm start kept, the tank's jump.
 - [x] **Docs:** the concept page and the tutorial "Quasi-static tuning"; the solver presets move
   to "Optimize a controller". Done (2 December 2026).
+- [x] **For a tuner that must answer at every call:** `Bound(soft=, width=)`, a bound as a smooth
+  cost, so that a solve stays feasible when the robot starts past it; `LimitSpring(width=)`, the
+  limit's corner rounded, so that a plan sitting at a limit converges; the `Retuner` starts again
+  from its last converged answer. Done (3 December 2026), with mutation checks.
 
 ---
 

@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
-## [2.1.0] - 2026-12-02
+## [2.1.0] - 2026-12-03
 
 A minor release: quasi-static tuning replaces model predictive control. A running controller's
 Params are tuned again and again on a path of balanced forces, without the robot's inertia,
