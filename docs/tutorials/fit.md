@@ -105,11 +105,18 @@ def saturating(damping):
     return robot
 
 
-# a run that sits still leaves every Param at its guess
+# a run that stays at the spring's rest leaves every Param at its guess
 at_zero = vmc.Custom(lambda t: 0.0 * t, [vmc.Time()], dim=1, unit="m")
 quiet = fit_params(slider(1.0, 10.0, 0.2), names, [drive(slider(2.0, 40.0, 1.5), at_zero)])
 assert [float(quiet.values[n]) for n in names] == [1.0, 10.0, 0.2]
 assert all(float(quiet.std[n]) == np.inf for n in names)
+# one held 0.1 m away from it gives the stiffness, and only that
+still = np.ones((400, 1))
+held = {"t": np.arange(400) / 200, "q": 0.1 * still, "v": 0.0 * still,
+        "motor_torque": 4.0 * still}  # [N]
+away = fit_params(slider(1.0, 10.0, 0.2), names, [held])
+assert abs(float(away.values["spring.stiffness"]) - 40.0) < 1e-6
+assert [n for n in names if float(away.std[n]) == np.inf] == [names[0], names[2]]
 # a saturating damper is fitted the same way
 tanh_fit = fit_params(saturating(0.2), ["damper.damping"],
                       [drive(saturating(1.5), goal)], smoothing=11)
@@ -129,13 +136,15 @@ not as a bound on the error.
 ## What it asks of the data
 
 A Param shows only in motion that depends on it. The mass shows in the accelerations, the
-stiffness in the position, the damping in the velocity, so a run that only sits still fits
-none of them: every Param keeps the value it started from, with a standard error of `inf`. A Param of a nonlinear component,
-such as the saturating damper `TanhDamper`, is fitted the same way, by iterating from the values
-the robot has, and the fit keeps every Param within its bounds.
+stiffness in the position, the damping in the velocity. So a run held still away from the
+spring's rest gives the stiffness alone, and one that stays at the rest gives nothing. A Param
+that the runs do not determine keeps the value it started from, with a standard error of `inf`.
+
+A Param of a nonlinear component, such as the saturating damper `TanhDamper`, is fitted the same
+way, by iterating from the values the robot has, and the fit keeps every Param within its bounds.
 
 To use a result, put its values into the robot: `guess.params[name].value = fit.values[name]`
 for each name. The robot then simulates, plans and is controlled with the fitted numbers.
-[The hanging arm](../examples/hanging-arm.md) fits the stiffness and damping of a real kind of arm
-from logged runs, and [Tuning](tuning.md) and [Optimizing a virtual mechanism](optimize.md) use
-such a model.
+[The hanging arm](../examples/hanging-arm.md) fits the stiffness and damping of a soft arm from
+logged steps (`fit_stiffness_damping`), and [Tuning](tuning.md) and
+[Optimizing a virtual mechanism](optimize.md) use such a model.

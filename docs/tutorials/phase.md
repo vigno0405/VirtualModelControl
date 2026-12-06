@@ -25,7 +25,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import virtualmodelcontrol as vmc
 from virtualmodelcontrol.robots import adapt
-from delay import Delayed
+from delay import Delayed  # the docs' delay.py, see Your first grasp
 
 ball = {"primitive": {"type": "sphere", "size": [0.02]}, "mass": 0.05}
 dt = 1 / 330  # [s]
@@ -118,9 +118,9 @@ The phase controller sets scheduled Params as it sets the gates: every step, thr
 
 Each change of a gate or a Param changes the energy stored in the template's springs. The phase
 controller asks an energy tank for each change, and the tank applies only what it can pay for.
-It starts with 1 J (`level`) and holds at most 2 J (`capacity`); the dampers refill it. With an
-empty tank the contact springs could not come on while the fingers are far from the ball, since
-that stretches them:
+It starts with 1 J (`level`) and holds at most 2 J (`capacity`); the dampers refill it. An empty
+tank cannot turn the contact springs on while the fingers are far from the ball, since they would
+come on stretched:
 
 ```{code-cell} python
 empty = vmc.grasp.PhaseController(vmc.VMCController(compiled), template,
@@ -208,7 +208,7 @@ ax.legend(fontsize=12);
 
 In the grey band the swap blends the two templates. Before it, three fingers share the
 thumb's 0.98 N, 0.33 N each; after it, the ring finger lets go, and the index and the middle
-finger press with 0.49 N each.
+finger press with 0.49 N each (their lines overlap).
 
 ```{code-cell} python
 :tags: [remove-cell]

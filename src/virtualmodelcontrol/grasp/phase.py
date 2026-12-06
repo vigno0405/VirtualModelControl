@@ -37,7 +37,8 @@ class PhaseController:
     ``Tank`` is wrapped in one with ``level`` and ``capacity`` [J] (``TANK_LEVEL``,
     ``TANK_CAPACITY``). ``set`` takes the template's own Param names too, and goes through the
     tank. The returned Signals hold ``phase`` (z), ``gate/<group>`` and ``force/<site>`` [N], the
-    force each contact spring presses with at contact, so that a run logs them.
+    force each contact spring presses with at contact once its gate is open, so that a run logs
+    them.
     """
 
     def __init__(
@@ -49,8 +50,10 @@ class PhaseController:
         level: Any = TANK_LEVEL,
         capacity: Any = TANK_CAPACITY,
     ) -> None:
+        self._level: float | None = None  # of the tank made here, at the start of each run
         if not isinstance(controller, Tank):
-            controller = Tank(controller, _scalar(level), _scalar(capacity))
+            self._level = _scalar(level)
+            controller = Tank(controller, self._level, _scalar(capacity))
         self.tank = controller
         self.template = template
         self.duration = None if duration is None else _scalar(duration)
@@ -61,7 +64,9 @@ class PhaseController:
         for local, param in template.mechanism.params.items():
             if compiled.params.has(param) and compiled.params.name_of(param) in live:
                 self.names[local] = compiled.params.name_of(param)
-        missing = [n for n in template.targets(0.0) if n not in self.names]
+        self._driven = [f"gate.{g}" for g in template.gates]  # what the phase sets
+        self._driven += [schedule.param for schedule in template.schedules]
+        missing = [n for n in self._driven if n not in self.names]
         if missing:
             raise ValueError(f"the controller does not have these template Params live: {missing}")
         self._t0: float | None = None
@@ -74,9 +79,16 @@ class PhaseController:
         return inner
 
     def reset(self, t: float, meas: Signals | None = None, z0: ArrayLike | None = None) -> None:
-        """Restart the controller and the phase at time ``t`` [s]."""
+        """Start again at time ``t`` [s], as the first time: the phase from its beginning, the
+        gates and the scheduled Params at their own values, and the tank with its starting
+        ``level`` (a ``Tank`` given to the phase controller keeps the level it has)."""
+        inner = self._inner()
+        names = [self.names[n] for n in self._driven]
+        inner.set({name: inner.compiled.params[name].value for name in names})
+        if self._level is not None:
+            self.tank.level = self._level
         self.tank.reset(t, meas, z0=z0)
-        self._t0 = None
+        self._t0, self.phase = None, 0.0
 
     def value(self, t: float) -> float:
         """z at time ``t`` [s]."""

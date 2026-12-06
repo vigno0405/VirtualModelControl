@@ -65,6 +65,8 @@ one group at a time: `"params"`, `"elements"`, `"energy"` and `"robot"`. The sig
   (`"energy"`).
 - `robot/<component>/y`, `ydot`, `force`, `torque`: the same four for each spring, damper and
   contact of the simulated robot itself, as it feels them (`"robot"`; a real robot reports none).
+- `phase`, `gate/<group>`, `force/<site>`: what the `PhaseController` of a grasp adds by itself
+  ([Phases](phase.md)).
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -250,6 +252,13 @@ and [run-settings.yaml](https://github.com/vigno0405/VirtualModelControl/blob/ma
 into the folder where you run the code. The cell adds these lines, indented by two spaces as in
 the file, at the end of `reach.yaml`, where its `experiment` section ends, and runs the result.
 Run it once: a second run is refused, as explained below it.
+
+```{code-cell} python
+:tags: [remove-cell]
+import pathlib
+
+pathlib.Path("logs/walk.npz").unlink(missing_ok=True)  # left by an earlier build
+```
 
 ```{code-cell} python
 from pathlib import Path

@@ -37,9 +37,9 @@ def _digest() -> str:
 def _write(app: Sphinx) -> None:
     if app.builder.format != "html":
         return
-    out = Path(app.doctreedir) / "grasp-explorer"
+    out = Path(app.doctreedir) / "grasp-explorer"  # every file in it is published
     out.mkdir(parents=True, exist_ok=True)
-    stamp, digest = out / "digest", _digest()
+    stamp, digest = out.with_suffix(".digest"), _digest()
     if not (stamp.is_file() and stamp.read_text() == digest):
         logger.info("grasp explorer: computing its data with the library (about a minute)")
         spec = importlib.util.spec_from_file_location("grasp_explorer_data", SCRIPT)

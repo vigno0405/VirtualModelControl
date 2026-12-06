@@ -77,8 +77,9 @@ digit of VF2, and the palm, placed by the arm, takes no element.
 
 ## What the hand can hold
 
-`vmc.grasp.feasibility` samples each digit's joints within their ranges and checks every
-diameter from 10 mm up, with the spread at HOME and with the spread free:
+`vmc.grasp.feasibility` samples each digit's joints within their ranges and checks diameters in
+steps of 10 mm, with the motor that spreads the fingers at zero (the first range below) and with
+it free:
 
 ```{code-cell} python
 report = vmc.grasp.feasibility(hand)
@@ -102,6 +103,7 @@ for family in ("precision_pad", "power_pad", "power_palm_abducted",
 
 ```{code-cell} python
 :tags: [remove-cell]
+import numpy as np
 from myst_nb import glue
 
 r = report.range
@@ -113,19 +115,20 @@ four = ["index", "middle", "ring", "pinky"]
 assert mm(r("power_palm_adducted", four)) == "20 to 110"
 assert mm(r("power_palm_abducted", four)) == "20 to 100"
 glue("straight", 1000 * report.straight, display=False)
+check = vmc.grasp.sphere_centers(hand, "precision_pad", ["index"], 0.200)
+glue("edge", np.degrees(check.angles.min()), display=False)
 ```
 
-The spheres are for the pad families and the cylinders, lying across the palm, for the palm
-families. A grasp holds when every pressing site touches the object with its pad facing it
-within 30°, the object clears the palm, and, for the pad families, the line from the thumb's
-contact to the fingers' lies within the friction cone ($\mu$ = 0.5) at both ends. Self-collisions
-are not checked, so the upper bounds are optimistic: a 200 mm ball "held" by the thumb and the
-index at full stretch is a pinch at the fingertips' very edge.
+The pad families are checked on spheres, and the palm families on cylinders that lie across the
+palm; [Feasibility](../concepts/grasping.md#feasibility) says when a grasp holds. The largest
+spheres are optimistic, since friction holds them only at its limit: on a ball of 200 mm, the line
+from the thumb's contact to the index's is at best {glue:text}`edge:.1f`° off the surface's
+normals, and friction ends at $\arctan\mu$ = 26.6°.
 
 ## Against the grid check
 
 Before the templates, a grid check of the hand gave these numbers. The table compares them with
-the report above, at HOME.
+the report above, with the spread motor at zero.
 
 | | grid check | `feasibility` |
 |---|---|---|
@@ -138,14 +141,14 @@ the report above, at HOME.
 | thumb to straight finger pads | at least 68 mm | {glue:text}`straight:.0f` mm |
 
 The palm families and the thumb's reach agree. The pad families agree at the small end, within
-20 mm, and differ at the large end: `feasibility` asks
-only that friction can hold the grasp, which large spheres between the fingertips still
-satisfy, while the grid check stopped earlier. A stricter test, the pushes themselves within
-$\arctan\mu$ of each other, gives the grid check's upper bounds for the precision grasps but
-loses the small power-pad spheres. Neither checks self-collisions, which is what limits the
-large grasps on the real hand.
+20 mm, and differ at the large end: `feasibility` asks only that friction can hold the grasp,
+which the large spheres still satisfy, while the grid check stopped earlier. A stricter test, the
+two pushes themselves within $\arctan\mu$ of each other, gives the grid check's upper bounds for
+the precision grasps within 10 mm, but loses the smallest power-pad spheres. Neither checks
+collisions between the digits, which matter for small objects held with several fingers.
 
-The thumb's tip reaches every fingertip, within the grid check's 0.8 to 5.1 mm:
+The thumb's tip reaches every fingertip to within a few millimeters (0.8 to 5.1 mm in the grid
+check):
 
 ```{code-cell} python
 for where in ("tip", "middle"):
@@ -154,13 +157,9 @@ for where in ("tip", "middle"):
     print(f"thumb tip to the {where}s [mm]: {gaps}")
 ```
 
-To the middle phalanges the report gives larger gaps than the grid check (index 1.4, middle
-0.9, ring 3.8, pinky 19.8 mm): it measures to the middle of the phalanx, where a contact
-spring attaches, and the grid check to the nearest point along it.
-
-On ADAPT one motor drives the PIP and the DIP joints of a finger with the same ratio, so DIP =
-PIP exactly; the report uses the hand's coupling, and this gives no difference from the grid
-check, which assumed DIP = PIP.
+To the middle phalanges of all but the middle finger, the report gives larger gaps than the grid
+check (index 1.4, middle 0.9, ring 3.8, pinky 19.8 mm): it measures to the middle of the phalanx,
+where a contact spring attaches, and the grid check to the nearest point along it.
 
 ## Next
 

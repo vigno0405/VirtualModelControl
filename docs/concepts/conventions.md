@@ -105,15 +105,15 @@ grasp template
   springs, posture springs and dampers, gated along a phase ([grasp templates](grasping.md)).
 
 family
-  The cells of the GRASP taxonomy that one grasp template covers, such as `precision_pad`: a
-  YAML file of its elements, gains and phases.
+  Grasps of the GRASP taxonomy that one recipe holds, such as `precision_pad`. The recipe is a
+  YAML file of elements, gains and phases.
 
 hand map
   What the grasp code knows of a hand: its sites, skin, postures, couplings, joint ranges and
-  force limit. A new hand needs only a new hand map.
+  force limit. A new hand needs its robot mechanism and a hand map.
 
 virtual finger
-  A group of digits that pushes as one: VF1 (the thumb, or the palm) against VF2 (one to four
+  One of the two sides of a grasp: VF1 (the thumb, or the palm) pushes against VF2 (one to four
   fingers).
 
 phase

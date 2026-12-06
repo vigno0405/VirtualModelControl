@@ -157,7 +157,7 @@ the gradient of the gravitational potential.
 
   is the gradient of the robot's own potential on its balance manifold, so it cancels the load on the motors at every
   pose, the passive joint's spring included. Pulling it back through $P$ as well would leave the
-  passive spring's own pull uncompensated, and the tip would end a few millimetres short. Sources
+  passive spring's own pull uncompensated, and the tip would end a few millimeters short. Sources
   are the one part of a virtual mechanism not covered by the passivity argument, as for any
   controller; this one is the tame one that cancels what the robot carries.
 

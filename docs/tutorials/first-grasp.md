@@ -6,9 +6,9 @@ kernelspec:
 
 # Your first grasp
 
-In this tutorial we pick up a ball with the ADAPT hand using a grasp template: three lines
-build the controller, and a simulation checks that each finger presses with the force the
-template promises. [Grasp templates](../concepts/grasping.md) explains the ideas behind it.
+In this tutorial we close the ADAPT hand on a ball with a grasp template: a few lines build the
+controller, and a simulation checks that each finger presses with the force the template
+promises. [Grasp templates](../concepts/grasping.md) explains the ideas behind it.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -43,9 +43,12 @@ ball = {"primitive": {"type": "sphere", "size": [0.02]}, "mass": 0.05}
 ```
 
 The **family** is the kind of grasp. `precision_pad` holds the object between the thumb's pad
-and the pads of one to four fingers. We take two fingers, index and middle: a tripod.
+and the pads of one to four fingers.
 
 ## Compile the template
+
+We also choose the fingers that push against the thumb. Together they are the grasp's second
+virtual finger, VF2 (the thumb is the first, VF1). The index and the middle finger make a tripod:
 
 ```{code-cell} python
 template = vmc.grasp.compile("precision_pad", hand, ball,
@@ -58,7 +61,7 @@ print(grasp_type.name)
 
 `compile` also placed the ball where the hand can hold it, in the hand's frame (the template's
 `pose.position` and `pose.rotation`), and computed the force of each finger from the ball's
-weight. Here is what it built (drag to turn it):
+weight. `grasp_scene` draws what it built, in a notebook as on this page (drag to turn it):
 
 ```{code-cell} python
 viz.grasp_scene(template)
@@ -88,7 +91,8 @@ The thumb's rest is deeper because it presses harder: the contact spring saturat
 ## Run it
 
 The simulator needs the ball too. We add it to the robot mechanism, as a stiff one-sided
-spring on each pad. The controller does not see it: it only knows the template.
+spring on each pad. This ball stays in place, so the run checks how the pads press, not whether
+friction carries the weight. The controller does not see it: it only knows the template.
 
 ```{code-cell} python
 center = template.params["pose.position"].value  # [m], hand frame
@@ -100,7 +104,7 @@ for name, site in hand.sites.items():
 ```
 
 The controller is compiled from the robot and the template's mechanism, as any other. A
-`PhaseController` runs the template's phases: it opens the shaping springs, closes the hand and
+`PhaseController` runs the template's phases: it shapes the hand, closes it on the ball and
 holds, over a phase $z$ that goes from 0 to 1 in 1.5 s. Every change it makes is paid for by an
 energy tank.
 
@@ -112,7 +116,8 @@ controller = vmc.grasp.PhaseController(vmc.VMCController(compiled),
 ```
 
 The real hand's loop applies each command about 40 ms late. The simulation does the same with a
-small wrapper around the plant, kept in the docs' `delay.py`:
+small wrapper around the plant, kept in the docs' `delay.py` (to run this page yourself, paste the
+class in place of the import below it):
 
 ```{literalinclude} ../delay.py
 :pyobject: Delayed
@@ -216,6 +221,6 @@ assert abs(template.forces(controller.template_values())["thumb.tip"]
 
 ## Next
 
-[Phases](phase.md) drives $z$ by hand and swaps from one family to another;
+[Phases](phase.md) drives $z$ by hand and swaps one template for another while the hand holds;
 [Slip](slip.md) adds the pulses that unstick the hand's motors; the
 [grasp explorer](../grasp-explorer.md) shows every family, object and size.

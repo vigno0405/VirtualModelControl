@@ -25,9 +25,9 @@ M \ddot q + D \dot q + K q = B u .
 $$
 
 The physical values are $\eta M$, $\eta D$ and $\eta K$, and the robot receives $\eta B u$.
-That is the same equation multiplied by $\eta$, so the motion is the same. The templates'
-stiffness and damping were identified this way. So every template has the efficiency 1: it
-receives each torque as the controller sends it. Controllers never divide their torques by
+That is the same equation multiplied by $\eta$, so the motion is the same. The stiffness and
+damping of the library's robots were identified this way. So each of them has the efficiency 1:
+it receives each torque as the controller sends it. Controllers never divide their torques by
 the efficiency, on the real robot as in simulation.
 
 ## When it matters: forces on the surroundings
@@ -41,7 +41,7 @@ $$
 
 Estimating a contact force, or pressing with a chosen one, therefore needs $\eta$. A virtual
 spring of stiffness $K_v$ pressing on an object pushes with $\eta K_v$ times its stretch, less
-what holds the robot bent. The calibrated values are in the templates, such as
+what holds the robot bent. The calibrated values are in the robots' modules, such as
 `helyx.EFFICIENCY` and `adapt.MOTOR_EFFICIENCY`, and are never the default.
 
 ## A polynomial of the commanded torque
@@ -55,7 +55,7 @@ $$
 
 with each coefficient one value for every motor or one per motor. A number passed as
 `efficiency=` is the linear coefficient $c_1$. `vmc.Efficiency(1.0)` is the default. The
-friction of the motors is not modelled ([Friction compensation](../tutorials/friction.md)). The
+friction of the motors is not modeled ([Friction compensation](../tutorials/friction.md)). The
 coefficients are Params, to change, tune or identify:
 
 ```{code-cell} python

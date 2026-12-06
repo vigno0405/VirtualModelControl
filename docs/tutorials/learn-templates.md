@@ -18,8 +18,8 @@ import docs_setup
 ## The object from points
 
 A camera or a probe gives points on the object's surface. `fit_primitive` finds the sphere,
-cylinder or box that fits them best, and its pose in the points' frame. Here 200 noisy points
-of a can, 25 mm in radius and 100 mm long, lying on its side:
+cylinder or box that fits them best, and its pose in the points' frame. Here 80 noisy points of
+a can, 25 mm in radius and 100 mm long, lying on its side:
 
 ```{code-cell} python
 import numpy as np
@@ -38,7 +38,8 @@ print(np.round(primitive.size, 4), np.round(pose[:3, 3], 4))
 ```
 
 The size and the center come back within a fraction of a millimeter. The pose's $z$ axis is
-the can's axis. That is all a template needs to know about the object.
+the can's axis. With a mass, `vmc.grasp.Object(primitive, mass=0.1)` is an object that `compile`
+takes.
 
 ## Forces and postures from a recording
 
@@ -55,9 +56,11 @@ $$
 \left|\tau_\mathrm{meas} - \tau_\mathrm{template}(w, p)\right| \le F_b ,
 $$
 
-with $p_s \ge \varepsilon$ at the sites that touch and none elsewhere. We make a recording from
-a template whose forces we know, a tripod holding a ball, and add noise within the band. We
-try two bands: the hand's, and one ten times narrower.
+where $w_j^+ - w_j^-$ corrects the posture target of joint $j$, $p_s$ is the force at site $s$, at
+least $\varepsilon$ = 0.01 N where the site touches and zero elsewhere, $\gamma$ weighs the forces
+against the corrections, and $F_b$ are the breakaway torques. We make a recording from a template
+whose forces we know, a tripod holding a ball, and add noise within the band. We try two bands:
+the hand's, and one ten times narrower.
 
 ```{code-cell} python
 hand = adapt.hand_map()
@@ -98,15 +101,12 @@ the true ones: 0.045 N·m on a lever arm of about 5 cm is about 1 N, as much as 
 themselves. A recording can only fix the forces to within its band, which is a property of the
 hand, not of the fit. With a band ten times narrower, the forces come back within about
 0.1 N, still a little low. So record with the motors kept moving, for example by [Slip](slip.md),
-and treat fitted forces as lower bounds otherwise.
+and take the fitted forces as low estimates otherwise.
 
 ```{code-cell} python
 :tags: [remove-cell]
-narrow = fit_with_band(0.0045)
-hand.breakaway.value = np.full(13, 0.045)
 for s in known.sites:
-    assert abs(narrow.forces[s] - known.forces()[s]) < 0.15, (s, narrow.forces[s])
-result = narrow
+    assert abs(result.forces[s] - known.forces()[s]) < 0.15, (s, result.forces[s])
 ```
 
 The result holds a family file in the hand-agnostic syntax (the digits, the split of the
@@ -118,8 +118,9 @@ print(result.family["vf2"], result.family["allocation"]["split"])
 print(sorted(result.table))
 ```
 
-The family loads with `vmc.grasp.family(result.family)`. The table's `postures` go into the
-hand map, whose `postures` the family's posture springs name.
+To use them, add the postures to the hand map, `hand.postures.update(result.table["postures"])`,
+and give `result.family` to `compile` in place of a family's name. The template keeps the split of
+the recording, and its $\lambda$ comes from the object's mass, as for every template.
 
 ## The approach from demonstrations
 
@@ -182,5 +183,5 @@ assert between[:50].all()
 
 ## Next
 
-[The families on ADAPT](../examples/grasp-families.md) shows what each family can hold, and the
-[grasp explorer](../grasp-explorer.md) shows them all side by side.
+[Grasp families on ADAPT](../examples/grasp-families.md) shows what each family can hold, and the
+[grasp explorer](../grasp-explorer.md) shows the templates for every object and size.

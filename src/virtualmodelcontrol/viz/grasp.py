@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 
 from ..grasp import taxonomy
+from ..grasp.data import _sized
 from ..grasp.feasible import _bone_points, _site_function
 from ..grasp.template import _digits
 from .style import PALETTE
@@ -63,11 +64,6 @@ class Scene:
 
 def _mm(x: Any) -> list[Any]:
     return np.round(1000 * np.asarray(x, dtype=float), 1).tolist()
-
-
-def _unit(x: Any) -> np.ndarray:
-    x = np.asarray(x, dtype=float)
-    return x / np.linalg.norm(x)
 
 
 def _mesh(prim: Any) -> tuple[np.ndarray, np.ndarray]:
@@ -160,14 +156,17 @@ def grasp_scene(
     for an animation at times ``t`` [s]. ``gates`` (group to a value, or to one per row) fades
     each group's springs; by default those of the hold, z = 1.
     """
-    hand, fam, prim = template.hand, template.family, template.object.primitive
-    ps = template.params
+    hand, fam, ps = template.hand, template.family, template.params
+    if not hand.palm:
+        raise ValueError(f"grasp_scene draws a hand around its palm, and {hand.name!r} has none")
+    prim = _sized(template.object.primitive, ps)
     R, center = np.asarray(ps["pose.rotation"].value), np.ravel(ps["pose.position"].value)
     Q = np.atleast_2d(template.grasped() if q is None else np.asarray(q, dtype=float))
     T = len(Q)
     roles = _roles(template)
     bones = {d: _bone_points(hand, d, Q) for d in hand.digits}  # (T, k, 3)
-    skin = float(hand.sites[f"{next(iter(hand.digits))}.tip"].skin)
+    skins = {d: float(hand.sites[f"{d}.tip"].skin) for d in hand.digits}
+    skin = max(skins.values())
 
     # the contact springs: from the pad, toward the object, to the rest below its surface
     sites = list(template.sites)
@@ -211,7 +210,12 @@ def grasp_scene(
     gate_rows = {}
     for group, value in gates.items():
         v = np.ravel(np.asarray(value, dtype=float))
-        gate_rows[group] = np.round(v if len(v) == T else v[:1], 3).tolist()
+        if group not in fam.groups or len(v) not in (1, T):
+            raise ValueError(
+                f"gates gives one of the groups {fam.groups} a value, or one per row of q ({T}); "
+                f"got {len(v)} for {group!r}"
+            )
+        gate_rows[group] = np.round(v, 3).tolist()
 
     frames = []
     for i in range(T):
@@ -224,9 +228,7 @@ def grasp_scene(
 
     # the palm: a slab from the back of the digits' bases to the palm's skin
     palm = hand.palm
-    normal = _unit(palm["normal"])
-    across = _unit(palm["axes"][0])
-    along = _unit(np.asarray(palm["axes"][1]) - (np.asarray(palm["axes"][1]) @ normal) * normal)
+    normal, across, along = (np.asarray(a) for a in (palm["normal"], *palm["axes"]))
     origin = np.asarray(palm["origin"], dtype=float)
     behind = max(float(-(b[0, 0] - origin) @ normal) for b in bones.values())
     back = max(behind, 0.0) + skin
@@ -235,12 +237,19 @@ def grasp_scene(
     slab = origin + 0.5 * (front - back) * normal
     wrist_top = slab - half[1] * along
     verts, faces = _mesh(prim)
-    up = along
     data = {
         "v": 1,
         "title": title or f"{fam.name}: {', '.join(template.vf2) or 'no fingers'}",
         "radius": round(1000 * skin, 1),
-        "digits": [{"name": d, "role": roles[d], "color": ROLES[roles[d]]} for d in hand.digits],
+        "digits": [
+            {
+                "name": d,
+                "role": roles[d],
+                "color": ROLES[roles[d]],
+                "radius": round(1000 * skins[d], 1),
+            }
+            for d in hand.digits
+        ],
         "palm": {
             "center": _mm(slab),
             "axes": np.round([across, along, normal], 4).tolist(),
@@ -269,7 +278,7 @@ def grasp_scene(
             "target": _mm(center),
             "front": np.round(normal, 4).tolist(),
             "side": np.round(across, 4).tolist(),
-            "up": np.round(up, 4).tolist(),
+            "up": np.round(along, 4).tolist(),
             "azimuth": -70.0 if fam.palm else -30.0,
             "elevation": 15.0 if fam.palm else 12.0,
         },
@@ -296,7 +305,10 @@ def grasp_scene(
         ],
     }
     if t is not None:
-        data["t"] = np.round(np.ravel(np.asarray(t, dtype=float)), 4).tolist()
+        times = np.ravel(np.asarray(t, dtype=float))
+        if len(times) != T:
+            raise ValueError(f"t has {len(times)} times for the {T} rows of q")
+        data["t"] = np.round(times, 4).tolist()
     return Scene(data, height)
 
 

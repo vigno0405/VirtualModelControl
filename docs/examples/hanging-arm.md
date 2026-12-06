@@ -63,8 +63,8 @@ params.table(arm, {
 
 The stiffness and damping come from an identification on a real Helyx arm. Only the simulator
 uses them. The fit used the commanded motor torques, so the simulated arm takes each torque as
-the controller sends it: its efficiency is 1, the default of every template. The nine motors
-and their bus are in `helyx.hardware("145-290-290")`.
+the controller sends it: its efficiency is 1, the default of every template. The nine motors,
+with their IDs and signs, are in `helyx.hardware("145-290-290")`.
 
 ## Identify its stiffness and damping
 

@@ -249,8 +249,8 @@ The plain spring takes the body {glue:text}`plain_cm:.0f` cm. A stiff spring in 
 (`peak=0`) takes it {glue:text}`stiff_cm:.0f` cm, and the opposite (`peak` = $\pi$, soft in
 stance) {glue:text}`soft_cm:.0f` cm, {glue:text}`gain:.0f`% further than the plain one. This
 depends on the body, so on yours the best peak may be elsewhere. What does not depend on it
-is passivity: every run keeps the controller's energy balance above zero (see
-[Energy and passivity](energy.md)), because the flywheel pays for the changes of stiffness.
+is passivity: the `margin` of `vmc.sim.energy_balance` (see [Energy and passivity](energy.md))
+stays above zero in every run, because the flywheel pays for the changes of stiffness.
 
 ## Steering
 

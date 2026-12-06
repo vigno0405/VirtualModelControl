@@ -10,19 +10,24 @@ from __future__ import annotations
 
 import copy
 import itertools
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from functools import cache
 from importlib import resources
 from pathlib import Path
 from typing import Any
 
+import casadi as ca
 import numpy as np
 
-from ..core.params import Param
+from ..core.backends import translate
+from ..core.params import Binding, Param, ParamSet
 from ..mechanisms import (
     BoxDistance,
+    Context,
     Coordinate,
     CylinderDistance,
+    Joint,
     SphereDistance,
     SuperquadricDistance,
 )
@@ -36,7 +41,7 @@ FAMILY_NAMES = tuple(taxonomy.FAMILIES)
 """The families shipped with the library."""
 
 GROUP_ON = ("vf1", "vf2", "thumb", "idle", "fingers", "all")
-"""What an element of a family acts on: the digits of VF1 or VF2, the thumb, the digits in
+"""What an element of a family acts on: the digits of VF1 or VF2, the thumb, the fingers in
 neither (idle), the four fingers, or every digit."""
 
 GATES = (0, 1, "ramp")
@@ -56,6 +61,24 @@ def _check(spec: Any, path: Sequence[str], allowed: Sequence[str], required=()) 
     if missing:
         raise ValueError(f"{_where(path)}: missing keys {missing}")
     return dict(spec)
+
+
+def _fingers(vf2: Any, vf1: Sequence[str], where: str) -> tuple[str, ...]:
+    """VF2 as a tuple: at least one digit, each once, none of them in ``vf1``."""
+    digits = () if isinstance(vf2, str) else tuple(vf2)
+    allowed = [d for d in DIGITS if d not in vf1]
+    if not digits or len(set(digits)) < len(digits) or any(d not in allowed for d in digits):
+        raise ValueError(f"{where}: VF2 lists digits among {allowed}, each once, got {vf2!r}")
+    return digits
+
+
+def _orthonormal(M: np.ndarray) -> np.ndarray | None:
+    """The orthonormal matrix nearest to ``M`` (3, 3), so that the numbers a file rounds give one,
+    or None when M is not within 0.01 of one."""
+    if M.shape != (3, 3) or not np.allclose(M @ M.T, np.eye(3), atol=0.01):
+        return None
+    u, _, v = np.linalg.svd(M)
+    return u @ v
 
 
 def _read(source: Any) -> tuple[dict, str]:
@@ -158,7 +181,12 @@ _FAMILY_KEYS = (
     "allocation",
     "schedules",
 )
-_ELEMENT_KEYS = ("on", "coordinate", "spring", "damper", "source", "k", "F", "c", "target")
+_GAINS = {
+    ("tanh", "spring", "surface_distance"): ("k", "F"),
+    ("linear", "damper", "surface_distance"): ("c",),
+    ("linear", "spring", "joints"): ("k", "target"),
+}
+"""The elements a family can have, and the gains each one takes."""
 
 
 def family(source: Any) -> Family:
@@ -175,28 +203,55 @@ def family(source: Any) -> Family:
     return _family(spec, where)
 
 
+def _element(spec: Any, path: Sequence[str]) -> dict[str, Any]:
+    """One element of a family, checked: what it is (``_GAINS``), what it acts on and its gains,
+    with the coordinate it has by default (``joints``) filled in."""
+    if isinstance(spec, Mapping) and True in spec:  # YAML 1.1 reads a bare `on` as True
+        spec = {("on" if k is True else k): v for k, v in spec.items()}
+    keys = ("on", "coordinate", "spring", "damper", "source", "k", "F", "c", "target")
+    out = _check(spec, path, keys)
+    kinds = [k for k in ("spring", "damper", "source") if k in out]
+    if len(kinds) != 1:
+        raise ValueError(f"{_where(path)}: give one of spring, damper or source")
+    if kinds == ["source"]:
+        if out["source"] != "gravity_compensation":
+            raise ValueError(f"{_where(path)}: unknown source {out['source']!r}")
+        return _check(out, path, ("source",))
+    on = out.get("on", "all")
+    for o in [on] if isinstance(on, str) else on:
+        if o not in GROUP_ON:
+            raise ValueError(f"{_where(path)}.on: {o!r} is not one of {GROUP_ON}")
+    kind, coordinate = kinds[0], out.setdefault("coordinate", "joints")
+    gains = _GAINS.get((out[kind], kind, coordinate))
+    if gains is None:
+        known = ", ".join(f"a {law} {what} on {y}" for law, what, y in _GAINS)
+        raise ValueError(
+            f"{_where(path)}: no {out[kind]} {kind} on {coordinate}; an element is one of: {known}"
+        )
+    _check(out, path, ("on", "coordinate", kind, *gains), gains)
+    for gain in gains:
+        if gain != "target" and not float(out[gain]) >= 0.0:
+            raise ValueError(f"{_where(path)}.{gain}: must be at least 0, got {out[gain]}")
+    return out
+
+
 def _family(spec: dict, where: str) -> Family:
     spec = _check(spec, (where,), _FAMILY_KEYS, ("family", "vf1", "vf2", "elements", "phases"))
+    if spec["vf1"] not in (["thumb"], ["palm"], ("thumb",), ("palm",)):
+        raise ValueError(f"{where}.vf1: [thumb] or [palm], got {spec['vf1']!r}")
+    vf1 = tuple(spec["vf1"])
+    thumb = spec.get("thumb", "contact" if vf1 == ("thumb",) else "posture")
+    if thumb not in ("contact", "posture"):
+        raise ValueError(f"{where}.thumb: contact or posture, got {thumb!r}")
     vf2 = _check(spec["vf2"], (where, "vf2"), ("options", "default"), ("options",))
-    options = tuple(tuple(o) for o in vf2["options"])
-    for k, option in enumerate(options):
-        bad = [d for d in option if d not in DIGITS]
-        if bad:
-            raise ValueError(f"{where}.vf2.options[{k}]: unknown digits {bad}")
-    elements = {}
-    for name, element in (spec["elements"] or {}).items():
-        path = (where, "elements", name)
-        if isinstance(element, Mapping) and True in element:  # YAML 1.1 reads a bare `on` as True
-            element = {("on" if k is True else k): v for k, v in element.items()}
-        element = _check(element, path, _ELEMENT_KEYS)
-        kinds = [k for k in ("spring", "damper", "source") if k in element]
-        if len(kinds) != 1:
-            raise ValueError(f"{_where(path)}: give one of spring, damper or source")
-        on = element.get("on", "all")
-        for o in [on] if isinstance(on, str) else on:
-            if o not in GROUP_ON:
-                raise ValueError(f"{_where(path)}.on: {o!r} is not one of {GROUP_ON}")
-        elements[name] = element
+    options = tuple(
+        _fingers(o, vf1, f"{where}.vf2.options[{k}]") for k, o in enumerate(vf2["options"])
+    )
+    default = _fingers(vf2["default"], vf1, f"{where}.vf2.default") if vf2.get("default") else None
+    elements = {
+        name: _element(element, (where, "elements", name))
+        for name, element in (spec["elements"] or {}).items()
+    }
     phases = []
     for k, phase in enumerate(spec["phases"]):
         path = (where, "phases", str(k))
@@ -211,17 +266,27 @@ def _family(spec: dict, where: str) -> Family:
         phases.append(Phase(str(phase["name"]), z, gates))
     edges = [p.z for p in phases]
     if (
-        edges[0][0] != 0.0
+        not edges
+        or edges[0][0] != 0.0
         or edges[-1][1] != 1.0
         or any(a[1] != b[0] for a, b in itertools.pairwise(edges))
+        or any(start > end for start, end in edges)
     ):
         raise ValueError(f"{where}.phases: the phases must cover z from 0 to 1 in order")
-    vf1 = tuple(spec["vf1"])
-    allocation = dict(spec.get("allocation") or {"model": "frictionless_squeeze"})
+    allocation = spec.get("allocation") or {"model": "frictionless_squeeze"}
+    allocation = _check(allocation, (where, "allocation"), ("model", "mu", "split"))
+    for key, known in (("model", "frictionless_squeeze"), ("split", "equal_per_vf")):
+        value = allocation.get(key, known)
+        if isinstance(value, str) and value != known:
+            raise ValueError(f"{where}.allocation.{key}: unknown {value!r}; known: {known!r}")
     sites = spec.get("sites", "tips")
     if sites not in ("tips", "tips_and_middles"):
         raise ValueError(f"{where}.sites: tips or tips_and_middles, got {sites!r}")
-    default = tuple(vf2["default"]) if vf2.get("default") else None
+    keys, needed = ("param", "points", "interpolation"), ("param", "points")
+    schedules = [
+        _check(schedule, (where, "schedules", str(k)), keys, needed)
+        for k, schedule in enumerate(spec.get("schedules") or [])
+    ]
     return Family(
         name=str(spec["family"]),
         taxonomy=dict(spec.get("taxonomy") or {}),
@@ -232,8 +297,8 @@ def _family(spec: dict, where: str) -> Family:
         elements=elements,
         phases=phases,
         allocation=allocation,
-        thumb=str(spec.get("thumb", "contact" if vf1 == ("thumb",) else "posture")),
-        schedules=list(spec.get("schedules") or []),
+        thumb=thumb,
+        schedules=schedules,
         vf2_default=default,
     )
 
@@ -261,12 +326,13 @@ class HandMap:
     hand's joint angles (``joints``, the coupling times q, or q itself) and their names;
     ``sites`` maps abstract sites (``thumb.tip``, ``index.middle``, ...) to ``Site``; ``palm``
     holds the palm's plane on the bone side (``origin``, ``normal``, ``axes`` across and along it,
-    ``half_sizes`` [m]) and its ``skin`` [m]; ``postures`` maps names (open, pregrasp, abducted,
-    adducted, extended) to joint angles [rad] per digit; ``approach`` maps family names to the
-    wrist angles [rad]; ``actuation`` is ``full`` (the coupling is invertible) or ``under``;
-    ``coupling`` is the joint angles per q (identity if None); ``limits`` the lower and upper
-    joint angles [rad]; ``breakaway`` [N·m] per motor, for ``Slip``; ``force_limit`` [N], the
-    upper bound of every contact spring's saturation force; ``loop_delay`` [s], for simulations.
+    ``half_sizes`` [m]) and its ``skin`` [m], and is empty if the file gives none; ``postures``
+    maps names (open, pregrasp, abducted, adducted, extended) to joint angles [rad] per digit;
+    ``approach`` maps family names to the wrist angles [rad]; ``actuation`` is ``full`` (the
+    coupling is invertible) or ``under``; ``coupling`` is the joint angles per q; ``limits`` the
+    lower and upper joint angles [rad]; ``breakaway`` [N·m] per motor, for ``Slip``;
+    ``force_limit`` [N], the upper bound of every contact spring's saturation force;
+    ``loop_delay`` [s], for simulations; ``shared`` the rows of q that move more than one digit.
     """
 
     name: str
@@ -366,6 +432,9 @@ def hand_map(
     if limits is None:
         limits = (np.full(n_joints, -np.pi), np.full(n_joints, np.pi))
     lower, upper = (np.asarray(x, dtype=float) for x in limits)
+    actuation = spec.get("actuation", "full")
+    if actuation not in ("full", "under"):
+        raise ValueError(f"{where}.actuation: full or under, got {actuation!r}")
     skin = float(spec.get("skin", 0.0))
     sites = {}
     for name, entry in spec["sites"].items():
@@ -378,8 +447,12 @@ def hand_map(
             raise ValueError(f"{where}.digits: unknown digit {digit!r}")
         entry = _check(entry, (where, "digits", digit), ("joints", "names"), ("joints",))
         digits[digit] = {"joints": list(entry["joints"]), "names": list(entry.get("names", []))}
-    palm = dict(spec.get("palm") or {})
-    palm.setdefault("skin", skin)
+    palm = _palm(spec["palm"], where, skin) if spec.get("palm") else {}
+    postures = {k: _check(v, (where, "postures", k), DIGITS) for k, v in spec["postures"].items()}
+    approach = {
+        k: _check(v, (where, "approach", k), ("wrist",))
+        for k, v in (spec.get("approach") or {}).items()
+    }
     motors = np.abs(coupling) > 1e-12
     owners = [
         {d for d, e in digits.items() if motors[e["joints"], m].any()}
@@ -394,9 +467,9 @@ def hand_map(
         digits=digits,
         sites=sites,
         palm=palm,
-        postures={k: dict(v) for k, v in spec["postures"].items()},
-        approach={k: dict(v) for k, v in (spec.get("approach") or {}).items()},
-        actuation=str(spec.get("actuation", "full")),
+        postures=postures,
+        approach=approach,
+        actuation=actuation,
         coupling=coupling,
         limits=(lower, upper),
         breakaway=Param(
@@ -411,6 +484,22 @@ def hand_map(
         loop_delay=Param("loop_delay", spec.get("loop_delay", 0.0), unit="s", bounds=(0, 1)),
         shared=shared,
     )
+
+
+def _palm(spec: Any, where: str, skin: float) -> dict[str, Any]:
+    """The palm's plane, checked, with its ``normal`` and ``axes`` made orthonormal."""
+    needed = ("origin", "normal", "axes", "half_sizes")
+    palm = _check(spec, (where, "palm"), (*needed, "skin"), needed)
+    rows = np.array([palm["normal"], *palm["axes"]], dtype=float)
+    length = np.linalg.norm(rows, axis=1, keepdims=True)
+    frame = _orthonormal(rows / np.where(length > 0.0, length, 1.0))
+    if frame is None:
+        raise ValueError(
+            f"{where}.palm: the normal and the two axes must be at right angles, and none zero, "
+            f"got {rows.tolist()}"
+        )
+    palm.setdefault("skin", skin)
+    return {**palm, "normal": frame[0].tolist(), "axes": frame[1:].tolist()}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -428,17 +517,27 @@ own frame: a cylinder along its z axis, a box with its sides along the axes."""
 
 
 def _pose(spec: Any) -> np.ndarray:
-    """A 4x4 transform from a mapping of ``position`` [m] and ``rotation`` (3x3), or a 4x4."""
-    if spec is None:
-        return np.eye(4)
+    """A pose as a 4x4 transform, from one or from a mapping of ``position`` [m] and ``rotation``
+    (3x3). Its rotation must be one within 0.01, and comes back as the nearest true one."""
+    T = np.eye(4)
     if isinstance(spec, Mapping):
-        T = np.eye(4)
-        T[:3, :3] = np.asarray(spec.get("rotation", np.eye(3)), dtype=float)
-        T[:3, 3] = np.asarray(spec.get("position", (0.0, 0.0, 0.0)), dtype=float)
-        return T
-    T = np.asarray(spec, dtype=float)
-    if T.shape != (4, 4):
-        raise ValueError(f"a pose is a 4x4 transform or {{position, rotation}}, got {T.shape}")
+        _check(spec, ("a pose",), ("position", "rotation"))
+        T[:3, :3] = np.reshape(spec.get("rotation", np.eye(3)), (3, 3))
+        T[:3, 3] = np.reshape(spec.get("position", np.zeros(3)), 3)
+    elif spec is not None:
+        T = np.array(spec, dtype=float)
+    if T.shape != (4, 4) or not np.allclose(T[3], (0, 0, 0, 1)) or not np.all(np.isfinite(T)):
+        raise ValueError(
+            "a pose is a 4x4 transform, with the last row (0, 0, 0, 1), or a mapping of position "
+            f"and rotation, got {T.tolist()}"
+        )
+    R = _orthonormal(T[:3, :3])
+    if R is None or np.linalg.det(R) < 0.0:
+        raise ValueError(
+            "the 3x3 part of a pose must be a rotation, not scaled, sheared or mirrored, got "
+            f"{T[:3, :3].tolist()}"
+        )
+    T[:3, :3] = R
     return T
 
 
@@ -456,9 +555,10 @@ class Primitive:
             raise ValueError(f"no primitive {self.type!r}; known: {sorted(PRIMITIVES)}")
         need = len(PRIMITIVES[self.type])
         self.size = tuple(float(s) for s in np.atleast_1d(self.size))
-        if len(self.size) != need:
+        if len(self.size) != need or not all(s > 0.0 for s in self.size):
             raise ValueError(
-                f"a {self.type} has the size {PRIMITIVES[self.type]}, got {list(self.size)}"
+                f"a {self.type} has the size {PRIMITIVES[self.type]}, all positive, got "
+                f"{list(self.size)}"
             )
 
     @property
@@ -500,23 +600,9 @@ class Primitive:
         return np.stack(np.broadcast_arrays(x, y, z), -1).reshape(-1, 3)
 
     def gap(self, points: Any) -> np.ndarray:
-        """The signed distance [m] of ``points`` (k, 3), in its own frame, to its surface: exact
-        for a sphere, a cylinder and a sharp box, radial for a superquadric (as
-        ``SuperquadricDistance``)."""
-        x = np.atleast_2d(np.asarray(points, dtype=float))
-        s = self.size
-        if self.type == "sphere":
-            return np.linalg.norm(x, axis=1) - s[0]
-        if self.type == "cylinder":
-            q = np.stack([np.hypot(x[:, 0], x[:, 1]) - s[0], np.abs(x[:, 2]) - s[1]], 1)
-            return np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(axis=1), 0)
-        if self.type == "box":
-            q = np.abs(x) - np.asarray(s)
-            return np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(axis=1), 0)
-        a, e1, e2 = np.asarray(s[:3]), s[3], s[4]
-        u = np.abs(x / a) + 1e-18
-        F = (u[:, 0] ** (2 / e2) + u[:, 1] ** (2 / e2)) ** (e2 / e1) + u[:, 2] ** (2 / e1)
-        return np.linalg.norm(x, axis=1) * (1 - F ** (-e1 / 2))
+        """The signed distance [m] of ``points`` (k, 3), in its own frame, to its surface: the
+        values of ``distance`` (a box is sharp)."""
+        return _gap(self.type)(np.atleast_2d(points), self.size)
 
     def params(self) -> dict[str, Param]:
         """Its size as live Params (``stage`` scope), for a template: ``object.radius`` and
@@ -555,6 +641,23 @@ class Primitive:
         if self.type == "box":
             return BoxDistance(point, zero, p.get("half_sizes", s), width=width)
         return SuperquadricDistance(point, p.get("sizes", s[:3]), p.get("exponents", s[3:]))
+
+
+@cache
+def _gap(type: str) -> Callable[..., np.ndarray]:
+    """``Primitive.distance`` as a numpy function of points (k, 3) and a size, for a ``type``."""
+    prim = Primitive(type, (1.0,) * len(PRIMITIVES[type]))
+    size = prim.params()
+    d = prim.distance(Joint(slice(0, 3), unit="m"), params=size)
+    binding = Binding(ParamSet(d.params().values()), live=[p.name for p in size.values()])
+    x = ca.SX.sym("x", 3)
+    return translate(ca.Function("gap", [x, binding.p], [Context(x, binding).value(d)]))
+
+
+def _sized(prim: Primitive, params: Mapping[str, Param]) -> Primitive:
+    """``prim`` at the size its live Params (``Primitive.params``) have in ``params``, by name."""
+    size = [np.ravel(params[p.name].value) for p in prim.params().values()]
+    return replace(prim, size=tuple(np.concatenate(size)))
 
 
 @dataclass
@@ -610,7 +713,7 @@ def object_entry(source: Any) -> Object:
     mass = float(spec["mass"])
     if not mass >= 0.0:
         raise ValueError(f"{where}.mass: must be zero or positive, got {mass}")
-    vf2 = tuple(spec["vf2"]) if spec.get("vf2") else None
+    vf2 = _fingers(spec["vf2"], (), f"{where}.vf2") if spec.get("vf2") else None
     return Object(primitive, mass, spec.get("marker"), spec.get("family"), vf2)
 
 
@@ -640,6 +743,10 @@ def environment(source: Any) -> Environment:
     planes = {}
     for name, plane in (spec.get("planes") or {}).items():
         plane = _check(plane, (where, "planes", name), ("normal", "origin", "k"), ("normal",))
+        if not np.any(plane["normal"]) or not float(plane.get("k", 0.0)) >= 0.0:
+            raise ValueError(
+                f"{where}.planes.{name}: the normal must not be zero, nor k negative, got {plane}"
+            )
         planes[name] = Plane(
             tuple(float(x) for x in plane["normal"]),  # type: ignore[arg-type]
             tuple(float(x) for x in plane.get("origin", (0.0, 0.0, 0.0))),  # type: ignore[arg-type]

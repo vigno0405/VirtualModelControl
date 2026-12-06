@@ -19,9 +19,11 @@ from typing import Any
 import numpy as np
 
 from ..core.params import Param
+from .data import _fingers
+from .data import family as load_family
 
 MU = Param("mu", 0.5, unit="", bounds=(1e-3, 10.0))
-"""The friction coefficient at the contacts, from the tilt test of the ADAPT hand."""
+"""The friction coefficient at the contacts, from a tilt test of a hand's skin."""
 GRAVITY = 9.81  # [m/s²]
 
 
@@ -49,8 +51,9 @@ def pressing_sites(digit: str, sites: str) -> list[str]:
 
 def vf2_digits(family: Any, vf2: Sequence[str]) -> tuple[str, ...]:
     """The digits that share VF2's force: the fingers, and the thumb in a palm family whose
-    thumb presses (the abducted one)."""
-    digits = tuple(vf2)
+    thumb presses (the abducted one). Refuses a VF2 with a name that is no digit, with one twice,
+    or with the thumb when it is VF1."""
+    digits = _fingers(vf2, family.vf1, family.name)
     if family.palm and family.thumb == "contact" and "thumb" not in digits:
         digits = (*digits, "thumb")
     return digits
@@ -72,15 +75,15 @@ def allocate(
     split equally among the digits of VF2 (``vf2``, the family's default if None) or by the weights
     ``split`` (one per digit, a Param or numbers). Returns an ``Allocation``.
     """
-    from .data import family as load_family
-
     family = load_family(family)
     mu = float(np.asarray(getattr(mu, "value", MU.value if mu is None else mu)))
     if not mu > 0.0:
         raise ValueError(f"mu must be positive, got {mu}")
-    if not mass >= 0.0 or not margin > 0.0:
-        raise ValueError(f"mass must be at least 0 and margin positive, got {mass} and {margin}")
-    vf2 = tuple(vf2) if vf2 is not None else default_vf2(family)
+    if not mass >= 0.0 or not g >= 0.0 or not margin > 0.0:
+        raise ValueError(
+            f"mass and g must be at least 0 and margin positive, got {mass}, {g} and {margin}"
+        )
+    vf2 = default_vf2(family) if vf2 is None else vf2
     lam = margin * mass * g / mu
     digits = vf2_digits(family, vf2)
     weights = np.ones(len(digits)) if split is None else np.ravel(getattr(split, "value", split))
@@ -114,6 +117,8 @@ def rest_offset(force: Any, stiffness: Any, max_force: Any) -> Any:
     """The rest d_ref = −(F/k) atanh(f/F) [m] at which a contact spring of stiffness k [N/m] and
     saturation F [N] presses with ``force`` f [N] at contact; refused for f ≥ F."""
     f, k, F = (np.asarray(x, dtype=float) for x in (force, stiffness, max_force))
+    if not np.all(k > 0):
+        raise ValueError(f"a contact spring needs a positive stiffness to press, got {k} N/m")
     if np.any(f < 0) or np.any(f >= F):
         raise ValueError(
             f"a contact spring of saturation F = {F} N cannot press with {f} N: the force must "

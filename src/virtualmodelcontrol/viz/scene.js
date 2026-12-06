@@ -500,7 +500,7 @@
       // the digits
       s.digits.forEach(function (d, k) {
         var m = new Mesh();
-        capsules(m, f.digits[k], r);
+        capsules(m, f.digits[k], d.radius || r);
         put(m, tone(d.color), 1, "solid", 0.3);
       });
       // rings on the joints that posture springs hold, by group
@@ -510,10 +510,11 @@
         s.digits.forEach(function (d, i) { if (d.name === ring.digit) k = i; });
         if (k < 0) return;
         var pts = f.digits[k], m = rings[ring.group] || (rings[ring.group] = new Mesh());
+        var around = (s.digits[k].radius || r) + 2.4;
         for (var i = 0; i < pts.length - 1; i++) {
           var axis = unit(sub(pts[i + 1], pts[i]));
           if (i > 0) axis = unit(add(axis, unit(sub(pts[i], pts[i - 1]))));
-          torus(m, pts[i], axis, r + 2.4, 1.1);
+          torus(m, pts[i], axis, around, 1.1);
         }
       });
       Object.keys(rings).forEach(function (g) { put(rings[g], tone(s.colors.posture), gate(g), "ring", 0.1); });
@@ -712,27 +713,27 @@
       build(); redraw();
     }
 
-    function tick(start, t0) {
+    function tick(start, from) {  // plays on from the frame ``from``, shown at ``start`` [ms]
       return function (now) {
         if (!state.playing) return;
-        var s = state.scene, t = s.t, elapsed = (now - start) / 1000, i = state.frame;
-        if (t) { while (i < t.length - 1 && t[i + 1] - t0 <= elapsed) i++; }
-        else i = Math.min(s.frames.length - 1, Math.floor(elapsed * 30));
+        var n = state.scene.frames.length, t = state.scene.t, i = state.frame;
+        var elapsed = (now - start) / 1000;
+        if (t) { while (i < n - 1 && t[i + 1] - t[from] <= elapsed) i++; }
+        else i = Math.max(i, Math.min(n - 1, from + Math.floor(elapsed * 30)));  // 30 a second
         if (i !== state.frame) setFrame(i);
-        if (i >= s.frames.length - 1) { state.playing = false; play.innerHTML = icon("play"); return; }
-        state.raf = requestAnimationFrame(tick(start, t0));
+        if (i >= n - 1) { playing(false); return; }
+        state.raf = requestAnimationFrame(tick(start, from));
       };
     }
 
-    function toggle() {
-      var s = state.scene;
-      state.playing = !state.playing;
-      play.innerHTML = icon(state.playing ? "pause" : "play");
-      play.setAttribute("aria-label", state.playing ? "Pause" : "Play");
-      if (!state.playing) { cancelAnimationFrame(state.raf); return; }
-      if (state.frame >= s.frames.length - 1) setFrame(0);
-      var t0 = s.t ? s.t[state.frame] : state.frame / 30;
-      state.raf = requestAnimationFrame(tick(performance.now(), t0));
+    function playing(on) {
+      state.playing = on;
+      play.innerHTML = icon(on ? "pause" : "play");
+      play.title = on ? "Pause" : "Play";
+      play.setAttribute("aria-label", play.title);
+      if (!on) { cancelAnimationFrame(state.raf); return; }
+      if (state.frame >= state.scene.frames.length - 1) setFrame(0);
+      state.raf = requestAnimationFrame(tick(performance.now(), state.frame));
     }
 
     function chrome() {
@@ -742,12 +743,12 @@
       bar.innerHTML = ""; play = slider = clock = null;
       bar.style.display = s.frames.length > 1 ? "" : "none";
       if (s.frames.length > 1) {
-        play = button(bar, "play", "Play", toggle);
+        play = button(bar, "play", "Play", function () { playing(!state.playing); });
         slider = el("input", "", bar);
         slider.type = "range"; slider.min = "0"; slider.max = String(s.frames.length - 1);
         slider.value = String(state.frame);
         slider.setAttribute("aria-label", "Time");
-        slider.addEventListener("input", function () { setFrame(+slider.value); });
+        slider.addEventListener("input", function () { playing(false); setFrame(+slider.value); });
         clock = el("span", "", bar, timeText());
       }
       legend.innerHTML = "";
@@ -762,6 +763,7 @@
 
     function update(next, keepView) {
       var b = bounds(next), old = state.fit, still = false;
+      if (state.playing) playing(false);
       state.scene = next;
       state.frame = Math.min(state.frame, next.frames.length - 1);
       state.gates = next.gates || {};

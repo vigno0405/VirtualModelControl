@@ -77,8 +77,9 @@ law = vmc.compile(system)
 law.live
 ```
 
-`runtime=` keeps more Params live, by name or by glob pattern. Here, every attachment point of
-the controller:
+`runtime=` keeps more Params live, by name or by glob pattern. Here, the attachment points that
+the controller's elements name `s`: the tip of `reach`, and the robot's first mass, which gravity
+compensation acts on and which keeps its name in the robot, `arm.m1.s`:
 
 ```{code-cell} python
 vmc.compile(system, runtime=["ctrl.*.s"]).live

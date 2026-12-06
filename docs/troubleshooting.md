@@ -40,7 +40,7 @@ environment with a Python version that CasADi has a wheel for. The file names on
 ## Compiling takes long
 
 Compiling a controller takes a fraction of a second for the robots in this library, and a
-control step about 20 µs. A large model compiles slower. Compile once, and change gains and
+control step 20 to 40 µs. A large model compiles slower. Compile once, and change gains and
 goals while running with `controller.set`, which needs no new compile. Only Params that are not
 live (geometry, masses, attachment points) need a new `compile` after a change; see
 [parameters](tutorials/parameters.md).

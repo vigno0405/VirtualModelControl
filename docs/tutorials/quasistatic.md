@@ -20,7 +20,7 @@ import docs_setup
 ## The arm and its spring
 
 The arm is the Helyx soft arm of the [soft-arm example](../examples/soft-arm.md), on its side.
-A TanH spring pulls the tip towards a pull point, with at most 10 N. The pull point is a `Param`
+A tanh spring pulls the tip towards a pull point, with at most 10 N. The pull point is a `Param`
 with `scope="stage"`, so a running controller can move it. A damper on the tip and the gravity
 compensation complete the controller:
 
@@ -263,7 +263,7 @@ the tuning asks.
 - **Solvers.** Each solve starts from the last answer. `"ipopt-exact"` is robust. `"sqp"` can be
   faster; on CasADi 3.8.2 a problem with a `TankBudget` needs
   `options={"convexify_strategy": "regularize"}` with it. A solve that does not converge is not
-  applied, and `retuner.applied` says so.
+  applied, and `tuner.applied` says so.
 - **In a thread.** `start` and `poll` do what `step` does in a thread, so a control loop goes on
   while a solve runs; `busy` says whether one is running, and `reset` drops it.
 - **Limits.** A controller with virtual states is not supported. The controller's time at a node

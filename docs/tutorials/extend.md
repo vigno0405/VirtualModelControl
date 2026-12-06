@@ -374,24 +374,25 @@ through an entry point in its `pyproject.toml`:
 my_project = "my_project.vmc_plugins"
 ```
 
-Importing `my_project.vmc_plugins` must run its `register(...)` decorators. The library loads
-the plugins the first time a name is looked up and not found. A plugin that fails to import does
-not keep the others from loading: its error is raised, and a name that is not there says that a
-plugin is broken. So configuration files can use
-the plugins' names ([Experiments in files](configurations.md)). Register a robot template as
-`"robot"`, a simulation's dynamics as `"dynamics"`, an output stage as `"output"`, a controller
-template as `"controller"` and a component as `"component"`. Register a coordinate kind as
-`"coordinate"`: a function `(args, scope, path)` that builds the coordinate. Register a model as
-`"model"` and a transmission as `"actuation"`, each with `to_dict` and `from_dict`, so that
-`vmc.models.from_dict` can rebuild it from a saved description.
+Importing `my_project.vmc_plugins` must run its `register(...)` decorators. The library loads the
+plugins the first time a name is looked up and not found. A plugin that fails to import does not
+keep the others from loading: its error is raised, and a name that is not there says that a plugin
+is broken. So configuration files can use the plugins' names ([Experiments in
+files](configurations.md)). Register a robot template as `"robot"`, a simulation's dynamics as
+`"dynamics"`, an output stage as `"output"`, a controller template as `"controller"`, a component
+as `"component"` and the hand map of a grasp as `"hand"`, a function that takes the robot.
+Register a coordinate kind as `"coordinate"`: a function `(args, scope, path)` that builds the
+coordinate. Register a model as `"model"` and a transmission as `"actuation"`, each with `to_dict`
+and `from_dict`, so that `vmc.models.from_dict` can rebuild it from a saved description.
 
-An output stage is a callable `stage(u, meas)` that returns the corrected motor torques. Give it a
-`symbolic(u)` method, the same map on CasADi expressions, and a plan (`Problem(output=...)`) and a
-rollout (`vmc.sim.rollout(output=...)`) can use it. A stage whose correction depends on the
-robot, as the passive correction of [robots with fewer motors than joints](underactuated.md)
-does, sets `needs_plant = True` and takes a second argument, `symbolic(u, plant)`: `plant.rates`
-are the motor rates [rad/s] and `plant.dissipation` the power [W] that the robot's own dampers
-take, both at the state of the plan.
+An output stage is a callable `stage(u, meas)` that returns the corrected motor torques. If it
+keeps a state, as `Slip` keeps its clock, give it a `reset()`, which the controller's `reset`
+calls. Give it a `symbolic(u)` method, the same map on CasADi expressions, and a plan
+(`Problem(output=...)`) and a rollout (`vmc.sim.rollout(output=...)`) can use it. A stage whose
+correction depends on the robot, as the passive correction of [robots with fewer motors than
+joints](underactuated.md) does, sets `needs_plant = True` and takes a second argument,
+`symbolic(u, plant)`: `plant.rates` are the motor rates [rad/s] and `plant.dissipation` the power
+[W] that the robot's own dampers take, both at the state of the plan.
 
 A `StateController` takes a `read(meas)` that returns the (q, v) the law is evaluated at; the
 default reads the measurement's `q` and `v`. A read of your own can also give `pullback(meas)`,

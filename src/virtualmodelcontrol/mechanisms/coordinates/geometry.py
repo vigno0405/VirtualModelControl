@@ -223,7 +223,8 @@ class SuperquadricDistance(SurfaceDistance):
     the distance to the surface along the ray from the center through the point: exact for a
     sphere, too large where the ray meets the surface at a slant (near the edges of a box-like
     shape). It is zero exactly on the surface, positive outside and negative inside; its gradient
-    comes from automatic differentiation. Absolute values are smoothed (√(x² + ε)).
+    comes from automatic differentiation. Absolute values are smoothed (√(x² + ε)), and F^(e1/2)
+    is computed as two norms, one inside the other, so that no power over- or underflows.
     """
 
     def __init__(
@@ -258,11 +259,16 @@ class SuperquadricDistance(SurfaceDistance):
         x = ca.mtimes(R.T, p - ca.reshape(ctx.param(self.center), 3, 1))
         s = ca.reshape(ctx.param(self.sizes), 3, 1)
         e = ca.reshape(ctx.param(self.exponents), 2, 1)
-        e1, e2 = e[0], e[1]
         u = ca.sqrt((x / s) ** 2 + 1e-18)  # |x/a|, |y/b|, |z/c|, smooth at zero
-        xy = (u[0] ** (2 / e2) + u[1] ** (2 / e2)) ** (e2 / e1)
-        F = xy + u[2] ** (2 / e1)
-        return smooth_norm(x) * (1 - F ** (-e1 / 2))
+
+        def norm(a: Any, b: Any, e: Any) -> Any:
+            """(a^(2/e) + b^(2/e))^(e/2), scaled by the larger of a and b."""
+            m = ca.fmax(a, b)
+            return m * ((a / m) ** (2 / e) + (b / m) ** (2 / e)) ** (e / 2)
+
+        N = norm(norm(u[0], u[1], e[1]), u[2], e[0])  # F^(e1/2)
+        r = ca.norm_2(s * u)  # ‖x‖
+        return r - r / N
 
 
 class CylinderDistance(SurfaceDistance):

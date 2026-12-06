@@ -25,6 +25,7 @@ from typing import Any
 import numpy as np
 
 from ..core.params import Param
+from .allocation import vf2_digits
 from .data import Primitive
 from .data import family as load_family
 
@@ -136,9 +137,7 @@ def _family(fam: Any, hand: Any, forces: dict[str, float], targets: dict[str, np
     out = fam.to_dict()
     out["family"] = f"{fam.name}_fitted"
     out["vf2"] = {"options": [vf2], "default": vf2}
-    split = [per_digit[d] for d in vf2] + (
-        [per_digit["thumb"]] if fam.palm and "thumb" in per_digit else []
-    )
+    split = [per_digit.get(d, 0.0) for d in vf2_digits(fam, vf2)]
     out["allocation"] = {**out.get("allocation", {}), "split": [round(s, 6) for s in split]}
     for spec in out["elements"].values():
         if spec.get("coordinate") == "joints":

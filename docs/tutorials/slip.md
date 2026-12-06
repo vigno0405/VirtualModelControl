@@ -21,9 +21,9 @@ import docs_setup
 A motor at rest does not turn until its torque exceeds its breakaway torque $F_b$, its static
 friction. While the hand holds an object the motors barely move, so they stick: the force a
 finger presses with is then whatever it was when the motor stopped, give or take $F_b$, and no
-longer what the template asks for. [Friction](friction.md) compensates friction by adding
-$F_b$ in the direction of the command. For a grasp that is a bias: at rest every finger presses
-harder by $F_b$ over its lever arm.
+longer what the template asks for. The compensation of [Friction](friction.md) adds a constant
+torque in the direction of the command. For a grasp that is a bias: at rest every finger presses
+harder by that torque over its lever arm.
 
 `Slip` adds pulses instead. During the first 20 ms of every 0.2 s it adds $f F_b$ to each
 motor's torque, during the first 20 ms of the second half it subtracts $f F_b$, and in between it
@@ -113,9 +113,9 @@ The damping takes it out again within the period. The pulses do not accumulate.
 
 The pulses repeat at 5 Hz. A light finger held by a soft contact spring can follow them and
 wobble at 5 Hz. More damping on the finger would steady it, but damping fights the pulses
-themselves, which must make the motor move to unstick it. So keep the template's damping low. On
-another system, Cartesian damping up to about 5 N·s/m worked; check on each robot, which this
-documentation cannot do.
+themselves, which must make the motor move to unstick it. So keep the template's damping low: the
+families have 0.3 N·s/m on the distance to the object. On another system up to about 5 N·s/m
+worked; only a test on your robot tells where its limit is.
 
 ## Where it goes among the stages
 
@@ -190,9 +190,9 @@ glue("slip_ripple", float(force[held].max() - force[held].min()), display=False)
 Once the pulses have ramped in, the force swings over {glue:text}`slip_ripple:.2f` N around a
 mean of {glue:text}`slip_mean:.3f` N, the template's force. This is the worst case: the
 simulated motors have no static friction, so each pulse moves the finger by its full size, and
-the finger even leaves the ball for a moment. On the robot, friction takes up the breakaway
-torque $F_b$ of each pulse, and only the excess, $(f - 1) F_b$, moves the motor. That small
-motion is what keeps the motors from sticking. If the robot's fingers wobble visibly, lower
+the finger even leaves the ball for a moment in every period. On the robot, friction takes up the
+breakaway torque $F_b$ of each pulse, and only the excess, $(f - 1) F_b$, moves the motor. That
+small motion is what keeps the motors from sticking. If the robot's fingers wobble visibly, lower
 $f$.
 
 ## Next

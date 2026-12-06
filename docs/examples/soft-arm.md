@@ -74,8 +74,8 @@ the tendons, measured against a load cell, is `helyx.EFFICIENCY` ({glue:text}`et
 matters for the forces the real arm exerts on its surroundings. The
 [efficiency page](../concepts/efficiency.md) explains when to use it.
 
-The nine motors and their bus are in `helyx.hardware("145-145-145")`. On the real arm,
-`helyx.output_stage()` adds a small pretension to every motor command
+The nine motors, with their IDs and signs, are in `helyx.hardware("145-145-145")`. On the real
+arm, `helyx.output_stage()` adds a small pretension to every motor command
 ({glue:text}`pretension:.3f` N·m per radian of motor angle). The simulations below leave it out.
 
 A tendon only pulls, and a motor that is told to push unwinds without end. A virtual spring on
@@ -84,8 +84,8 @@ output stage that lifts the three tendons of each segment together until the low
 `helyx.TENSION_FLOOR`: equal torques on three evenly spaced tendons only squeeze the segment, so
 the bend is the same, and every tendon stays taut. `helyx.unwind_limit(arm)` is a spring on the
 motor angles that pushes back a motor that has unwound more than `helyx.UNWIND_LIMIT` from its
-start angle. Both are optional and tunable, and both have a smooth form, so a plan can include
-them with `Problem(output=helyx.tension_stage())`.
+start angle. Both are optional and tunable, and a plan can include both: the stage with
+`Problem(system, output=helyx.tension_stage())`, the spring as part of the controller.
 
 ## Reach past an obstacle
 

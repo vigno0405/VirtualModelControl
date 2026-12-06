@@ -54,6 +54,7 @@ signs. These are the components of the library:
 | `ForceSource(y, f)` | source | $f$, a live parameter, bounded in force and in power on request |
 | `GravityCompensation(robot)` | source | $-m_i g$ on each mass of the robot |
 | `SpeedRegulator(y, b, ω, T)` | source | $b\,(\omega r(t) - \dot y)$, the ramp $r$ rising from 0 to 1 in $T$ |
+| `Gated(component, gate)` | that of `component` | the force of another component times a live gate between 0 and 1 (not for an inertance) |
 
 The arguments are listed in the order the constructors take them, with the symbols of the
 formulas; the keyword names (`stiffness`, `damping`, `max_force`, ...) are in the
@@ -180,4 +181,5 @@ assert np.allclose(corner.full().ravel(), [-0.6, -0.6, 0.0], atol=1e-3)  # per a
 The tanh spring saturates at its maximum force. The Gaussian spring pushes away only near
 $y = 0$, around an obstacle. The sigmoid and polynomial springs stiffen with distance. The limit
 spring stays at zero inside its range. On a 3D coordinate the tanh spring saturates each axis on
-its own. To bound the force along one direction, put it on a `Projection`.
+its own, or along the stretch with `element_wise=False`. To bound the force along one direction,
+put it on a `Projection`.

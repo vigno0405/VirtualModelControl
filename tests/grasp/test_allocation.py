@@ -34,6 +34,12 @@ def test_the_abducted_palm_family_counts_the_thumb_in_vf2():
     assert a.forces["index.middle"] == pytest.approx(a.lam / 10)  # tip and middle share
 
 
+@pytest.mark.parametrize("vf2", ["index", [], ["indx"], ["index", "index"], ["index", "thumb"]])
+def test_a_wrong_vf2_is_refused(vf2):
+    with pytest.raises(ValueError, match="VF2 lists digits among"):
+        grasp.allocate("precision_pad", 0.1, vf2=vf2)
+
+
 def test_rest_offset_gives_the_force_at_contact():
     f, k, F = 0.7, 60.0, 2.0
     rest = grasp.rest_offset(f, k, F)
@@ -42,3 +48,5 @@ def test_rest_offset_gives_the_force_at_contact():
     assert rest == pytest.approx(-(F / k) * np.arctanh(f / F))
     with pytest.raises(ValueError, match="cannot press with"):
         grasp.rest_offset(2.0, k, F)
+    with pytest.raises(ValueError, match="positive stiffness"):
+        grasp.rest_offset(f, 0.0, F)

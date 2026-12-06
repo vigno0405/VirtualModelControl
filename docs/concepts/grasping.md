@@ -50,22 +50,25 @@ recipe that places them is new.
 ## Where the grasps come from
 
 Feix et al. (2016) sorted the grasps people use into 33 types and arranged them in a table of
-17 cells. A cell is set by three things: whether the grasp is for power or for precision, what
-pushes against the fingers (the palm, the finger pads, or the side of a finger), and where the
-thumb is (abducted, opposite the fingers, or adducted, beside them). The columns then tell how
-many fingers take part. They also measured how often people use each type at work.
+17 cells. A cell is set by what the grasp is for (power, precision or in between), what pushes
+against the fingers (the palm, the thumb's pad, or the side of a finger), which fingers press
+(the small numbers over the columns, from 2, the index, to 5, the pinky) and where the thumb is
+(the rows: abducted, opposite the fingers, or adducted, beside them). They also measured how
+often people use each type at work.
 
 ```{code-cell} python
 :tags: [remove-input]
-fig, ax = plt.subplots(figsize=(10, 3.2))
-viz.draw_taxonomy(ax, grasp_type=14);
+with plt.rc_context({"font.size": 14}):
+    fig, ax = plt.subplots(figsize=(10, 3.2))
+    viz.draw_taxonomy(ax, grasp_type=14)
+for name, color in viz.grasp.FAMILY_COLORS.items():
+    ax.fill([], [], color=color, label=name.replace("_", " "))
+ax.legend(loc="upper center", bbox_to_anchor=(0.55, 0.02), ncols=4,
+          fontsize=12, handlelength=1, frameon=False);
 ```
 
-The [grasp taxonomy](../grasp-taxonomy.md) page shows the same table in pictures: for each type,
-the template that stands for it, in 3D.
-
-The library groups the cells into four **families**, colored above. One template covers a
-family, and the family's cells differ only in how many fingers take part and in the object:
+The library groups the cells into four **families**, colored above. One recipe serves a whole
+family, whose types differ only in the fingers that press and in the object:
 
 | Family | What pushes against the fingers | Thumb | Types | Share of grasps |
 |---|---|---|---|---|
@@ -75,26 +78,30 @@ family, and the family's cells differ only in how many fingers take part and in 
 | `power_palm_adducted` | the palm | adducted, out of the way | 4, 5, 15, 30, 17 | 10.2 % |
 
 Together they cover three quarters of the grasps in the study (74.5 %). The side grasps, such
-as holding a key, are left out. `vmc.grasp.taxonomy.type_of` names the type a template stands
-for, here the tripod (14, circled): precision, pads, thumb and two fingers, on a sphere.
+as holding a key, are left out, and so are types 19 and 22. `vmc.grasp.taxonomy.type_of` names
+the type a template stands for, here the tripod (14, circled): precision, pads, thumb and two
+fingers, on a sphere. The [grasp taxonomy](../grasp-taxonomy.md) page shows the same table in
+pictures, with a 3D view of a template for each type that the families cover.
 
 ## Virtual fingers
 
-A grasp squeezes the object between two groups of digits that push against each other, the
-virtual fingers of Arbib and Iberall. The first, **VF1**, is the thumb in the pad families and
-the palm in the palm families. The second, **VF2**, is the fingers that push back: one to four
-of them. Digits in neither are **idle**.
+A grasp squeezes the object between two sides that push against each other, the virtual fingers
+of Arbib and Iberall. The first, **VF1**, is the thumb in the pad families and the palm in the
+palm families. The second, **VF2**, is the fingers that push back, one to four of them; in
+`power_palm_abducted` the thumb, wrapped around the object, pushes with them. Fingers in neither
+are **idle**. A *digit* is the thumb or a finger.
 
 A family lists the VF2 it allows. When you do not choose one, `compile` takes the one with the
 most fingers that can hold the object's size on this hand (see [feasibility](#feasibility)).
 
 ## The elements
 
-A template places four kinds of element. Each is gated: its force is multiplied by a gate
-between 0 and 1, so it can be switched on and off smoothly while the hand closes.
+A template places four kinds of element. Each but the last is gated: its force is multiplied by
+a gate between 0 and 1, so it can be switched on and off smoothly while the hand closes.
 
 **Contact springs.** Each pressing site (a fingertip, and for power grasps also the middle of
-the middle phalanx) gets a saturating spring on its distance $d$ to the object's surface,
+the middle phalanx, the bone before the last) gets a saturating spring on its distance $d$ to
+the object's surface,
 
 $$
 f = -F \tanh\!\left(\frac{k\,(d - s - d_\mathrm{ref})}{F}\right),
@@ -115,8 +122,8 @@ fingers in a posture of the hand map, and in the adducted palm family they hold 
 the index. Before contact, a posture spring also shapes the pressing fingers (`shape`) and the
 thumb (`thumb`) so that they arrive with the pads facing the object.
 
-**Gravity compensation** of the hand's own weight. It is the only element that is not passive,
-and it is never gated.
+**Gravity compensation** of the hand's own weight. It is the only element that is neither a
+spring nor a damper, and it is never gated.
 
 The palm gets no element: the arm places it. The table and other planes of the environment get a
 one-sided spring on every site, which pushes the fingers out of the plane.
@@ -124,14 +131,15 @@ one-sided spring on every site, which pushes the fingers out of the plane.
 ## How hard to squeeze
 
 The force each site presses with comes from the object's weight. With friction $\mu$ at the
-contacts, pressing with $\lambda$ holds a weight up to $\mu \lambda$, so
+contacts, a virtual finger that pushes with $\lambda$ holds a weight up to $\mu \lambda$. Each of
+the two could hold the object alone with
 
 $$
-\lambda = \text{margin}\cdot\frac{m g}{\mu} .
+\lambda = \text{margin}\cdot\frac{m g}{\mu} ,
 $$
 
-Each virtual finger pushes with $\lambda$: VF1 alone, and the digits of VF2 share it, equally
-unless a `split` says otherwise; a digit's share is divided among its pressing sites. With the
+with a margin of 1 unless you raise it. The digits of VF2 share $\lambda$, equally unless a
+`split` says otherwise; a digit's share is divided among its pressing sites. With the
 default $\mu = 0.5$, a ball of 50 g needs $\lambda$ = 0.98 N: the thumb presses with 0.98 N and
 each of two fingers with 0.49 N. `vmc.grasp.allocate` computes it.
 
@@ -184,16 +192,19 @@ more energy than it stored (see [passivity](passivity.md)). So a template is pas
 the object, the number of fingers or the gains.
 
 What could break this is changing the template while it runs: turning a stretched spring on adds
-energy. So every change goes through an energy tank (see [energy](../tutorials/energy.md)): the
-gates, the squeeze, the forces and the object's pose change only as far as the tank can pay for
-the jump in stored energy. A swap from one family to another goes the same way. The tank refills
-from the dampers, and turning a stretched spring off refills it too. A plan that tunes a
-template's Params keeps its changes within the same budget with a `TankBudget` term (see
+energy. So `vmc.grasp.PhaseController` makes every change through an energy tank (see
+[energy](../tutorials/energy.md)): the gates, the squeeze, the forces and the object's pose
+change only as far as the tank can pay for the jump in stored energy. The tank refills from the
+dampers, and turning a stretched spring off refills it too. A plan that tunes a template's Params
+keeps its changes within the same budget with a `TankBudget` term (see
 [quasi-static tuning](../tutorials/quasistatic.md)).
 
-The one thing outside this budget is the `Slip` output stage (see [slip](../tutorials/slip.md)):
-short pulses that unstick the motors. They have zero mean and a bounded size, so the energy
-they can inject over a period is bounded, and the damping takes it out.
+A [swap](../tutorials/phase.md#swap-templates) from one template to another blends the torques of
+two controllers. That keeps the torques continuous, but no tank pays for the blend.
+
+The `Slip` output stage (see [slip](../tutorials/slip.md)) is outside this budget too: short
+pulses that unstick the motors. They have zero mean and a bounded size, so the energy they can
+inject over a period is bounded, and the damping takes it out.
 
 ## Feasibility
 
@@ -209,8 +220,9 @@ digit's joints within their ranges and reports what the hand can do:
   fingertip (and the thumb's, when it presses) touches the cylinder with its pad facing the axis
   and pushes it into the palm.
 
-Self-collisions are not checked, so the largest sizes are optimistic. The
-[families on ADAPT](../examples/grasp-families.md) lists the numbers.
+The largest spheres are optimistic, since friction holds them only at its limit. Collisions
+between the digits are not checked; they matter for the smallest, where several digits meet.
+[Grasp families on ADAPT](../examples/grasp-families.md) lists the numbers.
 
 ## From contacts to a family
 
@@ -244,4 +256,6 @@ A template is compiled from four pieces of data, each a YAML file or a dictionar
   superquadric), its size, its mass;
 - the **environment** (optional): planes such as a table.
 
-The grasp code never names a motor or a robot, so a new hand needs only a new hand map.
+The grasp code never names a motor or a robot, so a new hand needs only its robot mechanism and a
+hand map of its own: `vmc.grasp.hand_map` reads one, and the file of ADAPT,
+`robots/adapt_hand.yaml` in the package, is an example.

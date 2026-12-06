@@ -22,8 +22,9 @@ library_map.figure();
 ```
 
 From the bottom, the layers are `core` (Params and signals), `math`, `mechanisms`, `models`,
-`system`, `compiler` and `dynamics`, `control`, `sim`, `estimation` and `identification`, and
-`adaptation` and `optimization`. The edges are `robots`, `hardware`, `viz`, `config` and `testing`.
+`system`, `compiler` and `dynamics`, `control`, `sim`, then `estimation`, `identification` and
+`learning` side by side, and on top `adaptation`, `grasp` and `optimization`. The edges are
+`robots`, `hardware`, `viz`, `config` and `testing`.
 
 A controller needs only the layers up to `control`: describe the robot with `models`, place
 virtual elements with `mechanisms`, pair them in a `VirtualMechanismSystem`, `compile` it and
@@ -39,7 +40,7 @@ a robot middleware such as ROS: signals come in and go out as arrays.
 | describe a new robot | `vmc.models`: `PCC`, `SerialChain`, `JointSpace`, `LinearCoupling`, `Assembly`, `TendonTransmission` |
 | place virtual elements | `vmc.Mechanism`, coordinates and components such as `vmc.LinearSpring` |
 | compile and run a controller | `vmc.VirtualMechanismSystem`, `vmc.compile`, `vmc.VMCController` |
-| correct commands for real hardware | `vmc.control.output`: friction compensation, pretension, a tension floor, limits |
+| correct commands for real hardware | `vmc.control.output`: friction compensation, slip pulses, pretension, a tension floor, limits |
 | get positions, Jacobians, Hessians | `vmc.Kinematics` |
 | get the robot's equations of motion | `vmc.compile_dynamics` (from the components, or from a function with `vmc.models.Equations`) |
 | simulate a closed loop | `vmc.sim`: `ModelPlant`, `run`, `SimClock` |
@@ -48,6 +49,8 @@ a robot middleware such as ROS: signals come in and go out as arrays.
 | fit stiffness, damping and efficiencies to data | `vmc.identification` |
 | plan a motion and optimize a controller's Params | `vmc.optimization`: `Problem`, `Collocation`, `Shooting`, `Effort`, `Cost`, `Bound` |
 | tune a running controller again and again | `vmc.optimization`: `QuasiStatic`, `Retuner`, `Change`, `TankBudget` ([Quasi-static tuning](quasistatic.md)) |
+| hold an object with a hand | `vmc.grasp`: `compile`, `PhaseController`, `feasibility`, `fit` ([Grasp templates](grasping.md)) |
+| learn a motion from demonstrations | `vmc.learning`: `ProMP` ([Learn templates](../tutorials/learn-templates.md)) |
 | record, save, replay and compare runs | `vmc.sim`: `RunLog`, `replay`, `compare` |
 | describe an experiment in a file | `vmc.config`: `load`, `Experiment` |
 | draw and animate | `vmc.viz` |

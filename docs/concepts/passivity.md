@@ -114,5 +114,5 @@ motors that always dissipates ([the theory](underactuated.md)).
   measured state, are not the gradient of a potential, so the controller may not be passive any
   more. The frozen controller of [robots with fewer motors than joints](underactuated.md) is
   passive by construction, and [the tutorial](../tutorials/underactuated.md) runs it.
-- **Output stages.** Friction compensation, pretension and torque limits change the torques the
-  motors receive, so the robot's input is no longer the controller's port.
+- **Output stages.** Friction compensation, pretension, slip pulses and torque limits change the
+  torques the motors receive, so the robot's input is no longer the controller's port.

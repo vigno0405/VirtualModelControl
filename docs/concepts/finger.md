@@ -54,7 +54,7 @@ $$
 $$
 
 with $r_m$ the motor pulley's radius, $r_p$ that of the MCP pulley and $c_p$ the cable constant
-of the PIP drive. For the template, $r_p/r_m$ and $r_m/c_p$ are {glue:text}`mcp:.3f` and
+of the PIP drive. By default, $r_p/r_m$ and $r_m/c_p$ are {glue:text}`mcp:.3f` and
 {glue:text}`pip:.3f` rad per radian of motor angle. In matrix form $\theta = C\,q$, a
 `LinearCoupling` of the chain.
 

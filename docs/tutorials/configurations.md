@@ -37,11 +37,10 @@ as `tip - [0.1, 0.0, 0.40]` is in Python.
 ## Run it
 
 The file is [reach.yaml](https://github.com/vigno0405/VirtualModelControl/blob/main/docs/tutorials/reach.yaml): download it into the folder where you run the code.
-In the file the sections come in this order: `robot`, `coordinates`, `controller`, `swaps` and
-`experiment`. This page shows `experiment` before `swaps`, so keep the file's order if you type
-it. `vmc.config.load` reads the file and builds the robot from its template, the controllers and
-the plant. `run` runs the experiment from its start and returns the log. With `run` settings in
-the file, it also saves the log, as [Run logs](run-logs.md) shows:
+It also has the sections `swaps` and `experiment`, shown below; the order of the sections does not
+matter. `vmc.config.load` reads the file and builds the robot from its template, the controllers
+and the plant. `run` runs the experiment from its start and returns the log. With `run` settings
+in the file, it also saves the log, as [Run logs](run-logs.md) shows:
 
 ```{code-cell} python
 import numpy as np
@@ -206,7 +205,8 @@ values of the Params themselves reach the file.
 A `grasp` section takes the place of `controller`: it names the family, the hand map and the
 object of a grasp template ([your first grasp](first-grasp.md)), the options of
 `vmc.grasp.compile` such as `vf2`, and the time the phase takes. The plant's `object` puts the
-object on the simulated hand, a stiff one-sided spring on each site of the hand map:
+object on the simulated hand, a stiff one-sided spring on each site of the hand map. The file is
+{download}`grasp.yaml`:
 
 ```{literalinclude} grasp.yaml
 :language: yaml

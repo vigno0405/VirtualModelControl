@@ -88,6 +88,18 @@ def test_the_radial_distance_to_a_superquadric_with_unit_exponents_is_an_ellipso
         np.testing.assert_allclose(quadric(x)[1], sphere(x)[1], atol=1e-7)
 
 
+@pytest.mark.parametrize("exponents", [(0.05, 0.05), (1.0, 0.05), (0.05, 1.0), (4.0, 0.3)])
+def test_a_superquadric_is_finite_at_its_center_and_on_its_axes(exponents):
+    sizes = np.array([0.02, 0.03, 0.04])
+    d = distance(vmc.SuperquadricDistance(P, sizes, exponents))
+    for x in (np.zeros(3), np.full(3, 1e-12), [0.0, 0.0, 1e-6], *(3 * np.diag(sizes))):
+        value, gradient = d(x)
+        assert -np.linalg.norm(sizes) <= value <= 0.08 + 1e-4  # no further in than a corner
+        assert np.all(np.isfinite(gradient))
+    sphere = distance(vmc.SuperquadricDistance(P, [0.02] * 3, (1.0, 1.0)))
+    assert sphere(np.zeros(3))[0] == pytest.approx(-0.02)
+
+
 def test_a_superquadric_is_zero_on_its_surface_negative_inside_and_positive_outside():
     sizes, exponents = np.array([0.3, 0.2, 0.1]), np.array([0.4, 0.6])
     angle = 0.7

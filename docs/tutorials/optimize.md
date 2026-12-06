@@ -450,9 +450,9 @@ made for, so it does not scale with the horizon as FATROP can: for a long horizo
   motors): it reads the plant's motors as it does in a simulation. `q0` and the terms are in
   the plant's coordinates, and a plan equals the simulation step for step
   ([Crawl with a flywheel](crawl.md) shows it on the crawler).
-- **Limits.** `Collocation` needs the robot's configuration in a flat space (every robot
-  template here does); `Shooting` also plans a floating body, with unit quaternions at its
-  nodes.
+- **Limits.** `Collocation` needs the robot's configuration in a flat space, which every robot
+  of the library has but `turtle.crawler`, whose body floats. `Shooting` also plans a floating
+  body, with unit quaternions at its nodes.
 
 More plans: [around an obstacle, and which fields to keep](optimize-obstacles.md), and
 [a periodic motion and a controller with virtual states](optimize-periodic.md).

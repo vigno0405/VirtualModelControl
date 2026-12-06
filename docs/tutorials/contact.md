@@ -259,11 +259,13 @@ or removes.
 ## Other surfaces
 
 `SphereDistance` gives the distance to a ball, for grasps and obstacles. `BoxDistance`,
-`CapsuleDistance` and `CylinderDistance` do the same for a box with its sides along the axes, a
-capsule (a segment with a radius) and a cylinder. A body that can touch along its length, such
-as a soft arm, takes a contact on several of its points. Any other signed distance written with
-CasADi operations works through a `Custom` coordinate. Here is a pole of radius 2 cm along $z$,
-beside the soft arm's tip:
+`CapsuleDistance`, `CylinderDistance` and `TorusDistance` do the same for a box with its sides
+along the axes (`width=` rounds its edges), a capsule (a segment with a radius), a cylinder and a
+ring. `SuperquadricDistance` takes the shapes between an ellipsoid and a rounded box; it measures
+along the ray from the center, so it is zero on the surface and approximate away from it. A body
+that can touch along its length, such as a soft arm, takes a contact on several of its points. Any
+other signed distance written with CasADi operations works through a `Custom` coordinate. Here is
+a pole of radius 2 cm along $z$, beside the soft arm's tip:
 
 ```{code-cell} python
 from virtualmodelcontrol.robots import helyx
