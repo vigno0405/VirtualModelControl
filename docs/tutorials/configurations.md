@@ -201,6 +201,37 @@ comments of the original. It saves the robot as its template call. `controller.s
 only the running controller's own copy of a value ([Parameters](parameters.md)), so only the
 values of the Params themselves reach the file.
 
+## A grasp
+
+A `grasp` section takes the place of `controller`: it names the family, the hand map and the
+object of a grasp template ([your first grasp](first-grasp.md)), the options of
+`vmc.grasp.compile` such as `vf2`, and the time the phase takes. The plant's `object` puts the
+object on the simulated hand, a stiff one-sided spring on each site of the hand map:
+
+```{literalinclude} grasp.yaml
+:language: yaml
+```
+
+```{code-cell} python
+grasp = vmc.config.load("grasp.yaml")
+rows = grasp.run().arrays()
+pressing = grasp.plant.elements()  # the robot's own elements, at the end
+for site in grasp.template.sites:
+    print(f"{site:10s} promised {rows[f'force/{site}'][-1, 0]:.2f} N, "
+          f"presses {pressing[f'object.{site}']['force'][0]:.2f} N")
+```
+
+The log holds the phase, the gates and the force each contact spring promises. Each pad presses
+a little below its promise, as in [your first grasp](first-grasp.md): the ball gives a fraction
+of a millimeter.
+
+```{code-cell} python
+:tags: [remove-cell]
+for site in grasp.template.sites:
+    promised = rows[f"force/{site}"][-1, 0]
+    assert 0.9 * promised < pressing[f"object.{site}"]["force"][0] < promised, site
+```
+
 ## What a file can name
 
 Every name in a file comes from the library's registry, so a project adds its own robots,
@@ -217,6 +248,7 @@ kinds = {
     "dynamics": "A simulation's `dynamics`",
     "output": "An `output` stage",
     "controller": "A controller's `template`",
+    "hand": "A grasp's `hand` map",
     "initial_state": "`z0`, the virtual state from the first reading",
     "component": "An element's `type`",
     "coordinate": "A coordinate's kind",

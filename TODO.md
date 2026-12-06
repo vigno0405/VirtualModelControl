@@ -78,6 +78,14 @@ design is settled) and **done when** (the checks that close it). Ticked items ar
   a plan reads what the controller on the robot reads, the fixes of the review, and the tension floor, and
   1.4.0 the passive correction in a plan and a rollout, and 1.5.0 the two rests of the frozen controller
   (constant and moving, both passive and both plannable) with the theory page and the Rayleigh function.
+- **Where things stand (6 December 2026):** 2.5.0, the last large release before a freeze, is
+  ready to release: grasp templates from the GRASP taxonomy (`vmc.grasp`), with the taxonomy,
+  the allocation, the phases, the feasibility, the fits and `classify`; ProMPs
+  (`vmc.learning`); the `Slip` output stage; rounded boxes, tori and superquadrics; a 3D viewer
+  for grasps (`viz.grasp_scene`); the Grasp section of the documentation, with the taxonomy in
+  pictures and the grasp explorer.
+  After it, only 2.5.x fixes. Not verified on the hardware: the breakaway torques, the force
+  limit and the skin of the ADAPT hand map, and what the slip pulses do to the real motors.
 - **To update an installed copy,** see "Update" on the documentation's Installation page:
   `pip install --upgrade virtualmodelcontrol`, or the newest `main` from GitHub with
   `pip install --upgrade "git+https://github.com/vigno0405/VirtualModelControl.git"`.
@@ -765,9 +773,100 @@ Controllers that look ahead, and robots with passive joints or unmeasured coordi
 
 ## 2.3.0: tuning among boxes
 
-- [ ] **Rounded box corners:** `BoxDistance(..., width=)`, its edges and faces rounded, so that a
-  tuner whose robot passes a box's edge or corner converges, as `LimitSpring(width=)` does at a
-  limit. Done when a tuner among boxes converges as it does among spheres.
+Not released on its own: its one item, rounded box corners, moved into 2.5.0 (decided on
+6 December 2026), where box primitives need it for smooth contact springs.
+
+## 2.5.0: grasp templates from the GRASP taxonomy
+
+The last large release before a long freeze: the grasp types of the GRASP taxonomy (Feix et al.,
+IEEE THMS 46(1):66-77, 2016) as data, compiled into VMC templates of passive elements that run
+with the existing controller tools, and what they need around them. After 2.5.0 the grasp API is
+frozen; only 2.5.x fixes. Decided with the user on 6 December 2026: no stiffness cap in the
+library, only a coarse force limit per hand (3 N on ADAPT); breakaway torques of 0.045 N·m on
+all 13 ADAPT motors until measured; sphinx-design in the docs extra.
+
+- [ ] **Taxonomy as data** (`vmc.grasp.taxonomy`): what: the 33 types (number, name, type,
+  opposition, thumb, VF2, frequency and duration of Table I), the 17 cells, four families
+  (power_palm_abducted, power_palm_adducted, power_pad, precision_pad), and `type_of(family, vf2,
+  primitive, size=None)`, the Feix type a template corresponds to. Why: a family groups the cells
+  one template covers, and a user names grasps as the taxonomy does. How: frozen dataclasses,
+  no logic beyond lookups; within a cell the primitive and its size decide. Done when Table I
+  sums to about 100 %, the four families to 74.5 %, and precision_pad with two fingers on a
+  sphere is the tripod (14).
+- [ ] **Families, hand map, object, environment as data** (YAML): what: a family file (VF1, thumb
+  mode, pressing sites, elements, phases, allocation, VF2 options); a hand map (abstract sites to
+  the robot's, skin offsets, couplings, named postures, digits, approach poses, actuation,
+  breakaway torques, a coarse force limit); an object entry; planes of the environment. Why: grasp
+  code stays hand-agnostic, and the hand project's data stays out of the library. How: loaders
+  in `vmc.grasp`, four family files shipped in the package, the ADAPT hand map with
+  `robots/adapt` (thumb tip at (-0.025, 0, 0) in the last joint frame). Done when every file
+  round-trips and a wrong key names its path.
+- [ ] **Compiler** (`vmc.grasp.compile`): what: a family, a hand map, an object and an
+  environment to a `Mechanism`, its phase schedule and an approach pose. Why: one call from data
+  to a running controller. How: a gated `TanhSpring` per pressing site on its surface distance
+  less the skin, with its rest d_ref inside the surface from the allocated force; a
+  `LinearDamper` on the same distance; posture springs on idle digits; the thumb by posture or
+  contact; one-sided springs on the environment's planes; the approach pose as data. Every
+  quantity a live Param. Done when the compiled template holds the allocated force at contact
+  in a static balance on ADAPT.
+- [ ] **Allocation** (`vmc.grasp.allocate`): what: the frictionless squeeze λ = margin m g / μ,
+  one force per virtual finger, split among its digits. Why: the contact forces follow from the
+  object's weight, as in the npj Robotics paper. How: equal split by default, a Param; the palm
+  reacts in palm families; the thumb is one more VF2 digit in power_palm_abducted; d_ref =
+  -(F/k) atanh(f/F), refused for f ≥ F. Done when the round trip holds and the force at d = 0
+  equals f.
+- [ ] **Phase:** what: z in [0, 1], a quintic of time or a live Param an operator drives; Params
+  scheduled over z; a gate per element group. Why: preshape, close and hold are one template.
+  How: `blend_weight`, `Schedule` over z, `Gated`, `SwapController` for family swaps, every gain
+  change through the `Tank` (a gate that scales a stiffness changes the stored energy). Done
+  when a run logs z, the gates and the forces and its energy balance holds with the tank.
+- [ ] **Slip pulses** (output stage `Slip`, "slip"): what: ±f F_b pulses of 20 ms every 200 ms
+  per motor, zero mean, ramped in over 3 s. Why: in contact the motors do not move, so a
+  velocity-based compensation does not free them. How: law, `TensionFloor` (where used), `Slip`,
+  `TorqueLimit`; a bounded disturbance outside the tank. Done when timing, zero mean, ramp and
+  order are tested and the tutorial gives the energy per period and the 5 Hz wobble.
+- [ ] **Distances:** what: `BoxDistance(..., width=)` with rounded edges and corners (the 2.3.0
+  item), `TorusDistance`, `SuperquadricDistance` (radial approximation). Why: box and
+  superquadric primitives need smooth contact springs, and a tuner among boxes converges as
+  among spheres. How: CasADi expressions, derivatives by automatic differentiation. Done when
+  derivatives match finite differences, the sphere limit equals `SphereDistance`, the signs hold
+  inside and outside, and the approximation's error is documented.
+- [ ] **ProMP** (`vmc.learning.ProMP`): what: radial basis functions over z, ridge weights per
+  demo, mean and covariance, conditioning on via-points and on a context. Why: templates learned
+  from 3 to 5 demos per object, in the object frame, extended to new sizes. How: numpy only. Done
+  when synthetic demos are recovered and conditioning passes through its via-points.
+- [ ] **Inverse fit** (`vmc.grasp.fit`) and **size from contact** (`vmc.grasp.fit_primitive`):
+  what: from demonstrations, each contact's force and a sparse correction to a base template, by a
+  linear program; a primitive's size and pose from contact points and normals. Why: templates
+  from puppeteered demos, in the hand-agnostic syntax. How: SciPy's HiGHS, equilibrium within the
+  friction band through the Jacobian transpose; least squares for the primitive. Done when a known
+  template is recovered from synthetic demos and noise within F_b keeps the contact set.
+- [ ] **Feasibility** (`vmc.grasp.feasibility`): what: thumb reach, sphere diameters per pad
+  family and VF2, cylinder diameters for palm families, with and without spread. Why: the
+  default VF2 and the approach pose need them, and a user needs to know what a hand can hold.
+  How: sampling each digit through the hand's couplings. Done when the ADAPT numbers match the
+  reference grid check within a step, or the difference is explained.
+- [ ] **Drawings** (`vmc.viz.grasp_scene`, `vmc.viz.draw_taxonomy`): what: a template in 3D,
+  turned with the mouse (the hand as capsules of its skin around the bones, the object, the
+  springs, a run as an animation), and the 17-cell matrix. Why: each concept gets a picture
+  before code. How: a small WebGL viewer of the package's own (vanilla JS, no dependency), fed
+  with numbers the library computes. Done when both appear on the concept page and the example.
+- [ ] **Classify** (`vmc.grasp.taxonomy.classify`): what: the family and VF2 of a grasp from the
+  sites that touch the object, whether the palm touches, and the thumb's position, or None with
+  the reason. Why: to name what a demonstration or a run does. How: the taxonomy's criteria, palm
+  or pad opposition, thumb position, tips only or phalanges too. Done when every family's
+  template, compiled and at rest, classifies back to itself.
+- [ ] **Experiments and logs:** what: an experiment file names a family, a hand map, an object
+  and an environment; run logs record z, the gates and the allocated forces. Done when a file
+  runs the first-grasp template.
+- [ ] **Docs:** what: a Grasp section (concept, first grasp, phase, slip, learning templates, the
+  four families, the taxonomy with a picture of each type's template, an interactive explorer);
+  and across the site, a landing page with cards, one opening sentence per page, "Next" links, a
+  glossary, consistent figures, fixed references.
+  Done when the build passes with `-W`, every page runs in under 30 s, and every figure and the
+  explorer (two widths, light and dark) are looked at.
+- [ ] **Release 2.5.0:** CHANGELOG, this list, local CI, a second review from a fresh copy and a
+  fresh environment, the report.
 
 ---
 
@@ -823,8 +922,16 @@ new designs against these themes, so nothing they need is made hard:
   check it on the next real-arm run.
 - The hand's thumb tip: the template keeps the point the hand's controllers attach to,
   (0, 0, 0.0175) in the last joint frame, which lies beside the thumb's last phalanx (it runs
-  along −x); the end of the phalanx is about (−0.025, 0, 0), which the grasp example uses.
-  Measure it, then decide which one the controllers should use.
+  along −x); the end of the phalanx is about (−0.025, 0, 0), which the grasp example and the
+  ADAPT hand map of the grasp templates (2.5.0) use. Measure it, then decide which one the
+  controllers should use; the robot's default site stays as it is until then.
+- `compile` places a disk (a cylinder no longer than its diameter) as any other object: by its
+  faces between the pads, or around its rim against the palm. The taxonomy's two disks (10, 12)
+  face the palm, which takes `pose=` (the docs' `grasp_explorer_data.py` computes both poses).
+  Decide whether `compile` should place them so by itself.
+- The ADAPT hand map's breakaway torques (0.045 N·m on every motor, for `Slip`) and its force
+  limit (3 N per contact) are assumptions: measure the breakaway of each motor, and check the
+  limit against the stiffness cap of the npj Robotics paper.
 - matplotlib 3.11 drops minus signs from LaTeX-rendered PDFs; render paper figures with 3.10 until
   it is fixed.
 - The arm mounted on its side (`145-145-145`) uses the stiffness and damping identified on

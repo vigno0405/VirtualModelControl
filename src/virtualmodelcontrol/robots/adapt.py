@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib import resources
 from typing import Any
 
 import numpy as np
@@ -615,4 +616,38 @@ def hand_joint_limit_spring(
     limits = [ranges[n if not n.endswith("_Spread") else n[:-7] + "_spread"] for n in names]
     return LimitSpring(
         hand_joint_angles(robot), stiffness, [lo for lo, _ in limits], [hi for _, hi in limits]
+    )
+
+
+def hand_joint_ranges(limits: Any = None, joints: Any = None) -> tuple[np.ndarray, np.ndarray]:
+    """The lower and upper angles [rad] of the hand's 20 joints, in ``hand_coupling`` order;
+    ``limits`` overrides ``HAND_JOINT_LIMITS`` by key."""
+    ranges = _merged(HAND_JOINT_LIMITS, limits)
+    table = _merged(HAND_JOINTS, joints)
+    names = [f"{d}_{j[0]}" for d in HAND_DIGITS for j in table[d]]
+    pairs = [ranges[n if not n.endswith("_Spread") else n[:-7] + "_spread"] for n in names]
+    return np.array([lo for lo, _ in pairs]), np.array([hi for _, hi in pairs])
+
+
+@register("hand", "adapt")
+def hand_map(robot: Mechanism | None = None, *, limits: Any = None, **geometry: Any) -> Any:
+    """The hand's map for grasp templates (``vmc.grasp``): ``adapt_hand.yaml`` with the robot
+    (``hand(**geometry)`` unless ``robot`` is given), its coupling and its joint ranges
+    (``limits`` overrides ``HAND_JOINT_LIMITS`` by key).
+
+    The map's thumb tip is the end of the last phalanx, (-0.025, 0, 0) in the last joint frame;
+    the robot's own ``thumb/tip`` site is unchanged. Its breakaway torques (0.045 N·m on every
+    motor), force limit (3 N) and skin (8 mm) are assumptions until measured.
+    """
+    import yaml
+
+    from ..grasp.data import hand_map as load
+
+    robot = hand(**geometry) if robot is None else robot
+    text = resources.files(__package__).joinpath("adapt_hand.yaml").read_text("utf-8")
+    return load(
+        yaml.safe_load(text),
+        robot,
+        coupling=robot.model.coupling.value,
+        limits=hand_joint_ranges(limits, geometry.get("joints")),
     )

@@ -23,7 +23,9 @@ the bottom layer up:
    ~virtualmodelcontrol.adaptation
    ~virtualmodelcontrol.estimation
    ~virtualmodelcontrol.identification
+   ~virtualmodelcontrol.learning
    ~virtualmodelcontrol.optimization
+   ~virtualmodelcontrol.grasp
    ~virtualmodelcontrol.hardware
    ~virtualmodelcontrol.viz
    ~virtualmodelcontrol.robots

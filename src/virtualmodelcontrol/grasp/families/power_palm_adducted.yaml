@@ -1,0 +1,24 @@
+# Power grasps with palm opposition and the thumb adducted: the palm (VF1, placed by the arm)
+# against the fingers, the thumb held beside the index out of the way. In the index finger
+# extension (17) VF2 is the middle, ring and pinky fingers and the index stays extended. Gains in
+# SI units.
+family: power_palm_adducted
+taxonomy: {type: power, opposition: palm, thumb: adducted}
+cells: [4, 5, 15, 30, 17]
+vf1: [palm]
+thumb: posture
+vf2:
+  options: [[index, middle, ring, pinky], [middle, ring, pinky]]
+sites: tips_and_middles
+elements:
+  contact: {on: vf2, coordinate: surface_distance, spring: tanh, k: 60, F: 2.0}
+  surface_damping: {on: vf2, coordinate: surface_distance, damper: linear, c: 0.3}
+  shape: {on: vf2, coordinate: joints, spring: linear, k: 0.05, target: pregrasp}
+  posture: {on: idle, coordinate: joints, spring: linear, k: 0.05, target: extended}
+  thumb: {on: thumb, coordinate: joints, spring: linear, k: 0.10, target: adducted}
+  gravity: {source: gravity_compensation}
+phases:
+  - {name: preshape, z: [0.0, 0.3], gates: {contact: 0, shape: 1}}
+  - {name: close, z: [0.3, 0.7], gates: {contact: ramp, shape: ramp}}
+  - {name: hold, z: [0.7, 1.0], gates: {contact: 1, shape: 0}}
+allocation: {model: frictionless_squeeze, mu: 0.5, split: equal_per_vf}

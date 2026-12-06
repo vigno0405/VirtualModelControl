@@ -31,6 +31,8 @@ from ..mechanisms import (
     SphereDistance,
     Stack,
     Sum,
+    SuperquadricDistance,
+    TorusDistance,
 )
 from ..mechanisms.coordinates.base import as_coordinate
 from .spec import Location, check_keys, where
@@ -253,14 +255,59 @@ def sphere_distance(args: Any, scope: Scope, path: Location) -> Coordinate:
 
 @register("coordinate", "box_distance")
 def box_distance(args: Any, scope: Scope, path: Location) -> Coordinate:
-    """Signed distance from a point to a box's surface: ``{point, center, half_sizes}``."""
+    """Signed distance from a point to a box's surface: ``{point, center, half_sizes, width}``,
+    ``width`` the radius of its rounded edges (sharp without it)."""
     keys = ("point", "center", "half_sizes")
-    check_keys(args, path, keys, required=keys)
+    check_keys(args, path, (*keys, "width"), required=keys)
     out = BoxDistance(
-        scope.build(args["point"], (*path, "point")), args["center"], args["half_sizes"]
+        scope.build(args["point"], (*path, "point")),
+        args["center"],
+        args["half_sizes"],
+        width=args.get("width"),
     )
     scope.track(out.center, (*path, "center"))
     scope.track(out.half_sizes, (*path, "half_sizes"))
+    if out.width is not None:
+        scope.track(out.width, (*path, "width"))
+    return out
+
+
+@register("coordinate", "torus_distance")
+def torus_distance(args: Any, scope: Scope, path: Location) -> Coordinate:
+    """Signed distance from a point to a torus's surface: ``{point, center, axis, R, r}``, ``R``
+    the radius of the circle through the tube's center and ``r`` the tube's."""
+    keys = ("point", "center", "axis", "R", "r")
+    check_keys(args, path, keys, required=keys)
+    out = TorusDistance(
+        scope.build(args["point"], (*path, "point")),
+        args["center"],
+        args["axis"],
+        args["R"],
+        args["r"],
+    )
+    for name in ("center", "axis", "R", "r"):
+        scope.track(getattr(out, name), (*path, name))
+    return out
+
+
+@register("coordinate", "superquadric_distance")
+def superquadric_distance(args: Any, scope: Scope, path: Location) -> Coordinate:
+    """Approximate signed distance from a point to a superquadric's surface:
+    ``{point, sizes, exponents, center (0, 0, 0), rotation (the identity)}``."""
+    keys = ("point", "sizes", "exponents", "center", "rotation")
+    check_keys(args, path, keys, required=("point", "sizes", "exponents"))
+    out = SuperquadricDistance(
+        scope.build(args["point"], (*path, "point")),
+        args["sizes"],
+        args["exponents"],
+        args.get("center", (0.0, 0.0, 0.0)),
+        args.get("rotation"),
+    )
+    for name in ("sizes", "exponents"):
+        scope.track(getattr(out, name), (*path, name))
+    for name in ("center", "rotation"):
+        if name in args:
+            scope.track(getattr(out, name), (*path, name))
     return out
 
 

@@ -65,24 +65,75 @@ pip install virtualmodelcontrol
 ## Where to start
 
 [How it works](tutorials/introduction.md) explains the idea, and
-[your first controller](tutorials/first-controller.md) puts it to work on the soft arm. The
-tutorials then go through the library by topic, each a tab of the top bar: how to
-[build](tutorials/coordinates.md) a controller and a robot, how to
-[run](tutorials/run-logs.md) it, log it, tune it and estimate its state, how to control
-[force](tutorials/contact.md) and contact within an energy budget, and how to
-[plan](tutorials/optimize.md) a motion. The examples apply it to complete tasks on ready-made
-robots:
+[your first controller](tutorials/first-controller.md) puts it to work on the soft arm. Each
+section of the site is a tab of the top bar:
 
-- [a soft arm](examples/soft-arm.md) that reaches past an obstacle and limits its force, and
-  [one that hangs](examples/hanging-arm.md) from its base, identified from step responses;
-- [two soft arms](examples/two-arms.md) that squeeze an object between them;
-- [a finger](examples/finger.md) with a stiff fingertip and soft joint limits;
-- [a hand](examples/hand.md) that grasps, alone or mounted on a UR5 arm;
-- [a crawling turtle](examples/turtle.md) whose two cranks follow a virtual flywheel.
+::::{grid} 1 2 3 3
+:gutter: 2
 
-The [concepts](concepts/library.md) explain the ideas behind the library: how it is organized,
-Virtual Model Control, passivity and the kinematics of the robots. The
-[reference](api/index.md) lists every function, the changelog and the roadmap.
+:::{grid-item-card} Build
+:link: tutorials/coordinates
+:link-type: doc
+
+Coordinates, springs and dampers, parameters, and robots of your own.
+:::
+
+:::{grid-item-card} Run
+:link: tutorials/run-logs
+:link-type: doc
+
+Run, log, tune and estimate, in simulation and on the hardware.
+:::
+
+:::{grid-item-card} Force and energy
+:link: tutorials/contact
+:link-type: doc
+
+Contact, force control and estimates, within an energy budget.
+:::
+
+:::{grid-item-card} Plan
+:link: tutorials/optimize
+:link-type: doc
+
+Motions optimized around obstacles, periodic gaits, quasi-static tuning.
+:::
+
+:::{grid-item-card} Grasp
+:link: concepts/grasping
+:link-type: doc
+
+Grasp templates from the GRASP taxonomy, for any hand with a hand map.
+:::
+
+:::{grid-item-card} Grasp explorer
+:link: grasp-explorer
+:link-type: doc
+
+Every family, object and size on the ADAPT hand, in 3D.
+:::
+
+:::{grid-item-card} Examples
+:link: examples/soft-arm
+:link-type: doc
+
+Complete tasks: soft arms, a finger, a hand on a UR5, a turtle.
+:::
+
+:::{grid-item-card} Concepts
+:link: concepts/library
+:link-type: doc
+
+How the library is organized, passivity, and the robots' kinematics.
+:::
+
+:::{grid-item-card} Reference
+:link: api/index
+:link-type: doc
+
+Every function, the changelog and the roadmap.
+:::
+::::
 
 ## Authors
 
@@ -150,6 +201,20 @@ tutorials/optimize-obstacles
 tutorials/optimize-periodic
 tutorials/quasistatic
 tutorials/crawl
+```
+
+```{toctree}
+:hidden:
+:caption: Grasp
+
+concepts/grasping
+grasp-taxonomy
+tutorials/first-grasp
+tutorials/phase
+tutorials/slip
+tutorials/learn-templates
+examples/grasp-families
+grasp-explorer
 ```
 
 ```{toctree}

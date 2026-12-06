@@ -183,6 +183,13 @@ At rest each motor gets {glue:text}`F_finger:.2f` N·m more than the law asks, i
 of the law. The hand's stage adds {glue:text}`F_hand:.1f` N·m. On a robot, read `motor_torque`
 and send it to the motors.
 
+## While holding an object
+
+The compensation adds $\hat F$ in the direction of the command, so a finger that holds an object
+at rest presses harder by $\hat F$ over its lever arm. For grasps, the `Slip` output stage
+replaces it: short pulses above the breakaway torque, with zero mean, that keep the motors from
+sticking without changing the grip on average. [Slip](slip.md) explains it.
+
 ## Before 2.0.0
 
 Up to 1.6.0 the library had a model of the motors' static friction, a function of the command

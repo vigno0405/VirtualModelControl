@@ -13,6 +13,7 @@ from .draw import (
     project,
     skeleton,
 )
+from .grasp import draw_taxonomy, grasp_scene, taxonomy_layout
 from .style import PALETTE, rc, save, style, use_style
 
 __all__ = [
@@ -25,11 +26,14 @@ __all__ = [
     "draw_point",
     "draw_robot",
     "draw_spring",
+    "draw_taxonomy",
+    "grasp_scene",
     "label_axes",
     "project",
     "rc",
     "save",
     "skeleton",
     "style",
+    "taxonomy_layout",
     "use_style",
 ]

@@ -39,6 +39,7 @@ docs = [
     "sphinx>=7.2",
     "myst-nb>=1.1",
     "sphinx-immaterial>=0.13",
+    "sphinx-design>=0.5",
 ]
 torch = [
     "torch>=2.0",
@@ -127,8 +128,8 @@ include_external_packages = true
 name = "Layers: each layer imports only from the layers below it"
 type = "layers"
 layers = [
-    "virtualmodelcontrol.adaptation | virtualmodelcontrol.optimization",
-    "virtualmodelcontrol.estimation | virtualmodelcontrol.identification",
+    "virtualmodelcontrol.grasp | virtualmodelcontrol.adaptation | virtualmodelcontrol.optimization",
+    "virtualmodelcontrol.estimation | virtualmodelcontrol.identification | virtualmodelcontrol.learning",
     "virtualmodelcontrol.sim",
     "virtualmodelcontrol.control",
     "virtualmodelcontrol.compiler | virtualmodelcontrol.dynamics",
@@ -161,6 +162,8 @@ source_modules = [
     "virtualmodelcontrol.estimation",
     "virtualmodelcontrol.identification",
     "virtualmodelcontrol.optimization",
+    "virtualmodelcontrol.grasp",
+    "virtualmodelcontrol.learning",
 ]
 forbidden_modules = [
     "virtualmodelcontrol.robots",

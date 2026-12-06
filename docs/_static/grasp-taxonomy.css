@@ -1,0 +1,44 @@
+/* The taxonomy's board (grasp-taxonomy.md): the theme's colors, light and dark. */
+.gt {
+  --gt-fg: var(--md-default-fg-color, #1f2328);
+  --gt-muted: var(--md-default-fg-color--light, rgba(0, 0, 0, 0.56));
+  --gt-line: var(--md-default-fg-color--lightest, rgba(0, 0, 0, 0.12));
+  position: relative;
+  margin: 1em 0 1.5em;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+.gt-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-bottom: 6px; }
+.gt-legend i, .gt-family i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.gt-hatch { background: repeating-linear-gradient(45deg, rgba(127, 127, 127, 0.16) 0 3px, transparent 3px 7px); }
+.gt-scroll { overflow-x: auto; }
+.gt-board { display: grid; gap: 3px; min-width: 860px; }
+.gt-head { text-align: center; color: var(--gt-muted); line-height: 1.3; }
+.gt-type { font-weight: 600; color: var(--gt-fg); border-bottom: 1px solid var(--gt-muted); }
+.gt-opposition { border-bottom: 1px solid var(--gt-line); }
+.gt-vf2 { font-size: 0.64rem; }
+.gt-thumb { display: grid; place-items: center; color: var(--gt-muted); }
+.gt-thumb span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+.gt-cell { display: grid; gap: 3px; align-content: start; padding: 2px; border-radius: 7px; background: rgba(127, 127, 127, 0.05); }
+.gt-empty { background: none; }
+.gt-tile { display: block; align-self: start; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.gt-frame {
+  position: relative; display: block; aspect-ratio: 1; overflow: hidden;
+  border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 6px;
+}
+.gt-frame img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gt-frame img:not([src]) { display: none; }
+.gt-caption { display: block; padding: 1px 0 2px; font-size: 0.48rem; line-height: 1.2; text-align: center; overflow-wrap: break-word; }
+.gt-tile:hover .gt-frame { box-shadow: 0 0 0 1px var(--gt-muted); }
+.gt-tile:focus-visible { outline: none; }
+.gt-tile:focus-visible .gt-frame, .gt-tile[aria-current] .gt-frame { box-shadow: 0 0 0 2px var(--gt-fg); }
+.gt-panel { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; margin-top: 10px; align-items: start; scroll-margin: 70px 0 12px; }
+.gt-panel p { margin: 0 0 0.6em; }
+.gt .gt-view .vmc-scene { margin: 0; }
+.gt-blank { background: repeating-linear-gradient(45deg, rgba(127, 127, 127, 0.06) 0 3px, transparent 3px 7px); display: grid; place-items: center; height: 320px; border: 1px solid var(--gt-line); border-radius: 8px; color: var(--gt-muted); }
+.gt-panel .gt-name { font-size: 1rem; margin-bottom: 0.2em; }
+.gt-place, .gt-note { color: var(--gt-muted); }
+.gt-studio { position: absolute !important; left: -9999px; top: 0; width: 110px; visibility: hidden; }
+@media (max-width: 720px) {
+  .gt-panel { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}

@@ -5,6 +5,7 @@ from .controller import VMCController
 from .output import (
     FrictionCompensation,
     Pretension,
+    Slip,
     TensionFloor,
     TorqueLimit,
     TorqueOffset,
@@ -19,6 +20,7 @@ __all__ = [
     "Pretension",
     "Schedule",
     "ScheduledController",
+    "Slip",
     "StateController",
     "SwapController",
     "Tank",

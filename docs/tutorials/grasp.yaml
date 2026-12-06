@@ -1,0 +1,15 @@
+# The ball of "Your first grasp", held between the thumb and two fingers of ADAPT.
+robot: {template: adapt.hand}
+grasp:
+  family: precision_pad
+  hand: adapt
+  object: {primitive: {type: sphere, size: [0.02]}, mass: 0.05}  # [m], [kg]
+  vf2: [index, middle]
+  duration: 1.5  # [s], z from 0 to 1
+experiment:
+  plant:
+    type: simulation
+    dynamics: {template: adapt.add_dynamics, damping: 0.01}  # [N·m·s/rad]
+    object: {stiffness: 3000.0}  # [N/m]
+  rate: 330  # [Hz]
+  duration: 2.0  # [s]

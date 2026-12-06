@@ -14,6 +14,7 @@ import casadi as ca
 import numpy as np
 from numpy.typing import ArrayLike
 
+from ..core.params import Param
 from ..core.registry import register
 from ..core.signals import Signals
 from ..dynamics import needs_energy
@@ -148,6 +149,80 @@ class TensionFloor:
             lift = self._lift(group, ca.fmin, ca.exp, ca.log, ca.fmax, ca.fabs)
             parts.append(u[k : k + self.group] + lift)
         return ca.vertcat(*parts)
+
+
+SLIP_FACTOR = Param("slip.factor", 1.5, unit="", bounds=(0.0, 3.0))
+"""The pulses of ``Slip``, in breakaway torques."""
+SLIP_PERIOD = Param("slip.period", 0.2, unit="s", bounds=(1e-3, np.inf))
+"""The period [s] of ``Slip``: one push and one pull in each."""
+SLIP_PULSE = Param("slip.pulse", 0.02, unit="s", bounds=(0.0, np.inf))
+"""How long [s] each pulse of ``Slip`` lasts."""
+SLIP_RAMP = Param("slip.ramp", 3.0, unit="s", bounds=(0.0, np.inf))
+"""The time [s] over which the pulses of ``Slip`` grow from 0 to full size."""
+
+
+def _number(x: Any) -> Any:
+    value = np.asarray(getattr(x, "value", x), dtype=float)
+    return float(value) if value.size == 1 else value
+
+
+@register("output", "slip")
+@dataclass
+class Slip:
+    """Short pulses above the motors' breakaway torque, which unstick them without moving them
+    on average: u + f F_b during the first ``pulse`` of each ``period``, u − f F_b during the
+    first ``pulse`` of its second half, u in between.
+
+    ``breakaway`` F_b [N·m] (scalar or per motor) is the torque at which a motor at rest starts
+    to turn; ``factor`` f (``SLIP_FACTOR``, 1.5, from 0 to 3), ``period`` (0.2 s), ``pulse``
+    (0.02 s) and ``ramp`` (3 s, over which f grows linearly from 0) are Params or numbers.
+    ``enable``, one flag per motor, leaves the others alone. The pulses have zero mean over a
+    period. Time counts from the first call after a reset (``VMCController.reset`` resets its
+    stages). Put it after the law and any ``TensionFloor`` and before ``TorqueLimit``, so that
+    the limit still holds: law, TensionFloor, Slip, TorqueLimit. It has no symbolic form: a plan
+    leaves it out.
+    """
+
+    breakaway: Any
+    factor: Any = SLIP_FACTOR
+    period: Any = SLIP_PERIOD
+    pulse: Any = SLIP_PULSE
+    ramp: Any = SLIP_RAMP
+    enable: Any = None
+
+    def __post_init__(self) -> None:
+        f, period, pulse = _number(self.factor), _number(self.period), _number(self.pulse)
+        if not 0.0 <= f <= 3.0:
+            raise ValueError(f"the factor of Slip is between 0 and 3 breakaway torques, got {f}")
+        if not 0.0 <= pulse <= period / 2:
+            raise ValueError(f"a pulse ({pulse} s) lasts at most half a period ({period} s)")
+        self._t0: float | None = None
+
+    def reset(self) -> None:
+        """Start the period and the ramp again at the next call."""
+        self._t0 = None
+
+    def offset(self, t: float) -> np.ndarray:
+        """The pulse [N·m] at ``t`` [s] from the start, per motor (before ``enable``)."""
+        period, pulse, ramp = _number(self.period), _number(self.pulse), _number(self.ramp)
+        size = _number(self.factor) * np.asarray(_number(self.breakaway), dtype=float)
+        if ramp > 0.0:
+            size = size * min(max(t / ramp, 0.0), 1.0)
+        phase = (t + 1e-9) % period  # a time on an edge, up to rounding, is on its later side
+        if phase < pulse:
+            return size
+        if period / 2 <= phase < period / 2 + pulse:
+            return -size
+        return 0.0 * size
+
+    def __call__(self, u: np.ndarray, meas: Signals) -> np.ndarray:
+        """Add the pulse of the moment."""
+        if self._t0 is None:
+            self._t0 = meas.t
+        pulse = np.broadcast_to(self.offset(meas.t - self._t0), np.shape(u))
+        if self.enable is not None:
+            pulse = np.where(np.asarray(self.enable, dtype=bool), pulse, 0.0)
+        return np.asarray(u, dtype=float) + pulse
 
 
 @dataclass

@@ -8,11 +8,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .. import robots  # noqa: F401 (registers the robot templates)
+import casadi as ca
+import numpy as np
+
+from .. import grasp, robots  # noqa: F401 (robots registers the robot templates)
 from ..compiler import compile
 from ..control import Schedule, ScheduledController, VMCController
 from ..core.params import Param
-from ..mechanisms import Coordinate, Mechanism
+from ..mechanisms import ContactSpring, Coordinate, Custom, Mechanism
 from ..sim import RECORDS, ModelPlant, RunLog, SimClock, run
 from ..system import VirtualMechanismSystem
 from . import files
@@ -20,10 +23,11 @@ from .controllers import build_controller, build_element
 from .coordinates import Scope
 from .spec import Location, check_keys, template, where
 
-SECTIONS = ("robot", "coordinates", "controller", "swaps", "experiment")
+SECTIONS = ("robot", "coordinates", "controller", "grasp", "swaps", "experiment")
 SETTINGS = ("plant", "rate", "duration", "runtime", "output", "schedule", "z0", "run")
 RUN = ("name", "folder", "overwrite", "record")
-PLANTS = {"simulation": ("type", "dynamics", "elements", "q0", "v0", "max_step")}
+PLANTS = {"simulation": ("type", "dynamics", "elements", "q0", "v0", "max_step", "object")}
+GRASP = ("family", "hand", "object", "environment", "duration")
 
 
 class Experiment:
@@ -37,6 +41,16 @@ class Experiment:
     ``save`` writes it back with the current values of its Params. ``folder`` is where relative
     log folders start (the configuration file's folder, for ``load``; else the working
     directory).
+
+    A ``grasp`` section replaces ``controller`` with a grasp template: the ``family``, the
+    ``hand`` (a registered hand map, built on the robot), the ``object`` and the
+    ``environment`` (optional) of ``vmc.grasp.compile``, with its other options (``vf2``,
+    ``split``, an element group's changes, ...) as further keys, and ``duration`` [s], the time
+    the phase z takes from 0 to 1 (null: z is a live Param). A ``PhaseController`` runs it, so
+    the log records z, the gates and the forces. The plant's ``object``, ``{stiffness}`` [N/m],
+    puts the template's object on the simulated robot: a one-sided spring on each site of the
+    hand map, at the object's surface less the site's skin. ``save`` writes the ``grasp``
+    section as it was given: the template's Params are not written back.
     """
 
     def __init__(
@@ -44,7 +58,9 @@ class Experiment:
     ) -> None:
         self.spec = copy.deepcopy(dict(spec))
         self.folder = None if folder is None else Path(folder)
-        check_keys(self.spec, (), SECTIONS, required=("robot", "controller"))
+        check_keys(self.spec, (), SECTIONS, required=("robot",))
+        if ("controller" in self.spec) == ("grasp" in self.spec):
+            raise ValueError("a configuration needs a `controller` or a `grasp` section, not both")
         self.settings = check_keys(self.spec.get("experiment") or {}, ("experiment",), SETTINGS)
         self.plant_settings = _plant_settings(self.settings.get("plant", {"type": "simulation"}))
         self.run_settings = _run_settings(self.settings.get("run"))
@@ -61,13 +77,22 @@ class Experiment:
         for key, element in (self.plant_settings.get("elements") or {}).items():
             path = ("experiment", "plant", "elements", key)
             self.robot.add(key, build_element(element, scope, path))
-        main = self.spec["controller"]
-        self.name: str = main.get("name", "ctrl") if isinstance(main, dict) else "ctrl"
-        self.mechanisms = {
-            self.name: build_controller(
-                main, self.name, self.robot, names, self._tracked, ("controller",), named=True
-            )
-        }
+        self.template: Any = None
+        self.name: str
+        if "grasp" in self.spec:
+            self.template = self._grasp()
+            self.name = self.template.mechanism.name
+            self.mechanisms = {self.name: self.template.mechanism}
+        else:
+            if "object" in self.plant_settings:
+                raise ValueError("experiment.plant.object: the plant has an object only in a grasp")
+            main = self.spec["controller"]
+            self.name = main.get("name", "ctrl") if isinstance(main, dict) else "ctrl"
+            self.mechanisms = {
+                self.name: build_controller(
+                    main, self.name, self.robot, names, self._tracked, ("controller",), named=True
+                )
+            }
         for key, swap in (self.spec.get("swaps") or {}).items():
             if key in self.mechanisms:
                 raise ValueError(f"swaps.{key}: the controller is named {key!r} too")
@@ -159,7 +184,30 @@ class Experiment:
             stages.extend(made if isinstance(made, list) else [made])
         return stages
 
+    def _grasp(self) -> Any:
+        """The grasp section's template, and its object on the simulated robot."""
+        spec = dict(self.spec["grasp"])
+        check_keys(spec, ("grasp",), None, required=("family", "hand", "object"))
+        if self.spec.get("swaps") or self.settings.get("schedule"):
+            raise ValueError("grasp: a grasp runs its own phases, without `swaps` or `schedule`")
+        hand = template("hand", spec["hand"], ("grasp", "hand"))(self.robot)
+        options = {k: v for k, v in spec.items() if k not in GRASP}
+        try:
+            out = grasp.compile(
+                spec["family"], hand, spec["object"], spec.get("environment"), **options
+            )
+        except ValueError as exc:
+            raise ValueError(f"grasp: {exc}") from None
+        if "object" in self.plant_settings:
+            path = ("experiment", "plant", "object")
+            plant = check_keys(self.plant_settings["object"], path, ("stiffness",), ("stiffness",))
+            _place_object(self.robot, out, hand, float(plant["stiffness"]))
+        return out
+
     def _scheduled(self) -> Any:
+        if self.template is not None:
+            duration = self.spec["grasp"].get("duration", grasp.phase.DURATION)
+            return grasp.PhaseController(self.controllers[self.name], self.template, duration)
         schedules, swaps = [], []
         for i, entry in enumerate(self.settings.get("schedule") or []):
             path = ("experiment", "schedule", i)
@@ -197,6 +245,19 @@ class Experiment:
         if z0 is None or isinstance(z0, list):
             return z0
         return template("initial_state", z0, ("experiment", "z0"))
+
+
+def _place_object(robot: Mechanism, template: Any, hand: Any, stiffness: float) -> None:
+    """A one-sided spring of ``stiffness`` [N/m] on each site of ``hand`` against the surface
+    of ``template``'s object, at its pose, less the site's skin; on the robot, so the simulation
+    feels the object and the controller does not."""
+    R = ca.DM(np.asarray(template.params["pose.rotation"].value, dtype=float))
+    t = ca.DM(np.ravel(template.params["pose.position"].value))
+    for name, site in hand.sites.items():
+        point = robot.point(site.site, offset=site.offset if any(site.offset) else None)
+        local = Custom(lambda p: ca.mtimes(R.T, p - t), [point], dim=3, unit="m")
+        gap = template.object.primitive.distance(local) - site.skin
+        robot.add(f"object.{name}", ContactSpring(gap, stiffness))
 
 
 def _plant_settings(spec: Any) -> dict[str, Any]:

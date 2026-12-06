@@ -55,7 +55,9 @@ from .coordinates import (
     Stack,
     State,
     Sum,
+    SuperquadricDistance,
     Time,
+    TorusDistance,
     walk,
 )
 from .mechanism import Mechanism
@@ -111,9 +113,11 @@ __all__ = [
     "Stack",
     "State",
     "Sum",
+    "SuperquadricDistance",
     "SurfaceGaussianSpring",
     "TanhDamper",
     "TanhSpring",
     "Time",
+    "TorusDistance",
     "walk",
 ]

@@ -1,7 +1,10 @@
 """House rules of the documentation: code fits the page, and no em dashes anywhere public."""
 
+import importlib.util
 import re
 from pathlib import Path
+
+from virtualmodelcontrol.grasp import taxonomy
 
 ROOT = Path(__file__).parents[1]
 PAGES = sorted((ROOT / "docs").rglob("*.md"))
@@ -74,3 +77,52 @@ def test_figure_text_renders_in_the_figure_font():
             ):
                 hits.append(f"{f.relative_to(ROOT)}: {line.strip()}")
     assert not hits, "\n".join(hits)
+
+
+def test_every_page_opens_with_a_sentence():
+    """After its title, a page says in a sentence what it is about, before any heading or code
+    (the pages that only include another file excepted)."""
+    silent = []
+    for page in PAGES:
+        if "_build" in page.parts or "generated" in page.parts or "schematics" in page.parts:
+            continue
+        text = page.read_text(encoding="utf-8")
+        if text.startswith("```{include}"):
+            continue
+        after = re.split(r"^# .+$", text, maxsplit=1, flags=re.M)
+        first = after[1].lstrip("\n").split("\n", 1)[0] if len(after) > 1 else ""
+        if not first or first.startswith(("#", "```", ":::", "<", "|")):
+            silent.append(str(page.relative_to(ROOT)))
+    assert not silent, silent
+
+
+def test_no_em_dashes_in_scripts_styles_and_data():
+    """The same rule for the viewer, the explorer and the data files that ship or are shown."""
+    files = [
+        *(ROOT / "docs").rglob("*.js"),
+        *(ROOT / "docs").rglob("*.css"),
+        *(ROOT / "docs").rglob("*.yaml"),
+        *(ROOT / "src").rglob("*.js"),
+        *(ROOT / "src").rglob("*.yaml"),
+    ]
+    hits = [
+        str(f.relative_to(ROOT))
+        for f in files
+        if "_build" not in f.parts and "\u2014" in f.read_text(encoding="utf-8")
+    ]
+    assert files and not hits, hits
+
+
+def test_the_taxonomy_page_has_a_template_for_every_covered_type():
+    """Each picture of grasp-taxonomy.md is a template of its type: ``type_of`` names it back,
+    the fixed hook (15) excepted, which shares the adducted thumb's (4)."""
+    script = ROOT / "docs" / "scripts" / "grasp_explorer_data.py"
+    spec = importlib.util.spec_from_file_location("grasp_explorer_data", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    types = module.board()["types"]
+    covered = {n for numbers in taxonomy.FAMILIES.values() for n in numbers}
+    assert set(types) == set(taxonomy.TYPES)
+    assert {n for n, t in types.items() if "d" in t} == covered == set(module.EXAMPLES)
+    named = {n: t["named"] for n, t in types.items() if n in covered}
+    assert named == {n: 4 if n == 15 else n for n in covered}

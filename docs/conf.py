@@ -26,7 +26,9 @@ extensions = [
     "sphinx.ext.intersphinx",
     "sphinx.ext.mathjax",
     "sphinx_immaterial",
+    "sphinx_design",
     "video",
+    "grasp_explorer",
 ]
 
 myst_enable_extensions = ["amsmath", "colon_fence", "deflist", "dollarmath", "tasklist"]
@@ -69,6 +71,7 @@ html_theme_options = {
         "navigation.tabs",
         "navigation.tabs.sticky",
         "navigation.top",
+        "navigation.footer",  # the previous and the next page, at the foot of every page
         "search.highlight",
         "toc.follow",
         "content.code.copy",

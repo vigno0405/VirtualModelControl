@@ -3,7 +3,7 @@
 import importlib
 from typing import TYPE_CHECKING, Any
 
-from . import adaptation, estimation, identification, math, optimization, sim
+from . import adaptation, estimation, grasp, identification, learning, math, optimization, sim
 from .compiler import Compiled, compile
 from .control import VMCController
 from .core import SO2, Euclidean, Param, ParamSet, Product, Quaternion, Signals, register
@@ -52,10 +52,12 @@ from .mechanisms import (
     SphereDistance,
     Stack,
     Sum,
+    SuperquadricDistance,
     SurfaceGaussianSpring,
     TanhDamper,
     TanhSpring,
     Time,
+    TorusDistance,
 )
 from .models import Efficiency, Kinematics
 from .system import VirtualMechanismSystem
@@ -132,10 +134,12 @@ __all__ = [
     "SphereDistance",
     "Stack",
     "Sum",
+    "SuperquadricDistance",
     "SurfaceGaussianSpring",
     "TanhDamper",
     "TanhSpring",
     "Time",
+    "TorusDistance",
     "VMCController",
     "VirtualMechanismSystem",
     "__version__",
@@ -144,8 +148,10 @@ __all__ = [
     "compile_dynamics",
     "config",
     "estimation",
+    "grasp",
     "hardware",
     "identification",
+    "learning",
     "math",
     "optimization",
     "register",

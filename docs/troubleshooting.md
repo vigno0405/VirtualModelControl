@@ -6,6 +6,9 @@ kernelspec:
 
 # Troubleshooting
 
+The problems people meet most often when they install the library, run the pages or save
+videos, and how to solve them.
+
 ## Import errors with ROS 2 sourced
 
 When ROS 2 is sourced, `PYTHONPATH` points at ROS's own Python packages, which can shadow numpy,

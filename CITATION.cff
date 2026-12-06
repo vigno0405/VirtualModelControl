@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 type: software
-version: 2.2.0
-date-released: "2026-12-03"
+version: 2.5.0
+date-released: "2026-12-06"
 title: "virtualmodelcontrol: Virtual Model Control for robots"
 authors:
   - family-names: Vignoli

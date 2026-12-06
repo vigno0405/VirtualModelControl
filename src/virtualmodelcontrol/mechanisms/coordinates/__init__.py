@@ -8,7 +8,9 @@ from .geometry import (
     CylinderDistance,
     PlaneDistance,
     SphereDistance,
+    SuperquadricDistance,
     SurfaceDistance,
+    TorusDistance,
 )
 from .joints import Joint, MotorAngle, State
 from .ops import Custom, Difference, Norm, Projection, Slice, Stack, Sum
@@ -38,8 +40,10 @@ __all__ = [
     "Stack",
     "State",
     "Sum",
+    "SuperquadricDistance",
     "SurfaceDistance",
     "Time",
+    "TorusDistance",
     "as_coordinate",
     "walk",
 ]

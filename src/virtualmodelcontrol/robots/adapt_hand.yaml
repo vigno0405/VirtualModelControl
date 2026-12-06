@@ -1,0 +1,86 @@
+# The ADAPT hand's map for grasp templates (vmc.grasp): what grasp code knows of the hand, as data.
+# Lengths in meters, angles in radians. adapt.hand_map() adds the robot, the coupling of the joints
+# to the 13 motors (adapt.hand_coupling) and the joint ranges (adapt.HAND_JOINT_LIMITS).
+hand: adapt
+# Fully actuated: q holds the 13 motor angles, and the coupling of the 20 joints to them is
+# invertible on its range (each finger's PIP motor drives the PIP and DIP joints together).
+actuation: full
+
+# Each digit's rows in the hand's 20 joint angles (adapt.hand_coupling), and their names.
+digits:
+  thumb: {joints: [0, 1, 2, 3], names: [CMC1, CMC2, MCP, IP]}
+  index: {joints: [4, 5, 6, 7], names: [spread, MCP, PIP, DIP]}
+  middle: {joints: [8, 9, 10, 11], names: [spread, MCP, PIP, DIP]}
+  ring: {joints: [12, 13, 14, 15], names: [spread, MCP, PIP, DIP]}
+  pinky: {joints: [16, 17, 18, 19], names: [spread, MCP, PIP, DIP]}
+
+# Pressing sites on the bone axis, as a robot site and an offset in its frame. The thumb's tip is
+# the end of its last phalanx, (-0.025, 0, 0) in the last joint frame, 0.0175 m from the robot's
+# own "thumb/tip" site; a middle site is the middle of the middle phalanx.
+sites:
+  thumb.tip: {site: thumb/tip, offset: [-0.025, 0.0, -0.0175]}
+  thumb.middle: {site: thumb/middle_cog, offset: [-0.000132, -0.001227, 0.000534]}
+  index.tip: {site: index/tip}
+  index.middle: {site: index/middle_cog, offset: [0.000717, -0.001129, 0.000582]}
+  middle.tip: {site: middle/tip}
+  middle.middle: {site: middle/middle_cog, offset: [0.000793, -0.001086, 0.000448]}
+  ring.tip: {site: ring/tip}
+  ring.middle: {site: ring/middle_cog, offset: [0.001045, -0.001093, 0.000231]}
+  pinky.tip: {site: pinky/tip}
+  pinky.middle: {site: pinky/middle_cog, offset: [0.001655, -0.000573, -0.000621]}
+
+# From the bone axis to the pad's surface, for every pressing site and the palm, until measured.
+skin: 0.008
+
+# The palm's plane through the knuckle joints (MCP), on the bone side: its normal points out of
+# the palm, `axes` run across it (along the knuckle line) and along it (toward the fingers).
+palm:
+  origin: [0.011, 0.0428, 0.030]
+  normal: [0.0, 1.0, 0.0]
+  axes: [[0.977, 0.0, -0.211], [0.211, 0.0, 0.977]]
+  half_sizes: [0.045, 0.05]
+
+# Joint angles per digit, in the order of `digits.<digit>.names`. The spread stays at HOME (0):
+# its motor is weak.
+postures:
+  open:
+    thumb: [0.0, 0.0, 0.0, 0.0]
+    index: [0.0, 0.0, 0.0, 0.0]
+    middle: [0.0, 0.0, 0.0, 0.0]
+    ring: [0.0, 0.0, 0.0, 0.0]
+    pinky: [0.0, 0.0, 0.0, 0.0]
+  pregrasp:
+    thumb: [0.6, -0.3, 0.2, 0.2]
+    index: [0.0, 0.4, 0.3, 0.3]
+    middle: [0.0, 0.4, 0.3, 0.3]
+    ring: [0.0, 0.4, 0.3, 0.3]
+    pinky: [0.0, 0.4, 0.3, 0.3]
+  abducted:
+    thumb: [1.2, -0.6, 0.3, 0.3]
+  adducted:
+    thumb: [0.2, 0.4, 0.2, 0.2]
+  extended:
+    thumb: [0.0, 0.0, 0.0, 0.0]
+    index: [0.0, 0.0, 0.0, 0.0]
+    middle: [0.0, 0.0, 0.0, 0.0]
+    ring: [0.0, 0.0, 0.0, 0.0]
+    pinky: [0.0, 0.0, 0.0, 0.0]
+
+# The wrist angles [rad] (yaw, pitch) per family. The wrist is held by position control,
+# outside VMC.
+approach:
+  precision_pad: {wrist: [0.0, 0.0]}
+  power_pad: {wrist: [0.0, 0.0]}
+  power_palm_abducted: {wrist: [0.0, 0.0]}
+  power_palm_adducted: {wrist: [0.0, 0.0]}
+
+# The upper bound of every contact spring's saturation force F [N]: a coarse limit, so that no
+# contact asks the hand for more. An assumption until checked on the hand.
+force_limit: 3.0
+
+# Breakaway torque of each motor [N*m], for the Slip output stage: one value for all 13 motors,
+# an assumption until each motor is measured.
+breakaway: 0.045
+
+# The loop delay [s] of the hand's control loop, for simulations.
+loop_delay: 0.04

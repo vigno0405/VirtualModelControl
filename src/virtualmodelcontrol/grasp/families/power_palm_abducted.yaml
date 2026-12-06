@@ -1,0 +1,22 @@
+# Power grasps with palm opposition and the thumb abducted: the palm (VF1, placed by the arm)
+# against the four fingers and the thumb wrapped around the object. The thumb shares VF2's force
+# as one more digit. Gains in SI units.
+family: power_palm_abducted
+taxonomy: {type: power, opposition: palm, thumb: abducted}
+cells: [1, 2, 3, 10, 11]
+vf1: [palm]
+thumb: contact
+vf2:
+  options: [[index, middle, ring, pinky]]
+sites: tips_and_middles
+elements:
+  contact: {on: [vf2, thumb], coordinate: surface_distance, spring: tanh, k: 60, F: 2.0}
+  surface_damping: {on: [vf2, thumb], coordinate: surface_distance, damper: linear, c: 0.3}
+  shape: {on: vf2, coordinate: joints, spring: linear, k: 0.05, target: pregrasp}
+  thumb: {on: thumb, coordinate: joints, spring: linear, k: 0.10, target: abducted}
+  gravity: {source: gravity_compensation}
+phases:
+  - {name: preshape, z: [0.0, 0.3], gates: {contact: 0, shape: 1, thumb: 1}}
+  - {name: close, z: [0.3, 0.7], gates: {contact: ramp, shape: ramp, thumb: ramp}}
+  - {name: hold, z: [0.7, 1.0], gates: {contact: 1, shape: 0, thumb: 0}}
+allocation: {model: frictionless_squeeze, mu: 0.5, split: equal_per_vf}

@@ -4,6 +4,70 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [2.5.0] - 2026-12-06
+
+A minor release, the last large one before a freeze: grasp templates from the GRASP taxonomy
+(Feix et al., IEEE THMS 2016), and what they need. Grasps are data (a family, a hand map, an
+object, an environment) compiled into an ordinary `Mechanism` of gated springs and dampers, run
+by the existing controller tools. After it, the grasp API is frozen and only 2.5.x fixes follow.
+Nothing changes for existing controllers. 2.3.0 was not released on its own: its rounded boxes
+are here.
+
+### Added
+
+- `vmc.grasp.taxonomy`: the 33 grasp types with their frequency and duration, the 17 cells and
+  four families, `power_palm_abducted`, `power_palm_adducted`, `power_pad` and `precision_pad`,
+  which cover 74.5 % of the grasps of the study. `type_of(family, vf2, primitive)` names the type
+  a template stands for; `classify(contacts, palm, thumb)` gives the family and VF2 of a grasp
+  from what touches the object, or None and the reason (a side grasp, for one).
+- `vmc.grasp.compile(family, hand, obj, environment)`: a `Template`, the mechanism, the gates of
+  its element groups over the phase z, and the object's pose. Per pressing site, a gated
+  `TanhSpring` on the distance to the object less the skin, whose rest inside the object gives
+  the allocated force at contact; a damper on the same distance; posture springs on the idle
+  digits and to shape the hand; gravity compensation; one-sided springs on the environment's
+  planes. Every number is a live Param. Families, hand maps and objects are YAML files or
+  dictionaries; four families ship with the package.
+- `vmc.grasp.allocate`: λ = margin m g / μ (μ = 0.5 by default), one push per virtual finger,
+  shared by the digits of VF2 equally or by a `split`. A template refuses a force at or above its
+  contact springs' saturation F (2 N by default), and F above the hand's force limit.
+- `vmc.grasp.PhaseController`: z follows time (a quintic over a duration) or a live Param an
+  operator sets; the gates and Params scheduled over z go through an energy `Tank`, and the
+  step's signals hold `phase`, `gate/<group>` and `force/<site>`, so a run logs them.
+- `vmc.grasp.feasibility(hand)`: the thumb's reach, the sphere diameters each pad family holds
+  per VF2, and the cylinder diameters of the palm families, from samples of each digit through
+  the hand's couplings. Self-collisions are not checked, so the largest sizes are optimistic.
+- `vmc.grasp.fit` (forces and posture corrections from recordings, by a linear program within
+  the motors' friction band) and `vmc.grasp.fit_primitive` (a sphere, cylinder or box from
+  contact points and normals).
+- `vmc.learning.ProMP`: probabilistic movement primitives over the phase, conditioned on
+  via-points and on a context such as the object's size.
+- `control.output.Slip` (`"slip"` in files): 1.5 breakaway torques added during the first 20 ms
+  of every 0.2 s and subtracted during the first 20 ms of its second half, zero on average,
+  ramped in over 3 s. The motors of a closed hand do not move, so a friction compensation that
+  follows the command biases the grip instead of freeing them.
+- `BoxDistance(..., width=)`, a box with rounded edges and corners (without `width` the box is
+  sharp, as before); `TorusDistance`; `SuperquadricDistance`, the radial distance, exact for a
+  sphere and an ellipsoid and too large near the edges of box-like shapes. All three in files.
+- `adapt.hand_map()`: the ADAPT hand for grasp templates, from `robots/adapt_hand.yaml`. Its skin
+  (8 mm), its breakaway torques (0.045 N·m on all 13 motors) and its force limit (3 N) are
+  assumptions until measured.
+- `viz.grasp_scene(template, q, t=, gates=)`: a template or a run in 3D, in a notebook or a page,
+  turned with the mouse: the hand as capsules of its skin around the bones, the object, the
+  contact springs, the posture rings, and a run as an animation. A small WebGL viewer of the
+  package's own, with no dependency. `viz.draw_taxonomy` draws the 17 cells.
+- Experiment files: a `grasp` section in place of `controller` (the family, the hand map, the
+  object, `compile`'s options and the phase's duration), and the plant's `object`, which puts the
+  template's object on the simulated hand.
+- Docs: a Grasp section (the concepts, your first grasp, phases, slip, learning templates, the
+  families on ADAPT), the grasp taxonomy, a picture of the template that stands for each grasp
+  type, and the grasp explorer, every family, object, size and mass on ADAPT, both in 3D and
+  computed by the library when the documentation is built. The landing page has a card per
+  section, the glossary the grasp terms, and every page links the previous and the next one.
+
+### Changed
+
+- The `docs` extra installs `sphinx-design`.
+
 ## [2.2.0] - 2026-12-03
 
 A minor release: springs for tuning around obstacles.

@@ -94,9 +94,41 @@ tank
 
 output stage
   An optional correction of the motor commands for real hardware: friction compensation,
-  pretension, a tension floor, an offset or a torque limit.
+  pretension, a tension floor, an offset, slip pulses or a torque limit.
 
 template
   A function that builds a ready-made robot, such as `helyx.arm`, with every geometric number
   as an argument and a Param.
+
+grasp template
+  A controller for one kind of grasp, compiled from a family, a hand map and an object: contact
+  springs, posture springs and dampers, gated along a phase ([grasp templates](grasping.md)).
+
+family
+  The cells of the GRASP taxonomy that one grasp template covers, such as `precision_pad`: a
+  YAML file of its elements, gains and phases.
+
+hand map
+  What the grasp code knows of a hand: its sites, skin, postures, couplings, joint ranges and
+  force limit. A new hand needs only a new hand map.
+
+virtual finger
+  A group of digits that pushes as one: VF1 (the thumb, or the palm) against VF2 (one to four
+  fingers).
+
+phase
+  The variable $z$, from 0 to 1, along which a grasp template shapes the hand, closes it and
+  holds the object.
+
+gate
+  A factor from 0 to 1 on the force of a group of elements (`Gated`), so that a grasp template
+  turns them on and off smoothly along its phase.
+
+primitive
+  The coarse shape a grasp template knows of the object: a sphere, a cylinder, a box or a
+  superquadric, with its size and pose.
+
+ProMP
+  A probabilistic movement primitive: a distribution over trajectories learned from a few
+  demonstrations ([learn templates](../tutorials/learn-templates.md)).
 ```
