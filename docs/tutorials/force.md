@@ -7,8 +7,9 @@ keywords: control, adapt
 
 # Track a contact force
 
-In this tutorial the fingertip presses a table with a chosen force. We do not work out how deep
-the goal must be. The controller moves its own goal until the measured force is the one we want.
+In [Contact](contact.md) a spring pressed on a table because its goal was below it. For a certain
+force, the depth of the goal had to be computed. In this tutorial the command is only "press with 2
+N", and the controller moves its own goal until the force is right.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -17,23 +18,24 @@ import docs_setup
 
 ## The law
 
-A spring pulls the fingertip to a goal, and the table pushes back. The force on the table is a
-function of the goal, so we can ask which way to move the goal to bring the force closer to the
-wanted one. `ForceTracking` answers it. It moves live Params of the controller, such as the
-spring's goal or its stiffness, by gradient descent of
-$\tfrac12 \lVert f - f_\mathrm{des} \rVert^2$. A Param is live when it can change while the
-controller runs ([Parameters](parameters.md)). At every control step the law moves them by the
-largest step that changes the force by less than `max_force_step` [N], 0.01 N by default.
+When the goal of the spring moves, the force on the table changes. So there is a direction in which
+the goal has to move to bring the force closer to the desired one. `ForceTracking` does this at
+every control step. It looks at the error $\tfrac12 \lVert f - f_\mathrm{des} \rVert^2$ and makes a
+small step that reduces it (a gradient descent). The parameter that it moves can be chosen, for
+example the goal of a spring or its stiffness. The only condition is that the parameter is
+[live](parameters.md#what-compile-keeps-live).
 
-The force $f$ is the one the motors push through the contact point, a vector of three entries.
-The law needs the measured force too, in the same form. On a real robot it comes from a load
-cell, or from [an estimate](force-estimates.md). Here it comes from the simulated table first.
+The steps are small, so that the force changes gently. Each changes it by at most `max_force_step`,
+which is 0.01 N by default.
+
+Of course the law needs to know the current force. It is a vector with three components, the force
+that the robot applies to the surface. On a real robot it is measured with a load cell, or
+[estimated](force-estimates.md). Here it comes from the simulated table.
 
 ## Press with a chosen force
 
-The table is the one of the [contact tutorial](contact.md), a plane 6 cm below the finger's
-base. The finger's $z$ axis points down, so the table's outward normal is $-z$, and the finger
-pushes on it along $+z$.
+The finger and the table are those of the [contact tutorial](contact.md). The table is 6 cm from the
+base of the finger. Since the $z$ axis points down, the finger pushes along $+z$.
 
 ```{code-cell} python
 import numpy as np
@@ -59,11 +61,12 @@ system = vmc.VirtualMechanismSystem(finger, ctrl)
 compiled = vmc.compile(system)
 ```
 
-The loop is the usual one. After the controller's step it reads the table's force, as a load cell
-would, and gives it to the law, which changes the Param. The wanted force is 2 N along $+z$, into
-the table, and `normal=[0, 0, 1]` tells the law that the force it tracks is the one along $z$.
-`adapted` names the Param and `act` replaces the law, in the sections below. The law can also be
-told an estimate in place of the table's force: see [Estimate a contact force](force-estimates.md).
+The control loop is the usual one, with one more action. After the step of the controller, the loop
+reads the force of the table and gives it to the law, which moves the goal. The desired force is 2 N
+along $+z$. With `normal=[0, 0, 1]` the law looks only at the force along $z$.
+
+The loop is a function, because the next sections use it again with another parameter (`adapted`)
+and with another law (`act`):
 
 ```{code-cell} python
 wanted = np.array([0.0, 0.0, 2.0])  # [N]
@@ -128,21 +131,28 @@ assert np.ptp(slow["force"][-500:]) < 0.5 * np.ptp(late)  # a smaller ripple
 assert slow["t"][slow_outside[-1] + 1] > settled  # and a slower approach
 ```
 
-The spike at the start is the finger landing on the table. From {glue:text}`settled:.1f` s on,
-the force stays within 0.1 N of the wanted one. At the end it is {glue:text}`late_mean:.2f` N
-on average, and it ripples by {glue:text}`late_ptp:.3f` N from peak to peak: every step changes
-the force by about `max_force_step`, so near the target it steps over it and back. The goal ends
-{glue:text}`depth_end:.1f` mm below the table, a depth we never had to compute. A smaller
-`max_force_step`, 0.002 N for instance, gives a smaller ripple and a slower approach. The law's
-`max_step` also caps how far a Param moves in one step, in the Param's own unit (meters for a
-goal). It has nothing to do with the `max_step` of `ModelPlant`, the integration step.
+The peak at the beginning is the finger that lands on the table. After {glue:text}`settled:.1f` s
+the force stays within 0.1 N of the desired one. The goal has gone {glue:text}`depth_end:.1f` mm
+below the table, and this number never had to be computed.
+
+On a closer look, the force keeps oscillating by {glue:text}`late_ptp:.3f` N around its average of
+{glue:text}`late_mean:.2f` N. This happens because each step changes the force by about
+`max_force_step`, so near the target the law goes a little too far, and then back. With a smaller
+value, such as 0.002 N, it oscillates less but arrives later.
+
+The argument `max_step` of the law also limits how far the parameter moves in one step. It is in the
+unit of the parameter, which for a goal is meters. (The `max_step` of `ModelPlant` is something
+else, the time step of the simulation.)
 
 ## Through a tank
 
-Moving a goal deeper stores energy in the spring. The goal moves only as fast as a
-[tank](energy.md) pays for it. Pass the tank in place of the controller, to the loop and to the
-law. An empty tank fills from what the controller's dampers take, which happens while the finger
-moves. Once it rests, nothing refills it:
+When the goal goes deeper, the spring stores more energy, and this energy comes from nowhere. To
+make sure that the law can't add too much, use a [tank](energy.md#limit-changes-with-a-tank). A tank
+is a budget of energy, and the goal can move only as long as the tank can pay. It takes the place of
+the controller, both in the loop and in the law.
+
+The tank is refilled by the energy that the dampers take away. This happens only while the finger
+moves, so the interesting case is a tank that is empty at the beginning:
 
 ```{code-cell} python
 def with_tank(level):  # [J]
@@ -174,17 +184,17 @@ glue("left", float(funded["level"][-1]), display=False)
 glue("empty_level", float(stalled["level"][-1]), display=False)
 ```
 
-The tank with 0.05 J gets there and ends with {glue:text}`left:.3f` J. The empty one stalls at
-{glue:text}`stalled:.2f` N: its level is {glue:text}`empty_level:.3f` J at the end, because the
-finger has come to rest and its dampers take nothing. A tank lets the controller's energy rise
-only by what it holds, so a law running through one cannot pump energy into the controller,
-whatever force it is asked for.
+With 0.05 J in the tank the force arrives at its target, and {glue:text}`left:.3f` J are left at the
+end. With the empty tank it stops at {glue:text}`stalled:.2f` N. The finger has come to rest, its
+dampers don't do anything any more, and the tank stays at {glue:text}`empty_level:.3f` J.
+
+This is exactly what a tank is for. Whatever the desired force, the law can't put more energy into
+the controller than the tank contains.
 
 ## By stiffness
 
-The law moves any live Param, so the stiffness of the spring can do the work of its goal: the
-same call with `"ctrl.press.stiffness"` in place of the goal's name. We fix the goal 20 mm below
-the table and start with a spring that is too soft:
+Instead of moving the goal, the law can change the stiffness. It is enough to give the law another
+name. The goal is 20 mm below the table, and the spring is too soft at the start:
 
 ```{code-cell} python
 soft = vmc.VMCController(compiled)
@@ -217,24 +227,30 @@ glue("k_end", final, display=False)
 glue("k_series", float(series), display=False)
 ```
 
-The stiffness settles at {glue:text}`k_end:.0f` N/m. The spring and the table push in series,
-so the force is $K k d / (K + k)$ for a goal at depth $d$, and 2 N at 20 mm needs
-{glue:text}`k_series:.0f` N/m. A new value stays within the Param's bounds, so a stiffness never
-goes below zero. A stiffness given as a matrix stays symmetric and positive semidefinite, so the
-spring cannot store negative energy.
+The stiffness settles at {glue:text}`k_end:.0f` N/m. Is this right? The spring and the table are in
+series, so for a goal at depth $d$ the force is $K k d / (K + k)$. For 2 N at 20 mm it has to reach
+{glue:text}`k_series:.0f` N/m.
+
+The law respects the bounds of the parameter, so a stiffness never becomes negative. If the
+stiffness is a matrix, it stays symmetric and positive semidefinite, which means that the spring
+can't store negative energy.
 
 ## Laws without a model
 
-Two more laws need no model of the robot, only a force. `ForceRatio` scales a stiffness up when
-the force is too small and down when it is too large, by `max_change` (5 % here) times the
-relative error at each step: quickly far from the target and gently near it. `Stiffening` sets
-the stiffness from the measured force,
+`ForceTracking` uses the model of the robot to find the right direction. There are two simpler laws
+that need only the measured force.
+
+`ForceRatio` makes the spring stiffer when the force is too small and softer when it is too large.
+At every step it changes the stiffness by the relative error multiplied by `max_change`, so it is
+quick far from the target and gentle near it.
+
+`Stiffening` doesn't have a target. It makes the spring soft until the finger touches something, and
+then stiffer the more it presses:
 
 $$K(F) = K_\mathrm{low} + (K_\mathrm{high} - K_\mathrm{low})(1 - e^{-\alpha F}),$$
 
-soft until the finger touches something, stiffer as it presses. In the call, `low` and `high`
-are $K_\mathrm{low}$ and $K_\mathrm{high}$ and `alpha` is $\alpha$. With the goal fixed 20 mm
-below the table and the spring starting soft:
+In the code $K_\mathrm{low}$, $K_\mathrm{high}$ and $\alpha$ are called `low`, `high` and `alpha`.
+Again the goal is 20 mm below the table, and the spring starts soft:
 
 ```{code-cell} python
 from virtualmodelcontrol.adaptation import ForceRatio, Stiffening
@@ -281,41 +297,44 @@ glue("stiffened_force", float(stiffened["force"][-500:].mean()), display=False)
 glue("stiffened_k", float(stiffened["stiffness"][-500:].mean()), display=False)
 ```
 
-The ratio law ends at {glue:text}`ratio_force:.2f` N with a stiffness of
-{glue:text}`ratio_k:.0f` N/m, as the gradient law did. The stiffening has no target. It settles
-where the force it produces and the stiffness it asks for agree, which need not be the wanted
-force: {glue:text}`stiffened_force:.2f` N at {glue:text}`stiffened_k:.0f` N/m. A stiffness that depends on the deflection, in place of the
-force, is a nonlinear spring: `vmc.SigmoidSpring` and `vmc.PolynomialSpring`.
+The ratio law arrives at {glue:text}`ratio_force:.2f` N with a stiffness of {glue:text}`ratio_k:.0f`
+N/m, like the first law. The stiffening stops at {glue:text}`stiffened_force:.2f` N and
+{glue:text}`stiffened_k:.0f` N/m, where the force and the stiffness agree with each other. This is
+not the desired force, because this law doesn't know it.
+
+A stiffness that depends on how far the spring is stretched, and not on the force, doesn't need a
+law. Use a `vmc.SigmoidSpring` or a `vmc.PolynomialSpring`.
 
 ## What the calls need
 
-- `ForceTracking(controller, site, params, normal=None, *, max_force_step=0.01, max_step=None,
-  rate=None)`: a step is the largest one that changes the force by `max_force_step`, or moves
-  a Param by `max_step`, or by a fixed `rate` if one is given. `site` is where the contact is, a name
-  such as `"tip"`, an arc parameter `s`, or `(part, s)` for a part of an assembly, as in the
-  [two arms](../examples/two-arms.md). `params` are glob patterns of the controller's live Params;
-  compile with `runtime=[...]` for the Params that are not live by default.
-- `normal` is the direction of the force the robot exerts on its surroundings, opposite to the
-  surface's outward normal. Without it the law tracks the full 3D force. The measured and the
-  wanted force are vectors of three entries.
-- `step(controller, f_meas, f_des)` makes one step and returns the jump of the controller's
-  energy [J] that was applied (a tank applies only the part it pays for). `law.alpha` is the step
-  size of the last step. `direction(...)` gives the descent direction of each Param without
-  applying it.
-- `ForceRatio(controller, params, max_change=0.05)` and `Stiffening(controller, params, low,
-  high, alpha)` take the controller and glob patterns like `ForceTracking`. `ForceRatio.step`
-  takes the measured and the wanted force, `Stiffening.step` the measured force along the
-  contact normal, a number. Both return the jump too; `law.ratio` and `law.k` are what they
-  asked for.
+**`ForceTracking(controller, site, params, normal=None, *, max_force_step=0.01, max_step=None, rate=None)`**
+
+- `site` is the point of contact. It can be a name such as `"tip"`, a position `s` along a soft arm,
+  or `(part, s)` for a part of an assembly, as in [Two arms](../examples/two-arms.md).
+- `params` are the names of the live Params to move. Patterns work too. For a Param that is normally
+  not live, compile with `runtime=[...]`.
+- `normal` is the direction in which the robot pushes, opposite to the one that comes out of the
+  surface. Without it, the law follows all three components of the force.
+- The size of a step is limited by `max_force_step` and `max_step`, or is fixed with a `rate`.
+
+`step(controller, f_meas, f_des)` makes one step, and returns by how much the energy of the
+controller has jumped [J]. With a tank, this is the part that was paid for. Afterwards `law.alpha`
+contains the size of the step. `direction(...)` shows in which direction the law would move each
+Param, without moving it.
+
+**`ForceRatio(controller, params, max_change=0.05)` and
+`Stiffening(controller, params, low, high, alpha)`**
+
+The first is called with the measured and the wanted force, and the second with the measured force
+along the normal, which is a single number. Both return the jump of the energy. What they asked for
+is in `law.ratio` and `law.k`.
 
 ## Take it to the robot
 
-The loops above run a simulated plant. On the robot the same law runs inside the loop that talks
-to the motors, with nothing from `vmc.sim`: the controller steps with the reading, and the law
-changes the controller with the force that a load cell or an estimate gives. Here the finger's
-controller of "Press with a chosen force" runs through a [tank](energy.md) that starts empty
-(`level`) and holds at most 10 mJ (`capacity`), as one control period of your control loop would, with a made-up
-reading:
+On the robot, the same two calls go in the loop that talks to the motors. First the controller
+computes the torques, and then the law looks at the force and changes the controller. This is one
+period of such a loop, with a made-up reading. The tank starts empty (`level`) and can contain at
+most 10 mJ (`capacity`):
 
 ```{code-cell} python
 from virtualmodelcontrol.control import Tank
@@ -325,7 +344,7 @@ law = ForceTracking(budget, "tip", "ctrl.press.goal", normal=[0, 0, 1])
 wanted = np.array([0.0, 0.0, 2.0])  # [N]
 
 def control_step(t, reading, force):
-    """What your loop does each period: the torques, then the law."""
+    """One period of the loop: the torques, then the law."""
     command = budget.step(t, reading)
     law.step(budget, force, wanted)
     return command["motor_torque"]

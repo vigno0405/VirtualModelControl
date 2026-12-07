@@ -7,10 +7,12 @@ keywords: gait, locomotion, oscillator
 
 # Crawl with a flywheel
 
-In this tutorial a crawler crawls across the ground in simulation. Two cranks push it forward,
-one per side, and one virtual flywheel keeps them in step. We see how a virtual state drives a
-gait, shape the stiffness of the springs with the flywheel's phase, steer, let the crawler find its
-own gait by search, and plan a stride with the optimizer.
+In this tutorial a small robot crawls on the ground, like a turtle. It has two cranks, one on each
+side, and they have to turn together with the right rhythm. A virtual flywheel does this.
+
+The tutorial first builds the controller and makes the robot crawl. Then it changes the stiffness of
+the springs during each turn, steers, and lets the robot find its best gait by itself. At the end it
+shows what an optimizer can do for this robot, and what it can't.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -19,46 +21,49 @@ import docs_setup
 
 ## One flywheel, two cranks
 
-A rhythmic gait needs its cranks to turn together, a fixed phase apart. The usual controller
-gives each crank a clock and a reference to follow. A moving reference puts energy into the
-loop that nothing accounts for, and two clocks drift apart. Here the clock is a physical
-object: one virtual flywheel, with an inertia and a constant drive, tied to each crank by a
-spring. The phase offset between the sides is a constant, so the gait phase is exact. The
-flywheel stores what the springs give it, so the loop is passive. If a foot catches, its spring
-stretches and slows the flywheel, and the other crank slows with it.
+To crawl, the two cranks must turn with a fixed delay between them. The usual solution is to give
+each crank a clock and a moving reference to follow. But a moving reference adds energy that nobody
+keeps track of, and two clocks can drift apart.
 
-The flywheel has an angle $\varphi$. Side $i$ runs at the phase $\varphi_i = \varphi - \Delta_i$,
-and its spring is stretched by $e_i = q_i - \varphi_i$, with $q_i$ the crank angle. The
-stiffness follows the phase, and the torque on the crank is
+Here the clock is a physical object. The flywheel is an imaginary wheel with some inertia, driven at
+a constant speed, and a spring ties each crank to it. There is only one flywheel, so the two sides
+can't lose their rhythm. And since a flywheel and some springs can't create energy, the controller
+is passive. If a foot gets stuck, its spring stretches and slows the flywheel down, and the other
+crank slows down with it.
+
+Now the equations. The flywheel has an angle $\varphi$, and side $i$ follows it with a delay,
+$\varphi_i = \varphi - \Delta_i$. If $q_i$ is the angle of the crank, its spring is stretched by
+$e_i = q_i - \varphi_i$. The stiffness of the spring changes during the turn. The stiffness and the
+torque on the crank are
 
 $$
 K_i = \bar K\,(1 \pm u_s)\,\big[1 + m\cos(\varphi_i - \varphi_K)\big],
 \qquad u_i = -K_i e_i - C\dot e_i .
 $$
 
-$\bar K$ is the mean stiffness, $C$ the damping of each spring. The depth $m$ (between 0 and
-0.9) and the peak $\varphi_K$ shape the stiffness, and the steering $u_s$ makes one side
-stiffer and the other softer. The flywheel has the inertia $J_v$, and $b_v$ is both the
-friction it feels and the gain of its drive $b_v\bar\omega$. With $K_i' = \mathrm{d}K_i/\mathrm{d}\varphi$ it
-obeys
+$\bar K$ is the average stiffness and $C$ the damping. The stiffness has its maximum at the phase
+$\varphi_K$, and $m$, between 0 and 0.9, says how much it varies. $u_s$ steers, by making one side
+stiffer and the other softer.
+
+The flywheel has the inertia $J_v$. It is driven towards the speed $\bar\omega$ with the gain $b_v$,
+which is also its friction. With $K_i' = \mathrm{d}K_i/\mathrm{d}\varphi$, it moves according to
 
 $$
 J_v\ddot\varphi = \sum_i \Big(K_i e_i - \tfrac12 K_i' e_i^2 + C\dot e_i\Big)
 - b_v\dot\varphi + b_v\bar\omega .
 $$
 
-The term $-\tfrac12 K_i' e_i^2$ is the reaction of a stiffness that changes with the phase:
-stiffening a stretched spring costs energy, and the flywheel pays it. `PhaseSpring` is the
-spring whose energy depends on both the stretch and the phase, so its force on the phase is
-exactly this term.
+Look at the term $-\tfrac12 K_i' e_i^2$. If a spring becomes stiffer while it is stretched, its
+energy increases, and this energy has to come from somewhere. Here it comes from the flywheel, which
+slows down a little. `PhaseSpring` is a spring that knows both its stretch and the phase, so this
+term comes out by itself.
 
 ## The controller
 
-The crank angles are the robot of the controller: `turtle.robot()` holds only $q$ = (left,
-right) [rad]. The controller adds the flywheel as a virtual state with an inertia, a speed
-regulator for the drive, and for each side a `PhaseSpring` on the pair (stretch, phase) and a
-damper on the stretch. The right side runs $\Delta$ behind the left one. With $\Delta = \pi$
-the cranks are half a turn apart, a diagonal gait.
+The controller needs to know only the two cranks, not the body. So `turtle.robot()` contains just
+their angles, left and right. In the controller the flywheel is a virtual state with its inertia,
+and a `SpeedRegulator` drives it. Each side then has a `PhaseSpring` and a damper. The right side is
+half a turn behind the left one, $\Delta = \pi$:
 
 ```{code-cell} python
 import numpy as np
@@ -85,10 +90,10 @@ def flywheel(omega, depth=0.0, steer=0.0, peak=0.0, delta=np.pi):
     return ctrl
 ```
 
-`omega` is the speed $\bar\omega$ [rad/s] the flywheel is driven to, reached over a ramp of
-0.5 s. `side` is $\pm1$ in $(1 \pm u_s)$: the left spring is stiffer than the right one for a
-positive `steer`. The controller does not know the body: it turns the two crank angles it
-measures into two torques. We call it once at rest, with no simulation:
+`omega` is the speed of the flywheel in rad/s, which is reached gradually in 0.5 s. `side` says
+which spring becomes stiffer in a turn. For a positive `steer` it is the left one.
+
+This calls the controller once, with the robot at rest:
 
 ```{code-cell} python
 system = vmc.VirtualMechanismSystem(robot, flywheel(omega=6.0, depth=0.5))
@@ -100,8 +105,8 @@ torque = controller.step(0.01, meas)["motor_torque"]
 float(abs(torque).max())  # [N·m]
 ```
 
-The cranks sit where the springs want them, so the torques are zero. Nothing else is needed on
-the real robot: `controller.step(t, measurements)` returns the motor torques.
+The torques are zero, because the cranks are exactly where the springs want them. The real robot
+doesn't need anything else. Every step takes the two angles and returns two torques.
 
 ## The crawler
 
@@ -112,18 +117,19 @@ from myst_nb import glue
 glue("radius", 100 * turtle.CRAWLER["crank_radius"], display=False)
 ```
 
-To see the controller work we need a body. `turtle.crawler()` is a simple crawler for the
-simulator: a floating body that lies on the ground $z = 0$ with gravity, and two cranks that
-turn about its lateral axis, each with a foot {glue:text}`radius:.0f` cm from the axis. At each foot and
-at the four corners of the underside, a contact spring, a contact damper and friction hold the
-body up. The cranks are the only motors; the body has none. It is a stand-in with placeholder
-constants (`turtle.CRAWLER`); its numbers are not measured.
+To see the robot crawl, the simulation needs a body. `turtle.crawler()` is a simple one. It is a box
+that lies on the ground, with two cranks on its sides, and each crank has a foot
+{glue:text}`radius:.0f` cm from its axis. The feet and the four lower corners can touch the ground,
+with friction. Only the cranks have motors.
 
-The simulator runs the crawler, and the controller still sees only the two cranks. This is the
-split of the table in the [contact tutorial](contact.md): the world belongs to the simulated
-robot, not to the controller. The crawler's $q$ holds the body's position and quaternion
-$(x, y, z, q_w, q_x, q_y, q_z)$, then the two cranks. We start the body 4 cm above the ground, level and
-facing $+x$, with the left foot down and the right one up:
+:::{note}
+This body is only an example. Its numbers, in `turtle.CRAWLER`, are not measured on a real robot.
+:::
+
+The simulator moves the whole body, but the controller still sees only the two cranks. The
+configuration of the crawler contains the position of the body, its orientation as a quaternion, and
+then the cranks. It starts 4 cm above the ground, facing $+x$, with the left foot down and the right
+one up:
 
 ```{code-cell} python
 def crawl(omega=6.0, depth=0.0, steer=0.0, peak=0.0, T=8.0, **body):
@@ -141,8 +147,7 @@ rows = log.arrays()
 t, q = rows["t"].ravel(), rows["q"]
 ```
 
-`max_step=1e-3` is a step small enough to follow the contacts. We read the position of the
-body and the crank angles from the log.
+The code uses `max_step=1e-3`, because the contacts with the ground need small steps.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -157,10 +162,10 @@ glue("distance", float(q_end[0]), display=False)
 glue("surge", float(speed_x.max() / speed_x.mean()), display=False)
 ```
 
-The body moved {glue:text}`distance:.2f` m forward in eight seconds. The top panel shows its
-distance and the bottom one the crank angles. The cranks run half a turn apart from the start,
-and the left one follows the flywheel. The body does not go at a constant speed: at its
-fastest it moves {glue:text}`surge:.1f` times as fast as its mean.
+In eight seconds the robot moved {glue:text}`distance:.2f` m forward. The upper plot shows the
+distance, and the lower one the angles of the cranks and of the flywheel. The cranks stay half a
+turn apart from the beginning. The body doesn't move at a constant speed. At its fastest, it is
+{glue:text}`surge:.1f` times as fast as on average.
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -177,10 +182,9 @@ bottom.legend();
 
 ## The flywheel under load
 
-The flywheel is driven to $\bar\omega$ = 6 rad/s, and the cranks load it, so it runs slower.
-Over whole turns, $b_v(\bar\omega - \langle\dot\varphi\rangle)$ is the mean torque the
-cranks take from the springs. The slowdown measures the load, and a constant drive needs no
-sensor for it.
+The flywheel should turn at 6 rad/s, but since it has to move the cranks, it turns more slowly. This
+is useful, because it shows how hard the robot is working. Over complete turns, the average torque
+on the cranks is $b_v(\bar\omega - \langle\dot\varphi\rangle)$. No sensor is needed for this:
 
 ```{code-cell} python
 omega = 6.0  # the commanded speed [rad/s]
@@ -202,9 +206,8 @@ glue("agree", float(100 * abs(bv * (omega - speed) / load - 1)), display=False)
 glue("speed", float(speed), display=False)
 ```
 
-The flywheel runs {glue:text}`droop:.0f`% below its commanded speed, at
-{glue:text}`speed:.2f` rad/s. The two torques printed above agree to
-{glue:text}`agree:.0f`%.
+The flywheel turns at {glue:text}`speed:.2f` rad/s, {glue:text}`droop:.0f`% slower than requested.
+The two torques agree within {glue:text}`agree:.0f`%.
 
 ## The shape of the stiffness
 
@@ -213,11 +216,11 @@ The flywheel runs {glue:text}`droop:.0f`% below its commanded speed, at
 glue("ratio", (1 + 0.9) / (1 - 0.9), display=False)
 ```
 
-`depth` is $m$, how much the stiffness swings over a turn. At 0 the spring is a plain one. At
-0.9 it is {glue:text}`ratio:.0f` times stiffer at its peak than a half turn later. `peak` is
-$\varphi_K$, the phase of the stiffest moment. The left crank has its foot at the bottom at
-the phase 0, so `peak=0` is a stiff spring while the foot pushes and a soft one while it
-swings. We crawl at the depth 0.9 with eight peaks, and compare with the plain spring.
+Should the spring be stiff when the foot pushes on the ground, or when it swings back? This can be
+tested. `depth` is $m$. With 0 the stiffness is constant, and with 0.9 it is {glue:text}`ratio:.0f`
+times higher at its maximum than half a turn later. `peak` is $\varphi_K$, the phase of the maximum.
+The left foot touches the ground at phase 0, so with `peak=0` the spring is stiff when the foot
+pushes. The test tries eight values:
 
 ```{code-cell} python
 peaks = np.linspace(0, 2 * np.pi, 8, endpoint=False)
@@ -246,18 +249,20 @@ glue("soft_cm", float(reach[best]), display=False)
 glue("gain", float(100 * (reach[best] / plain - 1)), display=False)
 ```
 
-The plain spring takes the body {glue:text}`plain_cm:.0f` cm. A stiff spring in stance
-(`peak=0`) takes it {glue:text}`stiff_cm:.0f` cm, and the opposite (`peak` = $\pi$, soft in
-stance) {glue:text}`soft_cm:.0f` cm, {glue:text}`gain:.0f`% further than the plain one. This
-depends on the body, so on yours the best peak may be elsewhere. What does not depend on it
-is passivity: the `margin` of `vmc.sim.energy_balance` (see [Energy and passivity](energy.md))
-stays above zero in every run, because the flywheel pays for the changes of stiffness.
+With a constant stiffness the robot moves {glue:text}`plain_cm:.0f` cm. With a spring that is stiff
+when the foot pushes it moves {glue:text}`stiff_cm:.0f` cm. With the opposite, soft when the foot
+pushes, it moves {glue:text}`soft_cm:.0f` cm, {glue:text}`gain:.0f`% more than with the constant
+one.
+
+This result is for the simulated body, and a real one may prefer something else. What doesn't change
+is that the controller is passive in all these runs. The `margin` of `vmc.sim.energy_balance`,
+explained in [Energy and passivity](energy.md), always stays above zero.
 
 ## Steering
 
-`steer` is $u_s$: the left spring has the stiffness $(1 + u_s)$ and the right one
-$(1 - u_s)$ times the mean. The two sides then push unequally and the body turns. We crawl
-twelve seconds with a steer of $-0.8$, 0 and $0.8$, and draw the path seen from above.
+To turn, one side has to push harder than the other. With `steer`, the stiffness of the left spring
+is multiplied by $(1 + u_s)$ and that of the right one by $(1 - u_s)$. Here are the paths seen from
+above, after twelve seconds, for three values:
 
 ```{code-cell} python
 paths = {u: crawl(depth=0.5, steer=u, T=12.0) for u in (-0.8, 0.0, 0.8)}
@@ -290,26 +295,30 @@ assert abs(turn[0.8] + turn[-0.8]) < 0.05 * turn[0.8]
 glue("turn", turn[0.8], display=False)
 ```
 
-A positive steer turns this crawler to the left, a negative one to the right, by the same
-amount: {glue:text}`turn:.2f` rad per turn of the flywheel at $|u_s|$ = 0.8. The
-turning depends on the body: on another robot the stiffer side may push more or less, so
-check the sign on yours. The gait phase does not break, because both sides still ride the same
-flywheel: steering changes only how hard each side pushes. Keep $|u_s|$ below 1, or one spring
-loses all its stiffness.
+With a positive value the robot turns to the left, and with a negative one to the right. At
+$|u_s|$ = 0.8 it turns by {glue:text}`turn:.2f` rad for each turn of the flywheel. The rhythm doesn't
+change, because both sides still follow the same flywheel.
+
+On another body the stiffer side could push less instead of more, so check the direction on the real
+robot. And keep $|u_s|$ below 1, because otherwise one of the springs disappears.
 
 ## Let the crawler find its gait
 
-The best `peak` depends on the body, and we do not know the body. `DitherSeeking` finds it from
-the gait's own result. It holds the Param at an estimate plus a slow sinusoidal dither, measures
-how the cost, here minus the forward speed, follows the dither, and moves the estimate downhill.
-The tone must be slow against the gait: its period is the `window`, six seconds against strides
-of a second, and `frequency` is $2\pi n/$`window` for a whole $n$, so that several Params, each with
-its own $n$, do not see one another. `amplitude` is the dither's size [rad], and `gain` turns
-the slope of the cost into the estimate's rate of change. Every change goes through a `Tank`,
-whose energy comes from what the controller's dampers take: a change that would cost more than
-the tank holds is cut short. This is the passivity bound on a slow change of a potential
-([Passivity](../concepts/passivity.md)). One `Param` is shared by the two springs, so that they
-move together:
+The best `peak` depends on the body, which may be unknown. So the robot can find it while it crawls.
+`DitherSeeking` moves the parameter slowly back and forth around its current estimate, and watches
+if the robot becomes faster or slower. Then it moves the estimate in the better direction.
+
+- `window` is the period of this movement. It has to be slow compared with the steps of the robot.
+  Here it is six seconds, while a step takes about one.
+- `frequency` is $2\pi n/$`window`, where $n$ is an integer. To tune several parameters together,
+  give each a different $n$.
+- `amplitude` says how far to move the parameter, in radians, and `gain` how quickly to change the
+  estimate.
+
+Every change passes through a `Tank`, which collects the energy taken by the dampers of the
+controller. If a change would cost more than the tank contains, only a part of it is applied. So
+even while it learns, the robot stays passive, as explained in
+[Passivity](../concepts/passivity.md). The two springs share one `Param`, so they change together:
 
 ```{code-cell} python
 from virtualmodelcontrol.adaptation import DitherSeeking
@@ -361,22 +370,22 @@ assert off < 0.5
 glue("seek_off", float(off), display=False)
 ```
 
-The crawler starts at {glue:text}`seek_start:.1f` cm/s with the stiff-in-stance spring and, in two
-minutes of simulated time, learns to go at {glue:text}`seek_end:.1f` cm/s, {glue:text}`seek_gain:.0f`%
-faster. Its estimate of `peak` ends at {glue:text}`seek_peak:.1f` rad (modulo a turn), within
-{glue:text}`seek_off:.1f` rad of the $\pi$ of the sweep above. The tank started empty, filled
-from what the dampers took, and never went below zero. On a real robot the cost is a measured
-speed, or a cost of transport from the flywheel's speed, and the run is a long one that you
-leave alone.
+The robot starts at {glue:text}`seek_start:.1f` cm/s, with the spring that is stiff when the foot
+pushes. After two minutes it crawls at {glue:text}`seek_end:.1f` cm/s, {glue:text}`seek_gain:.0f`%
+faster. The estimate arrives at {glue:text}`seek_peak:.1f` rad, not counting full turns. This is
+within {glue:text}`seek_off:.1f` rad of $\pi$, the value that was good also in the plot above.
+
+On a real robot the speed is measured, and the robot is left alone for a while.
 
 ## Plan the crawler
 
-The planner can run the flywheel controller on the crawler too. `Problem(system, plant=body)`
-takes the dynamics from `body`, the crawler, while the controller stays the one written for the
-two cranks: it reads the motors of the plant as it does in a simulation. We plan 0.8 s of the
-gait, 120 steps at 150 Hz (a third of the crawler's control rate), from a flywheel that is up
-to speed (no ramp), once with the stiffness peak at 0. A `Shooting` is the closed loop of the
-simulator, step for step, so we start it from the simulated run, which it must reproduce:
+Could an optimizer find the gait faster? It can certainly simulate the robot. With
+`Problem(system, plant=body)`, the dynamics are those of the whole crawler, while the controller
+still sees only the two cranks.
+
+The plan lasts 0.8 s, with 120 steps at 150 Hz, starting with a flywheel that already turns. The
+first check is that the plan and the simulator describe the same thing. The plan takes a simulated
+run, and the code prints whether it satisfies its equations:
 
 ```{code-cell} python
 from virtualmodelcontrol import optimization as opt
@@ -418,11 +427,11 @@ assert np.abs(plan.u[:-1] - run["law_torque"][:n]).max() < 1e-9
 glue("plan_cm", float(100 * plan.q[-1, 0]), display=False)
 ```
 
-The plan has no work to do: the simulated run satisfies the program's equations to rounding
-error ({glue:text}`plan_cm:.1f` cm in 0.8 s), so the planner and the simulator are the same
-loop, with the contact, the friction and the flywheel's own motion. To search for a gait with
-it we free the `peak` and ask the body to go as far as it can. The distance after the 0.8 s, as
-a function of the peak, shows what the search is up against:
+It does, up to rounding, and the robot moves {glue:text}`plan_cm:.1f` cm. So the plan includes the
+contacts, the friction and the flywheel exactly like the simulator.
+
+The next question is whether the optimizer can find the best `peak`. Before that, the plot shows how
+the distance depends on it:
 
 ```{code-cell} python
 angles = np.linspace(-np.pi, np.pi, 25)
@@ -433,8 +442,8 @@ ax.set_xlabel(r"peak [rad]")
 ax.set_ylabel("distance after 0.8 s [cm]");
 ```
 
-Now we free the `peak` and ask for the body to be as near as it can to a point 1 m ahead at the
-end of the plan, which is as far as it can get. The planner starts from the peak at 0:
+This curve goes up and down many times. Now the `peak` is free, and the robot has to go as close as
+possible to a point 1 m ahead, which is farther than it can get. The search starts from 0:
 
 ```{code-cell} python
 peak.value = 0.0
@@ -461,20 +470,22 @@ glue("plan_far", float(100 * planned.q[-1, 0]), display=False)
 assert reach.max() > planned.q[-1, 0] + 0.005
 ```
 
-The distance after the 0.8 s swings by {glue:text}`swing_cm:.0f` cm as the peak moves, with
-{glue:text}`maxima` maxima, since the feet catch and slip on the ground. A gradient method
-follows the slope under its feet: freeing the peak and starting from 0, the planner hardly leaves
-it. It ends at {glue:text}`plan_peak:.2f` rad and {glue:text}`plan_far:.1f` cm, where the sweep
-has {glue:text}`best_cm:.1f` cm. This is why the gait above is searched by trial runs
-(`DitherSeeking` moves its estimate slowly across many strides). The planner is for smooth
-problems: a plan of the crawler is good for what the simulator would do, and for the
-derivatives of that, not for finding the best gait of a rugged one.
+The optimizer stops at {glue:text}`plan_peak:.2f` rad, very close to where it started, with
+{glue:text}`plan_far:.1f` cm. The best value in the plot gives {glue:text}`best_cm:.1f` cm.
+
+The reason is in the curve above. It varies by {glue:text}`swing_cm:.0f` cm and has
+{glue:text}`maxima` maxima, because the feet stick and slip in a different way for each value. An
+optimizer that follows the slope stops at the first maximum it finds. `DitherSeeking` worked better
+because it moves slowly, over many steps, and sees the average.
+
+So use the optimizer for problems that are smooth. For a gait with contacts, it is better to try.
 
 ## Going further
 
-- `PhaseSpring(..., limit=e_max)` sets the largest stretch $e_{max}$ [rad] of a spring: with it
-  the torque saturates at $\bar K(1 + |u_s|)\,e_{max}$, whatever the phase, and the loop stays
-  passive. Saturate the potential, never the torque: clipping the torque would remove the
-  reaction on the flywheel.
-- `friction`, `crank_radius`, `mass` and the other constants of `turtle.CRAWLER` are keywords of
-  `turtle.crawler`, so `crawl(friction=0.4)` gives the feet less grip.
+- If a spring is stretched too much, its torque can become very large.
+  `PhaseSpring(..., limit=e_max)` limits the torque to $\bar K(1 + |u_s|)\,e_{max}$, and the
+  controller stays passive. Don't limit the torque afterwards, because the flywheel wouldn't feel
+  the difference.
+- The body can be changed. `friction`, `crank_radius`, `mass` and the other numbers of
+  `turtle.CRAWLER` are arguments of `turtle.crawler`. For example, with `crawl(friction=0.4)` the
+  feet have less grip.

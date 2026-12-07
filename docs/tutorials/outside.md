@@ -7,11 +7,13 @@ keywords: numpy, PyTorch, export, network
 
 # Use a model outside CasADi
 
-Every model of the library is a CasADi function: the kinematics of a robot, its dynamics, a
-controller's law. CasADi may not be where the model has to run: a computer that only has numpy,
-a network that is trained through a model, a colleague's code. In this tutorial we write models
-as plain Python, for numpy or for PyTorch, from the same expression graph, so that the numbers
-are the same ones.
+Everything in this library is a CasADi function: the kinematics of a robot, its dynamics, the law of
+a controller. Sometimes one of them is needed where CasADi is not available. It may be a small
+computer that has only numpy, a neural network in PyTorch that is trained through the model, or the
+code of another group.
+
+For these cases the library can write a model as plain Python, for numpy or for PyTorch. The code is
+generated from the same expressions, so it gives the same numbers.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -21,9 +23,9 @@ from myst_nb import glue
 
 ## A model as numpy code
 
-`Kinematics.functions` takes a `backend`. With `"numpy"` it returns a Python function in place
-of the CasADi one: the same arguments, the same outputs, here the position, rotation, Jacobians
-and Hessian of the tip of the soft arm:
+Ask `Kinematics.functions` for the numpy version with `backend="numpy"`. The arguments and the
+results are the same as those of the CasADi function. Here they are the position, the rotation, the
+Jacobians and the Hessian of the tip of a soft arm:
 
 ```{code-cell} python
 import numpy as np
@@ -73,27 +75,26 @@ glue("slow", numpy_call / casadi_call, display=False)
 glue("batch", batch, display=False)
 ```
 
-The code agrees with CasADi's own result to better than {glue:text}`bound:.0e`: it does the
-same operations in the same order. The function is generated: `tip.source` is its text, a
-straight line of {glue:text}`lines` statements, one for each operation of the expression graph,
-that imports numpy and nothing else.
+The results agree with CasADi to better than {glue:text}`bound:.0e`, because the code does the same
+operations in the same order. The code is in `tip.source`. It has {glue:text}`lines` lines, one for
+each operation, and it imports only numpy. These are the first ones:
 
 ```{code-cell} python
 body = tip.source.split("def kinematics")[1].splitlines()
 print("def kinematics" + "\n".join(body[:14]))
 ```
 
-The Hessian `H` comes with the three coordinates stacked, shape `(27, 9)`: `H.reshape(3, 9, 9)` is
-what `kin.hessian` returns, as in the [kinematics tutorial](kinematics.md).
+One detail to remember is that the Hessian comes with its three coordinates stacked, with shape
+`(27, 9)`. `H.reshape(3, 9, 9)` is the same as `kin.hessian` in the [kinematics
+tutorial](kinematics.md).
 
-Arguments follow CasADi's shapes: a number, a vector of shape `(n,)` or a matrix of shape
-`(n, m)`. Any leading dimensions are a batch: a thousand configurations at once is one call,
-and `tip(Q)` with `Q` of shape `(1000, 9)` returns arrays with 1000 as their first dimension.
+Many configurations can also be computed in one call. Any extra dimension at the beginning is a
+batch, so if `Q` has shape `(1000, 9)`, `tip(Q)` returns arrays whose first dimension is 1000.
 
 ## Take the code away
 
-The text is all a machine needs. We write it to a file and run it in a Python that cannot
-import CasADi, which we make sure of by blocking the import:
+To use the model somewhere else, it is enough to copy this text. This can be tested. The code below
+writes it to a file, and runs it in a separate Python where CasADi is blocked on purpose:
 
 ```{code-cell} python
 import pathlib
@@ -125,13 +126,15 @@ assert np.allclose(eval(run.stdout), position, rtol=0, atol=1e-15)
 
 ## A controller as numpy code
 
-A compiled controller exports the same way, with `compiled.export("numpy")`. On a robot the
-loop that talks to the motors needs `fast`: the motor angles and rates, the virtual state, the
-live Params and the time, in one vector, to the motor torques and the rate of the virtual
-state. Here is the three-link arm of [the underactuated tutorial](underactuated.md), which has
-two motors for its three joints, held at a goal by a spring and a damper on its tip. We take one
-step of its law in numpy, against that tutorial's controller for such an arm, `ua.controller`
-with `"frozen"`, the one that needs only the motors' readings:
+A compiled controller can be exported in the same way, with `compiled.export("numpy")`. The function
+for a control loop is called `fast`. It takes one vector with the angles and the speeds of the
+motors, the virtual state, the live Params and the time. It returns the torques of the motors,
+followed by the rate of change of the virtual state.
+
+The example is the arm with three joints and two motors of [the underactuated
+tutorial](underactuated.md), held at a goal by a spring and a damper. The code computes one step in
+numpy, and compares it with the controller of that tutorial that needs only the angles of the
+motors:
 
 ```{code-cell} python
 from virtualmodelcontrol.control import underactuated as ua
@@ -163,15 +166,15 @@ assert np.allclose(u, frozen.step(0.01, reading)["law_torque"], rtol=1e-12, atol
 assert np.abs(u).max() > 0.1
 ```
 
-The two agree. The numpy function is what such a loop needs, `law(x)` once a period, with nothing
-of the library but its text.
+The two agree. The control loop calls `law(x)` once per period, and needs nothing else from the
+library.
 
 ## PyTorch
 
-With `backend="torch"` the same text is written for torch tensors. The function is made of
-torch operations, so autograd differentiates it, and a batch of states is one call. This needs
-PyTorch (`pip install virtualmodelcontrol[torch]`); the code below runs as it is where PyTorch is
-installed, with the soft arm's dynamics:
+With `backend="torch"` the code uses torch tensors. PyTorch can then differentiate through the
+model, and compute many states at once. This needs PyTorch, which is installed with
+`pip install virtualmodelcontrol[torch]`. This example computes the accelerations of the soft arm
+for 64 states, and their derivatives:
 
 ```python
 import torch
@@ -187,25 +190,23 @@ acceleration = model.forward(q_batch, v_batch, u_batch, p, 0.0)  # (64, 9)
 acceleration.sum().backward()  # d(acceleration)/dq, from the same graph
 ```
 
-The tests compare these values and derivatives with CasADi's (the Jacobian and the Hessian of
-the kinematics included) to $10^{-12}$ of the largest entry. The soft arm's dynamics agree to
-no more than a few parts in $10^{11}$, depending on the build of PyTorch: PyTorch's `sin` and `cos` differ from the C library's in the
-last place, and the arm's mass matrix has a condition number of a few million, which
-multiplies the difference.
+The tests compare these values and their derivatives with CasADi, and they agree to $10^{-12}$ of
+the largest entry. The dynamics of the soft arm are an exception, with a few parts in $10^{11}$. The
+`sin` and `cos` of PyTorch differ from the usual ones in the last digit, and the mass matrix of this
+arm amplifies the difference.
 
 ## Good to know
 
-- **What can be written.** Anything made of CasADi's scalar operations: the models and
-  controllers of the library are. A function that calls code outside CasADi (a callback, an
-  external library) cannot, and an operation without a translation says its name.
-- **Speed.** The code is a long straight line of Python. For one input CasADi's compiled
-  evaluation is much faster ({glue:text}`slow:.0f` times for the arm's kinematics, measured
-  here), and numpy is faster per input from a batch of {glue:text}`batch`. Take the code away for portability, not for speed.
-- **Where the Params went.** The kinematics are written at the Params' values when you ask
-  (`Kinematics` folds them in); the dynamics and the controllers take the live Params as an
-  argument `p`, as their CasADi functions do. Ask again after changing a design Param.
-- **dtype.** numpy computes in float64. The torch code follows the dtype and the device of
-  its arguments, and makes whole numbers floats.
-- **Branches.** `if_else` becomes `where`: both branches are computed. A branch that is not
-  a number where it is not taken gives PyTorch a `nan` gradient. Keep the unused branch
-  finite, as for any torch function.
+- **It is portable, not fast.** The generated code is a long list of Python instructions. For a
+  single input, CasADi is about {glue:text}`slow:.0f` times faster (measured here, with the
+  kinematics of the arm). With many inputs together numpy catches up, and it is faster from a batch
+  of {glue:text}`batch`.
+- **Almost everything can be exported.** It works for anything made of CasADi's scalar operations,
+  and this includes all the models and controllers of the library. It doesn't work for a function
+  that calls external code. If an operation can't be translated, the error says which one.
+- **The Params.** The kinematics contain the values that the Params had at the export, so export
+  again after changing one. The dynamics and the controllers take the live Params as an argument.
+- **Types.** numpy always uses float64. The torch code uses the type and the device of its
+  arguments.
+- **Branches.** An `if_else` becomes a `where`, which computes both branches. If the unused branch
+  is not a valid number, the gradient in PyTorch becomes `nan`, so keep both branches finite.

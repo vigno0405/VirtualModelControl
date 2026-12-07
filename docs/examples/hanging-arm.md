@@ -6,9 +6,9 @@ kernelspec:
 
 # Hanging soft arm: identify it, reach around an obstacle
 
-In this example we simulate the Helyx soft arm that hangs from its base, in two experiments.
-First we identify its stiffness and damping from step responses. Then its tip reaches a target
-around an obstacle, pulled by a force-limited spring and pushed by two repulsive fields.
+This example simulates a Helyx soft arm that hangs from its base. First a simple experiment finds
+its stiffness and its damping, as on a real arm. Then the tip reaches a target without touching an
+obstacle on the way.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -17,11 +17,13 @@ import docs_setup
 
 ## The robot
 
-The arm has three continuum segments, of 145, 290 and 290 mm. Three tendons run along each
-segment, and each tendon is wound on its own motor, so the arm has nine motors. The template
-describes each segment by piecewise constant curvature: its configuration is
-$\Delta = (D_x, D_y, D_l)$ [m], the tendon-length differences that bend it and its elongation.
-The arm hangs from its base, so $z$ points down:
+The arm is made of three soft segments of 145, 290 and 290 mm. Three tendons run along each segment,
+and each has its own motor, so there are nine motors.
+
+Each segment is assumed to bend like an arc of a circle. Its configuration is then
+$\Delta = (D_x, D_y, D_l)$, in meters. The first two numbers are the differences in tendon length
+that bend it, and the third is how much it gets longer. Since the arm hangs from its base, $z$
+points down:
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -29,10 +31,10 @@ from schematics import helyx as schematic
 schematic.figure("145-290-290");
 ```
 
-The arc parameter $s$ runs from 0 at the base to 1 at the tip, uniformly in rest length, and
-`arm.point(s=...)` gives any point of the body. The cross-sections below, seen along each
-segment's $z$ axis, show where the tendons sit. The number beside a tendon is the index of its
-motor in the motor vector. A positive motor angle pulls its tendon.
+A point of the body is chosen with a number $s$ that goes from 0 at the base to 1 at the tip, as in
+`arm.point(s=...)`. Here are the cross-sections of the segments, seen along their $z$ axes, with the
+positions of the tendons. The number next to each tendon is the index of its motor. When the angle
+of a motor is positive, it pulls its tendon.
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -40,7 +42,7 @@ from virtualmodelcontrol.robots import helyx
 schematic.sections(helyx.arm("145-290-290").params);
 ```
 
-Every number of the template is a `Param`. These are the arm's, read from the template:
+Every number of the model is a `Param` that can be changed. These are the most important ones:
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -61,24 +63,31 @@ params.table(arm, {
 }, degrees=("seg1.delta",))
 ```
 
-The stiffness and damping come from an identification on a real Helyx arm. Only the simulator
-uses them. The fit used the commanded motor torques, so the simulated arm takes each torque as
-the controller sends it: its efficiency is 1, the default of every template. The nine motors,
-with their IDs and signs, are in `helyx.hardware("145-290-290")`.
+The stiffness and the damping were identified on a real Helyx arm, and only the simulator uses them.
+That identification used the torques that were sent to the motors, so the losses in the tendons are
+already included. This is why the efficiency of the simulated arm is 1, as in all the models of the
+library. For the real arm, the motors with their IDs and signs are in
+`helyx.hardware("145-290-290")`.
 
 ## Identify its stiffness and damping
 
-The step experiment holds every motor at a baseline tension of 0.03 N·m, so the tendons stay
-taut. Each motor in turn then pulls 0.04 N·m harder for 2 s, followed by each segment's three
-motors together, with 2 s back at the baseline after every pull. Three more pulls, of another
-size, are held out: the fit never sees them.
+The idea of the experiment is to pull the tendons with known torques and watch how the arm moves.
+All the motors keep a small torque of 0.03 N·m, so that the tendons are always taut. Then each
+motor, one after the other, pulls with 0.04 N·m more for 2 s, and rests for 2 s. After that, the
+three motors of each segment pull together.
 
-`Steps` is this experiment as a controller. It runs on any plant, here the simulated arm, and
-its log goes straight to `identification.fit_stiffness_damping`. The fit knows the arm's
-masses and gravity, and fits its diagonal stiffness and damping by least squares, relative to
-the resting baseline. A stiffness or damping that the run does not determine, say of a motor that
-never pulls, comes back as NaN with a warning, not as a zero. The masses are never fitted. Here the simulator plays the arm, so the
-result can be checked against the values it was given.
+At the end there are three more pulls of a different size. The fit doesn't use them. They are kept
+to check the result.
+
+`Steps` is a controller that does this experiment, and it runs on any plant. Here the plant is the
+simulated arm. Then the log goes to `fit_stiffness_damping`. It already knows the masses and
+gravity, which are never fitted, and finds the stiffness and the damping of every coordinate with
+least squares, starting from the arm at rest.
+
+If the experiment doesn't contain enough information for one of the values, for example because a
+motor never pulled, the result is NaN with a warning instead of a wrong number.
+
+Since the arm is simulated, the true values are known and can be compared:
 
 ```{code-cell} python
 import numpy as np
@@ -132,17 +141,18 @@ glue("d_err", 100 * float(np.abs(D / helyx.SIM_DAMPING - 1).max()), display=Fals
 glue("duration", float(rows["t"][trained][-1, 0] - rows["t"][0, 0]), display=False)
 ```
 
-From {glue:text}`duration:.0f` s of steps, the fit recovers every stiffness within
-{glue:text}`k_err:.1f` % and every damping within {glue:text}`d_err:.1f` %. On the real arm,
-run the same `Steps` through the arm's plant ([Real-time runs](../tutorials/real-time.md)); the
-pulls must keep every tendon taut, since a slack tendon transmits nothing and the model would
-no longer hold.
+The experiment lasts {glue:text}`duration:.0f` s. All the stiffnesses are right within
+{glue:text}`k_err:.1f` %, and all the dampings within {glue:text}`d_err:.1f` %.
+
+On a real arm, run the same `Steps` on its own plant, as in [Real-time
+runs](../tutorials/real-time.md). Make sure that all the tendons stay taut during the pulls. A slack
+tendon doesn't transmit anything, and then the model is no longer valid.
 
 ### Check it on the held-out steps
 
-`validate` simulates the identified arm, a robot with the fitted stiffness and damping, under
-the torques of the held-out steps. It starts where the run is when they begin, and returns the
-simulated motion and its error against the logged one.
+Is the identified arm a good model? The three pulls that were kept aside can tell. `validate`
+simulates the identified arm with the same torques, starting from the same configuration, and
+compares its motion with the recorded one.
 
 ```{code-cell} python
 model = helyx.add_dynamics(helyx.arm("145-290-290"), stiffness=K, damping=D)
@@ -169,18 +179,22 @@ glue("rms", 1e3 * float(check["rms"].max()), display=False)
 glue("left", 100 * float(1 - check["vaf"][moved].min()), display=False)
 ```
 
-The solid lines are the logged motion of the three coordinates that move most, and the dashed
-lines the identified arm's. Over the three held-out steps the arm stays within
-{glue:text}`rms:.2f` mm (root mean square) of the logged motion on every coordinate.
-`check["vaf"]` is the share of each coordinate's variance that the model explains; for these
-three, all but {glue:text}`left:.3f` % of it.
+The solid lines are the recorded motion of the three coordinates that move the most, and the dashed
+lines are the identified arm. They are almost the same. For every coordinate the error is at most
+{glue:text}`rms:.2f` mm (root mean square).
+
+`check["vaf"]` says how much of the motion the model explains, as a share of the variance. For these
+three coordinates it is everything except {glue:text}`left:.3f` %.
 
 ## Reach around an obstacle
 
-A tanh spring pulls the tip towards a target with at most 2 N, and a damper slows the tip
-down. An obstacle of radius 2 cm sits beside the arm's path, and the arm must keep 2 cm clear
-of it. Two Gaussian fields push the arm away from the obstacle's center. They are attached at
-$s = 0.6$ and at the tip, the ends of the part that has to get past the obstacle.
+Now the arm has to reach a target. A tanh spring pulls the tip with at most 2 N, and a damper slows
+it down. Next to the path there is an obstacle with a radius of 2 cm, and the arm should stay at
+least 2 cm away from it.
+
+For this there are two Gaussian fields that push the arm away from the center of the obstacle. One
+is attached at $s = 0.6$ and the other at the tip, because the part between them is the one that has
+to pass the obstacle.
 
 ```{code-cell} python
 target = np.array([0.20, 0.0, 0.66])  # [m]
@@ -252,8 +266,8 @@ glue("free_miss", float(miss(free)), display=False)
 glue("avoid_miss", float(miss(avoid)), display=False)
 ```
 
-Without the fields the body passes {glue:text}`free_gap:.1f` cm from the obstacle's surface,
-closer than the 2 cm it must keep, and the tip stops {glue:text}`free_miss:.1f` cm from the
-target. With them the body keeps at least {glue:text}`avoid_gap:.1f` cm away, and the tip stops
-{glue:text}`avoid_miss:.1f` cm from the target: the clearance costs a little reach. Where the
-fields attach and how strong they are set that trade-off.
+Without the fields, the body passes {glue:text}`free_gap:.1f` cm from the surface of the obstacle,
+which is too close, and the tip stops {glue:text}`free_miss:.1f` cm from the target. With the
+fields, the body stays at least {glue:text}`avoid_gap:.1f` cm away, and the tip stops at
+{glue:text}`avoid_miss:.1f` cm. So the distance from the obstacle costs a little reach. The strength
+of the fields and their attachment points change this compromise.

@@ -4,10 +4,10 @@ keywords: hand, interactive, object, family
 
 # Grasp explorer
 
-The explorer shows the grasp templates on the ADAPT hand: pick a family, the fingers that press,
-an object and its size, and see the template that `vmc.grasp.compile` builds, how hard each
-finger presses, and where the grasp sits in the taxonomy. [Grasp templates](concepts/grasping.md)
-explains the ideas behind it.
+This page shows the grasp templates on the ADAPT hand. Choose a family, the fingers that press, an
+object and its size. The page shows the grasp that `vmc.grasp.compile` builds, how hard each finger
+presses, and which type of human grasp it corresponds to. If something isn't clear, the explanations
+are below, and [Grasp templates](concepts/grasping.md) explains the ideas.
 
 ```{raw} html
 <link rel="stylesheet" href="_static/grasp-explorer.css">
@@ -19,41 +19,42 @@ explains the ideas behind it.
 
 ## How to read it
 
-**The hand.** The bones of ADAPT inside a skin 8 mm thick, in the posture the template holds at
-rest. The colors give each digit's role: VF1 (the thumb, or the palm in the palm families)
-pushes against VF2, the fingers you pick; the idle fingers take no part. Drag the view to turn
-it; click it, then scroll to zoom; double-click to reset it.
+**The hand.** The view shows the bones of the ADAPT hand inside a skin of 8 mm, in the posture of
+the grasp. The colors show the role of each finger. VF1 is the thumb, or the palm in the palm
+families. It pushes against VF2, which are the selected fingers. The others are idle. Drag to turn
+the view, click and then scroll to zoom, and double-click to go back.
 
-**The springs.** Each contact spring runs from a pad to its rest, the dot inside the object. The
-deeper the rest, the harder the pad presses once the object stops it. Rings on the joints are
-posture springs.
+**The springs.** Each spring goes from a pad to a dot inside the object. The deeper the dot, the
+harder the pad presses. The rings are springs that hold a joint in its posture.
 
-**The object.** A ball, a can, a disk 30 mm thick or a box, where `compile` places it: on the palm,
-or between the thumb and the fingers, its thinnest side along the push. A disk faces the palm in
-the palm families and between the thumb and four fingertips; fewer fingers pinch it by its faces.
+**The object.** It can be a ball, a can, a disk that is 30 mm thick, or a box. `compile` decides
+where it goes, on the palm or between the thumb and the fingers, with its thinnest side between the
+two that push. A disk lies flat on the palm, or four fingertips and the thumb hold it around its
+rim. With fewer fingers, it is pinched by its faces.
 
-**Size.** A family holds a range of sizes on this hand. Outside it `compile` refuses the grasp,
-and the view shows the nearest size it holds, greyed.
+**The size.** With each family the hand can hold only certain sizes. `compile` refuses any other
+size. The view then shows the closest size that works, in gray.
 
-**Mass.** The mass sets λ, the force with which each virtual finger squeezes. A contact spring
-presses with less than its saturation $F$, 2 N unless you raise it, up to 3 N on ADAPT: past
-that the template refuses the mass.
+**The mass.** The mass determines λ, the force with which the two sides squeeze the object. A
+contact spring can press with at most 2 N, or up to 3 N on ADAPT with a higher limit. If the object
+is too heavy for this, the template refuses it.
 
-**Phase z.** Along $z$ the template shapes the hand (preshape), closes it on the object (close)
-and holds it (hold); moving $z$ fades each group of springs in and out with its gate.
+**The phase z.** A grasp has three phases. First the hand takes its shape, then it closes on the
+object, and then it holds. Move $z$ to see how the springs are switched on and off.
 
-**In the taxonomy.** The 17 cells of Feix et al. (2016), with this family's cells colored and
-the grasp type circled. The [grasp taxonomy](grasp-taxonomy.md) has a picture for each type.
+**In the taxonomy.** This is the table of human grasps by Feix et al. (2016). The cells of the
+current family are colored, and the type of this grasp is circled. In the [grasp
+taxonomy](grasp-taxonomy.md) there is a picture for each type.
 
-**In Python.** The call that builds what you see, to copy into your own script.
+**In Python.** This is the code that builds the grasp in the view. It can be copied into a program.
 
-Every number was computed by the library when this page was built, by
-`docs/scripts/grasp_explorer_data.py`; the browser only draws them. The address keeps what you
-picked, so a link can open a given grasp, such as
-<a href="#family=power_palm_abducted&amp;fingers=index-middle-ring-pinky&amp;object=disk&amp;size=80">a disk
-80 mm across held against the palm</a>.
+All the numbers were computed by the library when this page was built, with
+`docs/scripts/grasp_explorer_data.py`, and the browser only draws them. The address of the page
+remembers the selection, so a link can point to a certain grasp, for example <a
+href="#family=power_palm_abducted&amp;fingers=index-middle-ring-pinky&amp;object=disk&amp;size=80">a
+disk of 80 mm held against the palm</a>.
 
 ## Next
 
-[Your first grasp](tutorials/first-grasp.md) runs a template in simulation, and
-[the families on ADAPT](examples/grasp-families.md) measures what each family can hold.
+- [A first grasp](tutorials/first-grasp.md) simulates a grasp from the beginning to the end.
+- [Grasp families on ADAPT](examples/grasp-families.md) measures what the hand can hold.

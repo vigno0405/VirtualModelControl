@@ -7,9 +7,10 @@ keywords: modules, architecture, structure
 
 # How the library is organized
 
-This page is a map: what each part of the library does, and which names to look for. The library
-is a stack of layers. Each layer uses only the layers below it. The ready-made robots and the
-figures sit at the edges. They may use every layer, and no layer uses them.
+This page is a map of the library. It helps to find the right module for a task.
+
+The library is built in layers, and each layer uses only the ones below it. The robots and the
+figures are at the sides. They can use everything, but nothing depends on them.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -22,47 +23,55 @@ from schematics import library_map
 library_map.figure();
 ```
 
-From the bottom, the layers are `core` (Params and signals), `math`, `mechanisms`, `models`,
-`system`, `compiler` and `dynamics`, `control`, `sim`, then `estimation`, `identification` and
-`learning` side by side, and on top `adaptation`, `grasp` and `optimization`. The edges are
-`robots`, `hardware`, `viz`, `config` and `testing`.
+From the bottom to the top, the layers are:
 
-A controller needs only the layers up to `control`: describe the robot with `models`, place
-virtual elements with `mechanisms`, pair them in a `VirtualMechanismSystem`, `compile` it and
-run it with `VMCController`. Simulation, figures and the robot templates are optional.
-The order is checked automatically on every change, and so is that nothing in the library imports
-a robot middleware such as ROS: signals come in and go out as arrays.
+1. `core`, with the Params and the signals,
+2. `math`, `mechanisms`, `models` and `system`, to describe a robot and its virtual elements,
+3. `compiler` and `dynamics`, then `control` and `sim`, to run a controller and simulate it,
+4. `estimation`, `identification` and `learning`, next to each other,
+5. `adaptation`, `grasp` and `optimization`.
+
+At the sides there are `robots`, `hardware`, `viz`, `config` and `testing`.
+
+A controller needs only the layers up to `control`. `models` describes the robot, `mechanisms` adds
+virtual elements, a `VirtualMechanismSystem` puts the two together, `compile` turns it into a
+function, and `VMCController` runs it. The simulator, the figures and the ready-made robots are
+optional.
+
+The library doesn't depend on ROS or on any other robot middleware. Signals go in and come out as
+arrays, and the connection to the robot is left open. An automatic check makes sure that this, and
+the order of the layers, stays true with every change.
 
 ## Where things are
 
-| You want to | Use |
+| Task | Use |
 |---|---|
-| start from an existing robot | `virtualmodelcontrol.robots`: `helyx`, `bimanual`, `adapt`, `turtle`, `ur5`, `planar` |
-| describe a new robot | `vmc.models`: `PCC`, `SerialChain`, `JointSpace`, `LinearCoupling`, `Assembly`, `TendonTransmission` |
-| place virtual elements | `vmc.Mechanism`, coordinates and components such as `vmc.LinearSpring` |
-| compile and run a controller | `vmc.VirtualMechanismSystem`, `vmc.compile`, `vmc.VMCController` |
-| correct commands for real hardware | `vmc.control.output`: friction compensation, slip pulses, pretension, a tension floor, limits |
-| get positions, Jacobians, Hessians | `vmc.Kinematics` |
-| get the robot's equations of motion | `vmc.compile_dynamics` (from the components, or from a function with `vmc.models.Equations`) |
-| simulate a closed loop | `vmc.sim`: `ModelPlant`, `run`, `SimClock` |
-| estimate the state, forces and stiffness | `vmc.estimation`: `KalmanFilter`, `ContactForce`, `TaskStiffness` |
-| change a running controller's Params to track a goal | `vmc.adaptation`: `ForceTracking`, `StiffnessTracking`, `DitherSeeking` |
-| fit stiffness, damping and efficiencies to data | `vmc.identification` |
-| plan a motion and optimize a controller's Params | `vmc.optimization`: `Problem`, `Collocation`, `Shooting`, `Effort`, `Cost`, `Bound` |
-| tune a running controller again and again | `vmc.optimization`: `QuasiStatic`, `Retuner`, `Change`, `TankBudget` ([Quasi-static tuning](quasistatic.md)) |
-| hold an object with a hand | `vmc.grasp`: `compile`, `PhaseController`, `feasibility`, `fit` ([Grasp templates](grasping.md)) |
-| learn a motion from demonstrations | `vmc.learning`: `ProMP` ([Learn templates](../tutorials/learn-templates.md)) |
-| record, save, replay and compare runs | `vmc.sim`: `RunLog`, `replay`, `compare` |
-| describe an experiment in a file | `vmc.config`: `load`, `Experiment` |
-| draw and animate | `vmc.viz` |
-| run a model without CasADi | `backend="numpy"` or `"torch"`, `Dynamics.export`, `Compiled.export` |
-| parameters, units, scopes | `vmc.Param`, `vmc.ParamSet` ([Parameters](../tutorials/parameters.md)) |
+| Start from an existing robot | `virtualmodelcontrol.robots`: `helyx`, `bimanual`, `adapt`, `turtle`, `ur5`, `planar` |
+| Describe a new robot | `vmc.models`: `PCC`, `SerialChain`, `JointSpace`, `LinearCoupling`, `Assembly`, `TendonTransmission` |
+| Add virtual elements | `vmc.Mechanism`, coordinates, and components such as `vmc.LinearSpring` |
+| Compile and run a controller | `vmc.VirtualMechanismSystem`, `vmc.compile`, `vmc.VMCController` |
+| Adjust the commands for a real robot | `vmc.control.output`: friction compensation, slip pulses, pretension, a tension floor, limits |
+| Compute positions, Jacobians, Hessians | `vmc.Kinematics` |
+| Get the equations of motion of a robot | `vmc.compile_dynamics` (from the components, or from a function with `vmc.models.Equations`) |
+| Simulate the robot with its controller | `vmc.sim`: `ModelPlant`, `run`, `SimClock` |
+| Estimate the state, forces and stiffness | `vmc.estimation`: `KalmanFilter`, `ContactForce`, `TaskStiffness` |
+| Adapt a controller while it runs, to track a goal | `vmc.adaptation`: `ForceTracking`, `StiffnessTracking`, `DitherSeeking` |
+| Fit stiffness, damping and efficiencies to data | `vmc.identification` |
+| Plan a motion and optimize the Params of a controller | `vmc.optimization`: `Problem`, `Collocation`, `Shooting`, `Effort`, `Cost`, `Bound` |
+| Tune a controller again and again while it runs | `vmc.optimization`: `QuasiStatic`, `Retuner`, `Change`, `TankBudget` ([Quasi-static tuning](quasistatic.md)) |
+| Hold an object with a hand | `vmc.grasp`: `compile`, `PhaseController`, `feasibility`, `fit` ([Grasp templates](grasping.md)) |
+| Learn a motion from demonstrations | `vmc.learning`: `ProMP` ([Learn templates](../tutorials/learn-templates.md)) |
+| Record, save, replay and compare runs | `vmc.sim`: `RunLog`, `replay`, `compare` |
+| Describe an experiment in a file | `vmc.config`: `load`, `Experiment` |
+| Draw and animate | `vmc.viz` |
+| Run a model without CasADi | `backend="numpy"` or `"torch"`, `Dynamics.export`, `Compiled.export` |
+| Work with parameters, units and scopes | `vmc.Param`, `vmc.ParamSet` ([Parameters](../tutorials/parameters.md)) |
 
 ## One symbolic source
 
-Every model is written once with CasADi operations. Jacobians, Hessians, the control law and the
-robot's dynamics all come from that one graph by automatic differentiation, so they cannot
-disagree. The robot's dynamics take one form for every robot, the residual
+Every model is written only once, with CasADi. The Jacobians, the Hessians, the controller and the
+dynamics of the robot all come from the same expression by automatic differentiation, so they always
+agree with each other. The dynamics have the same form for every robot:
 
 $$
 \begin{aligned}
@@ -71,11 +80,12 @@ $$
 \end{aligned}
 $$
 
-with $M$ the mass matrix, $h$ the velocity terms of the kinetic energy (Coriolis and centrifugal),
-$B$ the actuation map, $f_k$ the forces of the robot's own components (springs, dampers, gravity)
-and $J_k$ the Jacobian of each one's coordinate with respect to the velocity. A model whose dynamics are not made of such components (a black box)
-gives the residual itself, as a function. The numpy and PyTorch versions of a model are not
-written again: they are generated from the same graph ([Use a model outside
-CasADi](../tutorials/outside.md)).
+where $M$ is the mass matrix, $h$ contains the Coriolis and centrifugal terms, and $B$ says how the
+motors act on the robot. $f_k$ are the forces of the robot's own springs, dampers and gravity, and
+$J_k$ are the Jacobians of their coordinates with respect to the velocity. For a robot that isn't
+made of such elements, this equation can be given directly, as a function.
 
-To use these parts, start with [your first controller](../tutorials/first-controller.md).
+The numpy and PyTorch versions of a model aren't written by hand either. They are generated from the
+same expression, as explained in [Use a model outside CasADi](../tutorials/outside.md).
+
+The best place to start is [A first controller](../tutorials/first-controller.md).

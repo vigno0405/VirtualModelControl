@@ -7,8 +7,10 @@ keywords: avoid, collision, clearance, trajectory
 
 # Plan around an obstacle
 
-In this tutorial the optimizer plans the soft arm's swap around a sphere: it chooses the
-strength of a repulsive field with the spring's stiffness, then which of five fields to keep.
+In this tutorial there is an obstacle near the path of the soft arm. The optimizer has to pass
+around it, using a virtual field that pushes the arm away. In the first part this field has a fixed
+place, and the optimizer chooses how strong it should be. In the second there are five possible
+places, and the optimizer decides which ones it needs.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -17,8 +19,9 @@ import docs_setup
 
 ## The arm and the controller in place
 
-They are those of [Optimizing a virtual mechanism](optimize.md): the hanging soft arm, held by a
-soft spring, which we let settle first, and the same horizon, swap time and number of nodes:
+The example continues from [Optimizing a virtual mechanism](optimize.md). The arm hangs from its
+base and is held by a soft spring. The arm comes to rest first, and the duration and the number of
+nodes are the same:
 
 ```{code-cell} python
 import numpy as np
@@ -46,11 +49,13 @@ HORIZON, SWAP, NODES = 5.0, 2.0, 21  # [s], [s]
 
 ## Around an obstacle
 
-A sphere of radius 2 cm stands by the arm's path to a farther target. We add a repulsive
-Gaussian field on the arm, at $s = 0.6$, that pushes that point away from the sphere's center.
-The optimizer chooses its strength together with the spring's stiffness. `SphereDistance` is the
-signed distance from a point to the sphere's surface, and a `Bound` keeps it above 2 cm at every
-node, for 41 points along the arm:
+The obstacle is a sphere with a radius of 2 cm, close to the way that the arm would take to a new
+target. A `GaussianSpring` from the center of the sphere to a point of the arm, at $s = 0.6$, pushes
+the arm away.
+
+The arm should always stay at least 2 cm from the surface of the sphere. This is a `Bound` on the
+`SphereDistance`. Since the whole arm could touch, and not only the tip, the bound checks 41 points
+along it:
 
 ```{code-cell} python
 goal = [0.20, 0.0, 0.66]  # [m]
@@ -86,12 +91,11 @@ straight = plan_for()  # the sphere is not in the problem
 safe = plan_for([opt.Bound(clear, lower=0.02, name="clear")])
 ```
 
-The optimizer finds the Params by their place in the system, whatever the Python variables are
-called: `around.pull.stiffness` is the stiffness of the element `pull` of the mechanism `around`.
-Without the bound the optimizer has no reason to push: it keeps the field off and takes the
-cheapest spring. With the bound, it switches the field on. We run both plans on the simulated
-arm, as [before](optimize.md#checking-the-plan-in-simulation), and follow the arm's closest distance
-to the sphere's surface:
+The problem is solved twice. In the first one the sphere isn't there, so the optimizer has no reason
+to push the arm away. In the second one it has to respect the distance.
+
+Now both plans run on the simulated arm, [as before](optimize.md#checking-the-plan-in-simulation),
+and the plot shows how close the arm comes to the sphere:
 
 ```{code-cell} python
 def swap_to(plan):
@@ -135,16 +139,19 @@ glue("a_safe", safe.params["around.push.strength"].item(), display=False)
 glue("a_straight", straight.params["around.push.strength"].item(), display=False)
 ```
 
-Without the bound the arm passes {glue:text}`low_straight:.1f` cm from the sphere. With it, the
-optimizer chose a stiffness of {glue:text}`k_safe:.0f` N/m and a field of
-{glue:text}`a_safe:.0f` N/m (it was {glue:text}`a_straight:.0f` before), and the simulated arm
-keeps {glue:text}`low_safe:.2f` cm: the bound holds at the nodes and at 41 points of the arm,
-and between them the arm can come a little closer. The dotted line marks 2 cm.
+Without the bound the arm passes {glue:text}`low_straight:.1f` cm from the sphere, and the strength
+of the field is {glue:text}`a_straight:.0f`. With the bound the optimizer turned the field on, with
+a strength of {glue:text}`a_safe:.0f` N/m, and chose a spring of {glue:text}`k_safe:.0f` N/m.
+
+The simulated arm stays {glue:text}`low_safe:.2f` cm away. This can be slightly less than the
+required 2 cm (the dotted line), because the bound is checked only at the nodes and at 41 points. If
+the distance is critical, ask for a little more.
 
 ### Do the scales matter?
 
-Not on this problem. With other scales, `(0.05, 0.3, 20)`, the solver finds the same plan (the
-[scales](optimize.md#good-to-know) are the typical sizes of q, v and a):
+A problem like this can have several solutions, so it is a good habit to solve it again in another
+way and compare. The easiest way is to change the [scales](optimize.md#good-to-know), which are the
+typical sizes of q, v and a:
 
 ```{code-cell} python
 other = plan_for([opt.Bound(clear, lower=0.02, name="clear")],
@@ -163,17 +170,18 @@ glue("iters", safe.iterations, display=False)
 glue("iters_other", other.iterations, display=False)
 ```
 
-Both reach the same stiffness and strength, in {glue:text}`iters` and {glue:text}`iters_other`
-iterations. This is a property of the problem. The scales change the solver's path, and a
-problem with several local optima can end in another one with another scaling, so when you
-plan a new task, try two scalings and compare.
+The two solutions are the same, after {glue:text}`iters` and {glue:text}`iters_other` iterations.
+This gives some confidence, although it isn't a proof. It is worth doing the same for every new
+task.
 
 ## Which fields to keep
 
-We put the field at $s = 0.6$ ourselves. Let the optimizer choose among five places instead.
-`Gated` multiplies an element's force by a gate between 0 and 1, a live Param like the others,
-and `Sparsity` adds the sum of the gates to the cost: an element that does not pay for itself
-closes. We free the gates and the spring's stiffness:
+Why is the field at $s = 0.6$, and not somewhere else? The optimizer can make this decision as well.
+There are five fields along the arm. Each is inside a `Gated` element, which multiplies its force by
+a number between 0 and 1, the *gate*. The optimizer can choose the gates.
+
+By itself it would probably use a bit of everything. To obtain a simple controller, a `Sparsity`
+term makes every open gate cost something. A field that isn't really useful then closes:
 
 ```{code-cell} python
 places = [0.3, 0.45, 0.6, 0.75, 0.9]  # candidate fields, along the arm [s]
@@ -227,13 +235,14 @@ glue("gate", float(max(gates["sparsity"])), display=False)
 glue("k_few", few.params["fields.pull.stiffness"].item(), display=False)
 ```
 
-Without the term, {glue:text}`open_many` fields are open. With it, one is: the field at
-s = {glue:text}`place`, with a gate of {glue:text}`gate:.2f` and a spring of
-{glue:text}`k_few:.0f` N/m. A gate is a number, not a switch: a gate of 0.3 is a weaker field.
-The weight decides how much a field must earn to stay. Structure problems are rough, since
-elements switch on and off, and another weight, another start or other scales can end in
-another structure, so solve a few and compare.
+Without the sparsity term, {glue:text}`open_many` fields are open. With it only one is left, at s =
+{glue:text}`place`, with a gate of {glue:text}`gate:.2f` and a spring of {glue:text}`k_few:.0f` N/m.
 
-To tune a running controller again at every step, see
-[Quasi-static tuning](quasistatic.md), and
-for motions that repeat, [Plan periodic motions and virtual states](optimize-periodic.md).
+Note that a gate isn't a switch. A gate of 0.3 means that the field is weaker. The weight of the
+sparsity term decides how useful a field must be to stay. Problems of this kind are sensitive, and
+another weight or another starting point may give a different set of fields. So solve it a few
+times, and compare.
+
+To optimize a controller again and again while the robot moves, continue with [Quasi-static
+tuning](quasistatic.md). For motions that repeat, see [Plan periodic motions and virtual
+states](optimize-periodic.md).

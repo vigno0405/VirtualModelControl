@@ -6,9 +6,10 @@ kernelspec:
 
 # Finger and hand kinematics
 
-The ADAPT finger and hand are rigid chains of phalanges driven through tendons and cables, with
-fewer motors than joints. This page gives the equations of `robots.adapt`: how motor angles set
-joint angles, and how joint angles place the fingertip, and then how the hand's motors drive its joints.
+The ADAPT finger and the ADAPT hand have fewer motors than joints, because tendons and cables
+connect some of the joints. Controlling them requires the answer to two questions. How do the joints
+turn when the motors turn? And where is the fingertip then? This page answers both, first for the
+finger and then for the hand. The equations are those of `robots.adapt`.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -31,10 +32,11 @@ glue("pip", float(adapt.COUPLING[1, 1]), display=False)
 
 ## The finger
 
-The finger has three phalanges, proximal, middle and distal, of {glue:text}`a:.1f`,
-{glue:text}`b:.1f` and {glue:text}`c:.1f` mm, joined by three revolute joints, MCP, PIP and
-DIP (the metacarpophalangeal, proximal interphalangeal and distal interphalangeal joints), all
-turning about $x$. Straight, it points along $y$. Bending it turns the tip towards $z$.
+The finger has three phalanges, called proximal, middle and distal, which are {glue:text}`a:.1f`,
+{glue:text}`b:.1f` and {glue:text}`c:.1f` mm long. The three joints have the names used in anatomy:
+MCP (metacarpophalangeal), PIP (proximal interphalangeal) and DIP (distal interphalangeal). They all
+turn around $x$. When the finger is straight it points along $y$, and when it bends, the tip moves
+towards $z$.
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -44,25 +46,25 @@ schematic.figure();
 
 ### Motors to joints
 
-Two motors drive the three joints. The first pulls a cable on a pulley of the MCP joint. The
-second drives the PIP joint through a cable, and the DIP joint follows the PIP joint. With
-motor angles $q_0, q_1$,
+There are two motors. The first pulls a cable that goes around a pulley on the MCP joint. The second
+moves the PIP joint with another cable, and the DIP joint turns together with it. If $q_0$ and $q_1$
+are the angles of the motors, then
 
 $$
 \theta_\text{MCP} = \frac{r_p}{r_m}\,q_0, \qquad
 \theta_\text{PIP} = \theta_\text{DIP} = \frac{r_m}{c_p}\,q_1,
 $$
 
-with $r_m$ the motor pulley's radius, $r_p$ that of the MCP pulley and $c_p$ the cable constant
-of the PIP drive. By default, $r_p/r_m$ and $r_m/c_p$ are {glue:text}`mcp:.3f` and
-{glue:text}`pip:.3f` rad per radian of motor angle. In matrix form $\theta = C\,q$, a
-`LinearCoupling` of the chain.
+where $r_m$ is the radius of the motor pulley, $r_p$ that of the MCP pulley, and $c_p$ the cable
+constant of the PIP joint. With the default dimensions the two ratios are {glue:text}`mcp:.3f` and
+{glue:text}`pip:.3f`. This can be written as a matrix, $\theta = C\,q$, and in the library it is a
+`LinearCoupling`.
 
 ### Joints to the fingertip
 
-Each joint turns everything beyond it about $x$, so with
-$\phi_1 = \theta_\text{MCP}$, $\phi_2 = \phi_1 + \theta_\text{PIP}$ and
-$\phi_3 = \phi_2 + \theta_\text{DIP}$ the fingertip is at
+Each joint also turns everything that comes after it. So the angles add up, and the three phalanges
+are inclined by $\phi_1 = \theta_\text{MCP}$, $\phi_2 = \phi_1 + \theta_\text{PIP}$ and
+$\phi_3 = \phi_2 + \theta_\text{DIP}$. The fingertip is at
 
 $$
 p = \begin{bmatrix}
@@ -72,8 +74,9 @@ a\sin\phi_1 + b\sin\phi_2 + c\sin\phi_3
 \end{bmatrix},
 $$
 
-in the finger's base frame. Its Jacobian with respect to the motor angles is
-$J = (\partial p/\partial\theta)\,C$, which the library computes by automatic differentiation.
+in the base frame of the finger. The Jacobian with respect to the motors is
+$J = (\partial p/\partial\theta)\,C$. It doesn't have to be derived by hand, because the library
+computes it automatically.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -100,16 +103,20 @@ coefficients = [f"{C[rows[f], spread]:+.3f}" if C[rows[f], spread] else "0" for 
 glue("spread", ", ".join(coefficients[:3]) + " and " + coefficients[3], display=False)
 ```
 
-The hand has a thumb and four fingers, each a chain of revolute joints from the hand's base.
-The thumb has the joints CMC1, CMC2 (carpometacarpal), MCP and IP (interphalangeal), and each
-finger has the joints spread, MCP, PIP and DIP. The origins and axes of the joints are tables in `robots.adapt` (`HAND_JOINTS`, `HAND_FINGER_BASES`).
-{glue:text}`motors:.0f` motors drive its {glue:text}`joints:.0f` joints, $\theta = C\,q$:
+The hand works in the same way, with more joints. It has a thumb and four fingers, and each is a
+chain of joints that starts at the base of the hand. The thumb has the joints CMC1, CMC2
+(carpometacarpal), MCP and IP (interphalangeal). Each finger has a joint that spreads it, and then
+MCP, PIP and DIP. Their positions and axes are in the tables `HAND_JOINTS` and `HAND_FINGER_BASES`
+of `robots.adapt`.
 
-- each thumb joint has a motor of its own;
-- each finger's MCP joint has a motor, and one more drives its PIP and DIP joints together, as
-  on the finger;
-- one motor spreads the fingers, turning the index, middle, ring and pinky spread joints by
-  {glue:text}`spread` rad per radian of its angle: the middle finger stays in place.
+There are {glue:text}`motors:.0f` motors for {glue:text}`joints:.0f` joints, again with
+$\theta = C\,q$:
+
+- Each joint of the thumb has its own motor.
+- Each finger has one motor for the MCP joint, and one for the PIP and DIP joints together, like the
+  single finger.
+- One motor spreads the fingers. For each radian of this motor, the index, middle, ring and pinky
+  turn by {glue:text}`spread` rad, so the middle finger doesn't move.
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -117,5 +124,5 @@ from schematics import hand as hand_schematic
 hand_schematic.figure();
 ```
 
-The joint-limit springs keep each joint within the ranges in `adapt.JOINT_LIMITS` and
-`adapt.HAND_JOINT_LIMITS`.
+The joints can't turn freely in every direction. Their limits are in `adapt.JOINT_LIMITS` for the
+finger and `adapt.HAND_JOINT_LIMITS` for the hand, and the joint-limit springs keep them there.

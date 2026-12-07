@@ -7,12 +7,13 @@ keywords: tendons, coupled joints
 
 # Robots with fewer motors than joints
 
-Some robots have joints that no motor drives: a finger whose last joint follows a spring, a
-soft arm whose tendons bend it in fewer ways than it can bend. A virtual spring on such a robot
-asks for torques that the motors cannot all give. In this tutorial we control a planar arm
-with three joints and two motors, see what is lost, and compare the two ways the library
-renders the torques, with and without a correction that keeps the arm passive. If you only want
-to know which controller to take, read [Choosing](#choosing) at the end.
+Not every joint of a robot has a motor. The last joint of a finger may simply follow a spring, and a
+soft arm can bend in more ways than its tendons can control. On such a robot, a virtual spring asks
+for torques that the motors can't all give. What happens then?
+
+This tutorial controls a planar arm with three joints and two motors. It shows which part of the
+force is lost, compares the ways in which the library deals with it, and checks that the arm doesn't
+gain energy. For a quick answer on which controller to use, go directly to [Choosing](#choosing).
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -21,9 +22,9 @@ import docs_setup
 
 ## The arm
 
-The arm moves in the vertical plane. Motors drive joints 1 and 3; joint 2 is passive, with a
-torsional spring and a damper of its own. `planar.arm` builds the robot and
-`planar.add_dynamics` gives it gravity and the passive joint's spring and damper.
+The arm moves in the vertical plane. Joints 1 and 3 have a motor. Joint 2, marked in the figure, has
+only a spring and a damper. `planar.arm` builds the robot, and `planar.add_dynamics` adds gravity
+and what is in the passive joint.
 
 ```{code-cell} python
 import numpy as np
@@ -51,15 +52,16 @@ ax.set_xlabel("x [m]")
 ax.set_ylabel("height [m]");
 ```
 
-The motor torques $u$ reach the joints as $\tau = B u$. Joint 2 gets nothing from them. This is
-the actuation `models.Underactuated`; `Direct` is the case with a motor on every joint.
+The matrix $B$ says how the torques $u$ of the motors reach the joints, $\tau = B u$. Its second row
+is zero, because joint 2 receives nothing. In the library this is the actuation
+`models.Underactuated`. When every joint has a motor, the actuation is `Direct`.
 
 ## What the motors can give
 
-A virtual spring and damper on the tip give a force $F$, and the torque it asks of the joints
-is $J^\top F$. The motors give the part of it they can reach, $B B^+ J^\top F$, with
-$B^+ = (B^\top B)^{-1} B^\top$. What is left is the torque defect $E J^\top F$, with
-$E = I - B B^+$ the projector on the torques no motor gives. Here $E$ keeps only joint 2.
+A virtual spring on the tip asks for a force $F$, which corresponds to the torques $J^\top F$ on the
+joints. The motors can give only a part of them, $B B^+ J^\top F$, where
+$B^+ = (B^\top B)^{-1} B^\top$. The rest, $E J^\top F$ with $E = I - B B^+$, is lost. It is called
+the torque *defect*. For this arm it is simply the torque on joint 2:
 
 ```{code-cell} python
 q = np.array([0.5, 0.3, 0.2])
@@ -80,39 +82,42 @@ glue("lost_joint", float(lost[1]), display=False)
 glue("asked_joint", float(asked[1]), display=False)
 ```
 
-The defect is {glue:text}`lost_joint:.2f` N·m at joint 2, the whole of the
-{glue:text}`asked_joint:.2f` N·m that the force asked of it. Joint 2 moves the tip along one
-direction only, and a force at the tip is realized in full when it asks nothing of joint 2: when
-it is perpendicular to that direction, so that its torque at joint 2 is zero. These forces are the
-feasible set, here a line:
+The force asked for {glue:text}`asked_joint:.2f` N·m at joint 2, and all of it,
+{glue:text}`lost_joint:.2f` N·m, is lost.
+
+Are there forces for which nothing is lost? Yes, those that don't need any torque at joint 2. When
+joint 2 turns, the tip moves along a certain direction, and any force perpendicular to that
+direction is fine. `feasible` finds them:
 
 ```{code-cell} python
 basis = ua.feasible(B, J)  # columns: forces the motors give in full
 print(basis.T, ua.defect(B, J, 3.0 * basis[:, 0]))
 ```
 
-The basis is that perpendicular direction, and the defect of a force along it is zero.
+The defect of a force in this direction is zero.
 
-A spring of the controller can pull the tip only along such a direction without error; any
-other pull is partly absorbed by the passive joint, which moves until its own spring balances
-what is left.
+For any other force, the passive joint gives way until its own spring balances what the motors can't
+give.
 
 ## A reach, rendered three ways
 
-The controller is a spring from the tip to a goal, a damper, and the compensation of the
-arm's weight. `ua.controller(compiled, base, correction=None, *, rest="constant", at=None,
-tank=1.0)` builds it, and `base` chooses how its torques are rendered
-([the theory](../concepts/underactuated.md) says why):
+Now the tip has to reach a goal. As usual, the controller has a spring, a damper and the
+compensation of gravity. `ua.controller(compiled, base, ...)` turns them into torques for the two
+motors, and `base` chooses the method. The reasons behind each are explained in [the
+theory](../concepts/underactuated.md).
 
-- `"naive"` sends the motors $u = B^+ J^\top F$, the least-squares torques at the measured
-  state. It needs the whole state $(q, v)$, passive joint included, so it is a
-  `StateController`: it reads $q$ and $v$ of the measurement, not the motors'.
-- `"frozen"` evaluates the same law with the passive joint held at a rest, whatever it does.
-  It needs the motors only, and its torque is the exact gradient of a potential. The rest is
-  constant, `rest="constant"`: the `q_rest` of the actuation, or with `at=` the motor angles
-  of a pose, the balance there of the passive joint's spring against the arm's own weight.
-  Or the rest moves, `rest="moving"`: the balance at the current motor angles, found again at
-  every reading, so there is no pose to choose.
+- **`"naive"`** takes the measured state of the whole arm and sends the motors the torques that come
+  closest, $u = B^+ J^\top F$. It needs to know the angle and the velocity of every joint, including
+  the passive one.
+- **`"frozen"`** pretends that the passive joint is always at its rest position. So it needs only
+  the motors, and it has an important property, explained below.
+
+The frozen controller has to know where that rest position is. With `rest="constant"`, the default,
+it is a fixed angle. This angle can also be computed for a certain pose, by giving the angles of the
+motors as `at=`. With `rest="moving"` it is computed again at every step, as the angle at which the
+spring of the passive joint carries the weight.
+
+The plot compares three of them:
 
 ```{code-cell} python
 def reach(robot, compensate=True, stiffness=150.0, damping=25.0):
@@ -169,25 +174,29 @@ glue("bare_frozen", 1000 * bare_final["frozen"], display=False)
 glue("bare_moving", 1000 * bare_final["frozen, moving rest"], display=False)
 ```
 
-With the weight compensated, the naive controller settles on the goal, within
-{glue:text}`final_naive:.1e` mm. The frozen controller with its constant rest at zero stops
-{glue:text}`final_frozen:.0f` mm short: it renders the force as if the passive joint were at its
-rest angle, but the joint carries the weight of the links beyond it and sags. With
-`rest="moving"` it knows that and settles within {glue:text}`final_moving:.1e` mm. Without the
-compensation, the arm's own weight pulls the tip away, and the controllers end
-{glue:text}`bare_naive:.0f` mm from the goal (naive), {glue:text}`bare_moving:.0f` mm (moving
-rest) and {glue:text}`bare_frozen:.0f` mm (frozen, rest at zero). Where the passive joint is at
-rest and carries nothing, naive and frozen send the same torques.
+The naive controller arrives exactly at the goal, within {glue:text}`final_naive:.1e` mm. The frozen
+one stops {glue:text}`final_frozen:.0f` mm before. It assumes that joint 2 is at zero, but in
+reality the weight of the next links makes it sag. With the moving rest this is taken into account,
+and the error becomes {glue:text}`final_moving:.1e` mm.
+
+This comparison is with gravity compensation. Without it, the weight pulls the tip down, and all of
+them stop farther away: {glue:text}`bare_naive:.0f` mm for the naive controller,
+{glue:text}`bare_moving:.0f` mm with the moving rest and {glue:text}`bare_frozen:.0f` mm for the
+frozen one. If the passive joint carries no weight and is at its rest position, the naive and the
+frozen controller send the same torques.
 
 ## A passive joint under weight
 
-The frozen controller keeps the arm passive because its torque is the gradient of a potential:
-the field of motor angles $\theta \mapsto u(\theta)$ has no curl, so the motors cannot gain
-energy by going around a loop. That holds for both rests, however the rest is chosen
-([why](../concepts/underactuated.md#why-the-frozen-controller-is-passive)). We measure the curl as
-the asymmetry of the Jacobian of $u$ with respect to $\theta$, relative to its size, for the
-constant rest at zero, for the constant rest balanced at the motor angles where the naive reach
-ends, and for the moving rest:
+If the naive controller is more precise, what is the frozen one good for? Because it is passive. Its
+torques are the gradient of a potential, like those of a real spring. If the motors go around a
+closed path and come back, they can't have gained any energy. This is true for any choice of the
+rest, and the [theory](../concepts/underactuated.md#why-the-frozen-controller-is-passive) explains
+why.
+
+This can be checked. If the torques $u(\theta)$ are a gradient, their Jacobian with respect to the
+angles of the motors is symmetric. The code computes how far it is from being symmetric, in three
+cases: the constant rest at zero, the constant rest computed for the pose where the arm ends, and
+the moving rest:
 
 ```{code-cell} python
 def curl(theta, h=1e-6, **options):
@@ -220,33 +229,35 @@ glue("curl_moving", float(curls["moving"]), display=False)
 glue("final_balanced", final_balanced, display=False)
 ```
 
-None has a curl: {glue:text}`curl_constant:.0e` for the constant rest,
-{glue:text}`curl_balanced:.0e` for the balanced one and {glue:text}`curl_moving:.0e` for the
-moving one. What differs is where the arm ends. The constant rest at zero holds the passive joint
-straight while it sags, hence the {glue:text}`final_frozen:.0f` mm above. Three ways to give the
-frozen controller the rest the arm really has:
+In all three cases it is symmetric. The differences are {glue:text}`curl_constant:.0e`,
+{glue:text}`curl_balanced:.0e` and {glue:text}`curl_moving:.0e`.
 
-- **Balance it once.** `at=` is the motor angles of the pose the arm works around, such as where
-  the reach ends. The controller then ends {glue:text}`final_balanced:.1e` mm from the goal. The
-  rest it found is `ua.Frozen(arm.actuation, dynamics, at=pose).rest`, which can be set as the
-  `q_rest` of the actuation, the way [a plan](#planning-with-these-controllers) reads it.
-- **Let a plan find it.** `q_rest` is a Param, so a plan can free it (below).
-- **Let it move.** `rest="moving"` solves the balance at every reading, from the robot's model:
-  the springs, the weight, any constant load in it. The arm reaches the goal from wherever it
-  starts, with no pose to choose. The weight compensation is rendered at that balance, which
-  cancels the arm's weight on the motors exactly; the springs and dampers are pulled back
-  through the balance's derivative, which keeps them passive even if the model is a little wrong.
+So the only problem of the frozen controller is the {glue:text}`final_frozen:.0f` mm of error, and a
+better rest position solves it. There are three ways:
+
+- **Compute it once**, for the pose around which the arm works. Pass the angles of the motors in
+  that pose as `at=`. Here the error becomes {glue:text}`final_balanced:.1e` mm. The angle that was
+  found is in `ua.Frozen(arm.actuation, dynamics, at=pose).rest`. Once it is written into the
+  `q_rest` of the actuation, [a plan](#planning-with-these-controllers) uses it too.
+- **Let an optimization find it.** `q_rest` is a Param like any other, and the section on planning
+  does this.
+- **Let it move**, with `rest="moving"`. There is no pose to choose, and the arm arrives at the goal
+  from anywhere. This needs a model of the robot, because at every step it computes where the
+  springs, the weight and any constant load are in equilibrium. Even if the model is a little wrong,
+  the springs and the dampers stay passive.
 
 ## Keeping the arm passive
 
-The naive torque is not the gradient of anything, so a controller built on it can put energy
-into the arm that no damper took out. Two output stages of the controller limit that. The
-passive correction removes the least torque that keeps the power the motors inject below the
-power the arm's own dampers dissipate, $\dot\theta^\top u \le P_D$, with $\dot\theta$ the motor
-rates and $P_D$ the power of those dampers. The tank correction
-lets the motors inject more while a tank, which starts with a budget of energy and is refilled
-by the dissipation, is not empty. Both read the passive joint's velocity, so the measurement
-must hold $q$ and $v$ (a simulated plant reports them).
+The torques of the naive controller are not a gradient, so it can put energy into the arm. It can
+still be used with a correction, which limits the energy:
+
+- **The passive correction** lets the motors give no more power than the dampers of the arm take
+  away, $\dot\theta^\top u \le P_D$. It removes only as much torque as necessary.
+- **The tank correction** is more permissive. It starts with a budget of energy, which is refilled
+  by the dampers. The motors can give more power as long as the budget isn't empty.
+
+Both need the velocity of the passive joint, so the measurement has to contain $q$ and $v$. The plot
+shows the energy of the arm in the three cases:
 
 ```{code-cell} python
 dynamics = vmc.compile_dynamics(arm)
@@ -286,17 +297,16 @@ glue("peak_passive", peak["passive"], display=False)
 glue("peak_tank", peak["tank"], display=False)
 ```
 
-Without a correction the arm gains up to {glue:text}`peak_none:.2f` J from the controller. With
-the passive correction it gains {glue:text}`peak_passive:.3f` J at most, the rounding of the
-control period (the guarantee holds in continuous time and the gain falls with the period). With
-the tank it gains {glue:text}`peak_tank:.2f` J, the budget it started with (the default
-`tank=1.0` J of `ua.controller`).
+Without a correction the arm gains up to {glue:text}`peak_none:.2f` J. With the passive correction
+it gains at most {glue:text}`peak_passive:.3f` J, which comes from the finite control period and
+becomes smaller with a faster loop. With the tank it gains {glue:text}`peak_tank:.2f` J, its initial
+budget (1 J by default, set with `tank=`).
 
-The `width` of a correction, in W, smooths the point where it starts. Its default, 1 W, is as
-large as the power of this arm, so the correction also slows the reach when little needs
-correcting: after 4 s the passive correction is still {glue:text}`slow_default:.0f` mm from the
-goal, and with `width=1e-2` it is {glue:text}`slow_narrow:.1f` mm. Take the smallest power that
-matters in your loop.
+The correction starts gradually, and its `width`, in watts, says how gradually. The default is 1 W.
+For this small arm it is a lot, and the correction slows it down even when there is little to
+correct. After 4 s it is still {glue:text}`slow_default:.0f` mm from the goal, while with
+`width=1e-2` the distance is {glue:text}`slow_narrow:.1f` mm. Choose the smallest power that matters
+for the robot.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -308,11 +318,10 @@ glue("slow_default", slow_default, display=False)
 glue("slow_narrow", slow_narrow, display=False)
 ```
 
-The frozen controller needs no correction to keep the energy of its own virtual spring from
-growing, since its torque is a gradient, with either rest.
-Do not stack them. A correction compares the power the motors inject with what the arm's own
-dampers dissipate, and a virtual spring that is releasing its energy injects power, so it also
-cuts the torque of the frozen controller:
+Does the frozen controller need a correction as well, to be extra safe? No. It is already passive,
+and the correction would disturb it. When a virtual spring releases its energy it gives power to the
+arm, which is perfectly fine, but the correction sees only the power and removes torque. The next
+plot measures how much:
 
 ```{code-cell} python
 def removed(base, T=4.0, dt=5e-4):
@@ -339,19 +348,19 @@ glue("cut_frozen", float(cut["frozen"]), display=False)
 glue("cut_naive", float(cut["naive"]), display=False)
 ```
 
-Over this reach the correction takes {glue:text}`cut_frozen:.1f` N·m·s off the frozen torque and
-{glue:text}`cut_naive:.1f` N·m·s off the naive one. Use the corrections on the naive controller.
+During this motion, the correction removes {glue:text}`cut_naive:.1f` N·m·s from the naive
+controller, and also {glue:text}`cut_frozen:.1f` N·m·s from the frozen one, which didn't need it.
 
 ## A force along a direction
 
-`DirectionalForce` makes the arm push with a chosen force along one direction by adapting one
-number of the stiffness. It keeps $K' = K + s\,n n^\top$, which is symmetric for every $s$, and
-moves $s$ to the value that makes the force the motors realize along $n$ equal the wanted one,
-without ever losing $K' \succ 0$. The spring's stiffness must be a live $3 \times 3$ matrix: the
-spring acts on the tip in 3D, $z$ included, although the arm moves in a plane. Here the arm is
-held at a pose and asked for 3 N along $x$. `rate` is the share of the way to the right $s$
-that it covers per second, and `step(controller, q, v, dt)` takes the state the law is
-evaluated at and the time step, 10 ms here:
+To push with a certain force in one direction, use `DirectionalForce`. It changes the stiffness of
+the spring in that direction only, $K' = K + s\,n n^\top$, and looks for the value of $s$ for which
+the motors really give the desired force. $K'$ always stays symmetric and positive.
+
+The stiffness of the spring has to be a live $3 \times 3$ matrix, even if the arm moves in a plane.
+Here the arm is held in a pose, and the desired force is 3 N along $x$. `rate` says how quickly $s$
+approaches its final value. The `step` takes the state of the arm and the time between two calls,
+here 10 ms:
 
 ```{code-cell} python
 compiled = reach(arm, stiffness=150.0 * np.eye(3))
@@ -384,16 +393,16 @@ glue("force_s", float(tracker.s), display=False)
 glue("force_eig", float(np.linalg.eigvalsh(K).min()), display=False)
 ```
 
-The force settles at {glue:text}`force_final:.2f` N. The stiffness along $x$ changed by
-$s$ = {glue:text}`force_s:.1f` N/m, and the smallest eigenvalue of $K'$ is
-{glue:text}`force_eig:.1f` N/m, still positive. In your own loop, call `tracker.step` after
-each control step with the state the law was evaluated at.
+The force settles at {glue:text}`force_final:.2f` N. For this, the stiffness along $x$ changed by
+$s$ = {glue:text}`force_s:.1f` N/m. The smallest eigenvalue of the new matrix is
+{glue:text}`force_eig:.1f` N/m, so it is still positive. In a control loop, call `tracker.step`
+after each control step.
 
 ## Harder cases
 
-The five-link arm has joints 2, 3 and 4 passive; the continuum arm has three bending sections
-and two tendons, so the bending of section 2 against 3 has no motor. Both are built the same
-way and compile with the same controllers.
+The library contains two more robots to experiment with. One is an arm with five links, whose joints
+2, 3 and 4 are passive. The other is a soft arm with three segments but only two tendons. Everything
+on this page works with them too.
 
 ```{code-cell} python
 robots = {"three-link": planar.arm("three-link"),
@@ -422,13 +431,16 @@ axes[0].set_ylabel("height [m]");
 
 ## Planning with these controllers
 
-A plan of the [optimization layer](optimize.md) is the closed loop, so it has to read what the
-controller on the robot reads. For a robot with fewer motors than joints, `Problem(system)`
-plans the controller that reads the motors, as `VMCController` does: the frozen one, with the
-passive joints at their constant rest. `Problem(system, rest="moving")` plans the frozen
-controller with the moving rest, and `Problem(system, reads="state")` plans the whole-state
-controller of `"naive"` instead. Here is where each plan puts the arm at rest, started near
-where the matching simulation of the reach ended:
+In the [optimization of a motion](optimize.md), the plan simulates the robot together with its
+controller. So it has to know which controller will run:
+
+| The controller | The plan |
+| --- | --- |
+| `"frozen"` with a constant rest | `Problem(system)` |
+| `"frozen"` with the moving rest | `Problem(system, rest="moving")` |
+| `"naive"` | `Problem(system, reads="state")` |
+
+Each plan should end where the corresponding simulation ended:
 
 ```{code-cell} python
 from virtualmodelcontrol import optimization as opt
@@ -455,11 +467,11 @@ glue("planned_frozen", float(planned["frozen"]), display=False)
 glue("planned_moving", float(planned["frozen, moving rest"]), display=False)
 ```
 
-The plans end {glue:text}`planned_naive:.1f` mm, {glue:text}`planned_frozen:.1f` mm and
-{glue:text}`planned_moving:.1f` mm from the goal, where the simulations above end. The frozen
-controller's constant rest is the `q_rest` Param of the actuation, so a plan can optimize it with
-`problem.free("arm.q_rest")` and a cost on the tip. Started where the constant rest at zero ends,
-the plan finds the rest that balances the passive joint where the arm should end:
+The plans end at {glue:text}`planned_naive:.1f`, {glue:text}`planned_frozen:.1f` and
+{glue:text}`planned_moving:.1f` mm from the goal, like the simulations above.
+
+The plan can also find the best rest position for the frozen controller. The Param `arm.q_rest` is
+free, and the tip has to be at the goal:
 
 ```{code-cell} python
 goal = [0.45, 0.15, 0.0]
@@ -480,18 +492,17 @@ glue("best_error", float(best_error), display=False)
 glue("best_rest", best_rest, display=False)
 ```
 
-The plan ends {glue:text}`best_error:.1e` mm from the goal, with the passive joint's rest at
-{glue:text}`best_rest:.2f` rad.
+With the rest of the passive joint at {glue:text}`best_rest:.2f` rad, the tip is
+{glue:text}`best_error:.1e` mm from the goal.
 
-The passive correction can be in the plan too: `Problem(system, output=[stage])` with
-`stage = ua.Passivation(dynamics)`, the same stage that the controller runs with, so that the plan
-is the closed loop of the corrected controller. It reads the plant's motor rates and the power
-its own dampers take from the plan's state. The tank correction cannot: the level of the tank is
-a state that a plan does not carry (`TankBudget` is the tank of the plan's own changes of the
-Params). To see that the plan has the correction, we simulate a corrected, underdamped arm
-(10 ms control period), start the plan from that simulation and let the solver stop there. What it
-reports is the largest violation of the plan's dynamics at the simulation: nothing, if the plan is
-the simulation's closed loop.
+If the controller uses the passive correction, put it in the plan too, with
+`Problem(system, output=[ua.Passivation(dynamics)])`. The tank correction can't be in a plan,
+because the plan doesn't keep track of the level of the tank. (`TankBudget` is something else, a
+budget for the changes of the Params.)
+
+To verify that the plan really contains the correction, the code simulates a corrected arm, gives
+the result to the plan, and asks how much it violates the equations of the plan. If the two describe
+the same thing, the violation is zero:
 
 ```{code-cell} python
 # underdamped, so that the arm gains energy
@@ -522,20 +533,19 @@ glue("gap_with", float(gaps["with the stage"]), display=False)
 glue("gap_without", float(gaps["without"]), display=False)
 ```
 
-With the stage the plan's dynamics are violated by {glue:text}`gap_with:.0e` at the simulation of
-the corrected controller, which is rounding; without it by {glue:text}`gap_without:.2f`, because
-that plan is the closed loop of another controller.
+With the correction in the plan, the violation is {glue:text}`gap_with:.0e`, which is only rounding.
+Without it, it is {glue:text}`gap_without:.2f`, because that plan describes another controller.
 
 ## When the passive joint is not measured
 
-The naive controller needs the angle and the rate of every joint, and the encoders give the
-two motors' only. A Kalman filter on the arm's own model can estimate the rest: the passive
-joint moves the other two through the coupling, and the filter reads it from them.
-`encoder` knows that this arm has fewer motors than joints. It reports what the motors
-see, $\theta = B^\top q$, as combinations of $q$ (the measurement's `matrix`), not as a reading
-of $q$, so the passive joint is left to the model. Each period the loop updates the filter with
-the encoders, hands the estimate to the controller as the signals `q` and `v`, and predicts
-the next period from the torques it sent. A `MovingHorizon` estimator takes the same `encoder`.
+The naive controller needs the angle of the passive joint, but on many robots there is no encoder
+there. It can be estimated. When the passive joint moves, it pushes on the other two, and a Kalman
+filter with a model of the arm can recognize this from the motors.
+
+The filter is the one of [Estimate the state of a soft arm](estimation.md). Its method `encoder`
+knows that this arm has fewer motors than joints, and tells the filter only what the motors see,
+$\theta = B^\top q$. Every period updates the filter with the encoders, gives its estimate to the
+controller as `q` and `v`, and predicts the next period from the torques that were sent:
 
 ```{code-cell} python
 from virtualmodelcontrol.estimation import Encoders, KalmanFilter
@@ -567,9 +577,9 @@ def estimated_run(stiffness, Q, T=3.0, dt=5e-4, estimate=True):
     return np.array(rows), kf.rejected_total
 ```
 
-Process noise `Q` says how far the filter trusts its model over one period. We run the arm,
-with a spring of 30 N/m to the goal, from near the goal and with the passive joint's estimate
-0.2 rad off, at the default $Q = 10^{-6}$ and at $Q = 10^{-3}$:
+How much should the filter trust the model? This is what `Q` decides. A small value means that the
+model is almost perfect. The test starts with an error of 0.2 rad on the passive joint, uses a soft
+spring of 30 N/m, and tries two values:
 
 ```{code-cell} python
 estimates = {"Q = 1e-6": estimated_run(30.0, 1e-6),
@@ -614,31 +624,34 @@ glue("e_loose", int(loose_lost), display=False)
 glue("e_loose_steps", len(loose), display=False)
 ```
 
-With $Q = 10^{-3}$ the estimate reaches the passive joint in 20 ms, then stays within
-{glue:text}`e_peak:.0f` mrad of it through the first swing, within 5 mrad from
-{glue:text}`e_settle:.1f` s on, and within {glue:text}`e_gap:.1f` mrad over the last second. The tip
-ends {glue:text}`e_tip:.1f` mm from the goal, which is where the controller on the true state
-ends (the gravity compensation is not exact on the passive joint). With the default $Q$ the filter
-believes its model to the last digit. In the first swing the model is wrong by more than that,
-the gate throws the readings out, and it goes on throwing them out: {glue:text}`e_loose` of the
-{glue:text}`e_loose_steps` it saw. The estimate then runs on the model alone, and its covariance
-grows until the filter breaks. A count of rejected readings that rises at every
-step (`kf.rejected_total`) means the filter has lost its sensors: raise `Q`, widen the `gate`
-of `KalmanFilter` (40 by default) or pass `gate=None`.
+With $Q = 10^{-3}$ the estimate finds the passive joint in 20 ms. During the first swing the error
+stays below {glue:text}`e_peak:.0f` mrad, after {glue:text}`e_settle:.1f` s below 5 mrad, and in the
+last second below {glue:text}`e_gap:.1f` mrad. The tip stops {glue:text}`e_tip:.1f` mm from the
+goal, the same as with the real state. (It isn't exactly at the goal because gravity can't be
+compensated completely at the passive joint.)
 
-The estimate costs gain. With the spring at 150 N/m instead of the 30 N/m of these runs, the
-same filter loses the encoders in the first swing ({glue:text}`e_lost` readings thrown out)
-and the arm runs away from the goal: a stiff controller moves the arm faster than the filter
-follows. Soften the controller, or use `"frozen"`, which needs the motors only.
+With the default, $Q = 10^{-6}$, the filter trusts the model too much. During the first swing the
+readings don't agree with it, and the filter rejects them as outliers. It rejected
+{glue:text}`e_loose` of {glue:text}`e_loose_steps`. Without readings the estimate gets worse and
+worse, until the filter fails.
+
+:::{tip}
+Look at `kf.rejected_total`. If it grows at every step, the filter has lost its sensors. Increase
+`Q`, or accept larger differences with the `gate` of the `KalmanFilter` (40 by default, and `None`
+to switch it off).
+:::
+
+An estimate also limits how stiff the controller can be. With a spring of 150 N/m instead of 30, the
+arm moves faster than the filter can follow. The filter rejects {glue:text}`e_lost` readings, and
+the arm goes away from the goal. In such a case use a softer controller, or the frozen one, which
+doesn't need the passive joint.
 
 ## Take it to the robot
 
-On the robot the same law runs in the loop that talks to the motors, with nothing from
-`vmc.sim`. The loop builds the controller once, and each period it passes the reading to
-`step` and sends back the torques. The frozen controller needs only the motors' angles and
-rates; the corrections also read $q$ and $v$, from a plant that reports them or from an
-estimate of the unmeasured joints (see the section above). Here is one period with a
-made-up reading:
+On the robot, create the controller once, and then call `step` at every period with the reading of
+the motors. The frozen controller needs only their angles and speeds. A correction also needs $q$
+and $v$, measured or estimated as above. This is one period, with a made-up reading and with a tank,
+to show where it goes:
 
 ```{code-cell} python
 compiled = reach(arm)
@@ -658,24 +671,25 @@ assert torque.shape == (2,) and np.isfinite(torque).all()
 
 ## Choosing
 
-- Start with `"frozen"`: it needs only the motors, its torque is a gradient, and it agrees with
-  the naive one where the passive joints rest. If the arm carries weight, give it the rest the
-  arm really has: `at=` the motor angles of the pose it works around, a plan that frees
-  `q_rest`, or `rest="moving"`, which follows the balance and needs the robot's model.
-- Take `"naive"` when the whole state is measured or estimated well and you want the force the
-  spring asks for even away from the passive joints' rest.
-- Add `"passive"` to the naive controller when the arm must never gain energy, and `"tank"` to
-  allow short bursts up to a budget. A correction removes torque, so it can slow the reach: set
-  `tank` to what the task needs and `width` to the smallest power that matters. They also cut
-  the frozen torque, which needs no correction.
-- The laws and estimators that read a controller's motors (`ForceTracking`, `StiffnessTracking`,
-  `PositionRegulation`, `HoldingGoals`, `ContactForce`, `TaskStiffness`) refuse a
-  `StateController`, which is what `"naive"` and `"frozen"` with `at=` or `rest="moving"` give,
-  with a `ValueError`. Plain `"frozen"` is a `VMCController` and works with them; for a force on
-  an underactuated arm use `DirectionalForce`.
-- The weight of the arm is compensated by a `GravityCompensation` in the controller, as for any
-  robot; the rest only says where the passive joints are taken to be.
-- `planar.arm(rest=...)` sets the passive joints' rest angles, one for all, one per passive
-  joint or one per joint. The frozen controller reads them as the `q_rest` of the actuation,
-  and `add_dynamics` copies them into the passive springs' rest: the two do not follow each
-  other after that.
+**Start with `"frozen"`.** It needs only the motors, and it is passive. If the arm carries some
+weight, give it the right rest position: with `at=` for a certain pose, with a plan that frees
+`q_rest`, or with `rest="moving"` if there is a good model.
+
+**Use `"naive"`** if the whole state can be measured or estimated well, and the exact force of the
+spring is needed also when the passive joints are far from their rest position. Add the `"passive"`
+correction if the arm must never gain energy, or the `"tank"` if it may gain a little for a short
+time. Since a correction removes torque, it can slow the arm down. Choose a `tank` that is enough
+for the task, and a small `width`.
+
+Some more things to know:
+
+- Compensate the weight of the arm with `GravityCompensation`, as for any robot. The rest position
+  only says where the passive joints are.
+- `ForceTracking`, `StiffnessTracking`, `PositionRegulation`, `HoldingGoals`, `ContactForce` and
+  `TaskStiffness` read the motors of the controller. They work with the plain `"frozen"` controller,
+  but not with `"naive"`, nor with `"frozen"` together with `at=` or `rest="moving"`. Those cases
+  give a `ValueError`. For a force, use `DirectionalForce` instead.
+- `planar.arm(rest=...)` sets the rest angles of the passive joints: one value for all, one for each
+  passive joint, or one for each joint. The frozen controller reads them from `q_rest`.
+  `add_dynamics` copies them into the springs of the passive joints, so after changing one, change
+  the other too.

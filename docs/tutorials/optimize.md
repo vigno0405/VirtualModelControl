@@ -7,9 +7,12 @@ keywords: optimization, trajectory, plan, gains, solver
 
 # Optimizing a virtual mechanism
 
-In this tutorial we choose the stiffness of a virtual spring by optimization instead of by
-hand. We plan the motion of the soft arm together with the spring that drives it, using the
-arm's own dynamics, and then check the plan by running the [swap](swaps.md) on the simulated arm.
+In the previous tutorials the stiffness of the springs was chosen by hand. In this one an
+optimization chooses it. The optimizer takes a description of the task, and plans the motion of a
+soft arm together with the spring that produces it. Then the result runs on the simulated arm, to
+see if the plan was right.
+
+The tutorial plans a [swap](swaps.md), so it helps to know what that is.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -18,9 +21,11 @@ import docs_setup
 
 ## The task
 
-The hanging soft arm is held by a soft spring, the controller in place. We want to swap to a
-spring that pulls the tip to a target, with a force of at most 2 N, and to choose its
-stiffness: stiff enough to arrive, soft enough not to waste effort.
+A soft arm hangs from its base, and a soft spring holds it. The controller has to change to another
+spring that pulls the tip to a target, with at most 2 N. How stiff should the new spring be? It must
+be stiff enough to arrive, but without wasting effort.
+
+There are two controllers, the one in place (`hold`) and the new one (`new`):
 
 ```{code-cell} python
 import numpy as np
@@ -49,9 +54,11 @@ new.add("gravity", vmc.GravityCompensation(arm))
 system = vmc.VirtualMechanismSystem(arm, new)
 ```
 
-The stiffness is a `Param` with bounds, which the optimizer keeps to; `scope="stage"` makes it
-live in a compiled controller, so that `controller.set` can change it later. The planned motion
-starts at rest, so we first let the arm settle under the controller in place:
+The stiffness is a `Param` with bounds, and the optimizer stays within them. With `scope="stage"` it
+can change on a running controller.
+
+The plan has to start from where the arm really is. So the old controller is first simulated until
+the arm is at rest:
 
 ```{code-cell} python
 plant = vmc.sim.ModelPlant(arm)
@@ -62,8 +69,7 @@ q0 = plant.q.copy()  # the arm at rest under the spring in place
 
 ## The problem
 
-A `Problem` is a system whose Params we optimize, plus blocks. The `Collocation` block plans the
-motion of the closed loop from `q0`:
+A `Problem` contains the system, and the description of the task is added to it one block at a time:
 
 ```{code-cell} python
 HORIZON, SWAP, NODES = 5.0, 2.0, 21  # [s], [s]
@@ -87,24 +93,26 @@ plan = problem.solve()
 print(plan.status, plan.iterations, plan.params, plan.costs)
 ```
 
-The unknowns are the arm's configuration, velocity and acceleration at 21 nodes, 0.25 s apart.
-The constraints are the arm's dynamics at every node, written without inverting its mass matrix,
-and the trapezoid rule between the nodes, so the whole motion is solved at once and errors do
-not pile up along the horizon. The motion starts at rest where the arm is.
+These are the blocks.
 
-`initial` is the controller in place. Its torques fade out while the new ones fade in over
-`transition`, with the same blend as a [swap](swaps.md), so the plan is what the swap executes.
+**`Collocation`** plans the motion, from `q0`, over 5 seconds. The motion is described at 21
+moments, called nodes, 0.25 s apart. At every node the configuration, the velocity and the
+acceleration have to satisfy the dynamics of the arm. All the nodes are solved together, so the
+errors don't grow along the motion.
 
-`free` names the Params to optimize, with the names of `problem.params`: the mechanism, the
-element and the Param. It takes glob patterns, such as `new.*.stiffness`. Every Param not named
-stays at its value when the program is built. Two terms make the cost:
+`initial` says which controller is in place, and `transition` how long the swap takes. The plan uses
+the same blend as a real [swap](swaps.md), so it describes exactly what will happen.
 
-- `Effort(0.2)`: 0.2 times the integral of the squared motor torques over the horizon;
-- `Cost(tip - target, t_from=SWAP)`: the integral of the squared distance of the tip to
-  the target, from the end of the transition on: arrive, and stay.
+**`free`** says which Params the optimizer can choose. The names are those of `problem.params`, and
+patterns such as `new.*.stiffness` work too. All the other Params keep their values.
 
-Any library coordinate can stand where `tip - target` stands, and `Bound` keeps a coordinate
-within limits (see below).
+**`Effort` and `Cost`** describe the task. `Effort(0.2)` is the integral of the squared motor
+torques, multiplied by 0.2. `Cost(tip - target, t_from=SWAP)` is the integral of the squared
+distance between the tip and the target, after the swap has ended. So the arm should arrive, stay
+there, and not use too much torque. In place of `tip - target` there can be any
+[coordinate](coordinates.md).
+
+The call to `solve` then finds the solution.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -119,17 +127,19 @@ glue("reach", plan.costs["reach"], display=False)
 glue("violation", plan.violation, display=False)
 ```
 
-The solver ended with {glue:text}`status` after {glue:text}`iterations` iterations. It chose a
-stiffness of {glue:text}`k:.0f` N/m. The cost has two parts, {glue:text}`effort:.2e` for the
-effort and {glue:text}`reach:.2e` for the distance to the target, and the largest violation of
-a constraint is {glue:text}`violation:.0e`. `plan` also holds the motion at the nodes (`t`, `q`,
-`v`, `a`), the motor torques `u` and the weight `blend` of the new controller.
+The solver ended with {glue:text}`status` after {glue:text}`iterations` iterations, and chose a
+stiffness of {glue:text}`k:.0f` N/m. The cost is {glue:text}`effort:.2e` for the effort plus
+{glue:text}`reach:.2e` for the distance. The equations are satisfied within
+{glue:text}`violation:.0e`.
+
+`plan` also contains the motion at the nodes (`t`, `q`, `v` and `a`), the torques `u`, and the
+weight of the new controller during the swap, `blend`.
 
 ## Is it a minimum?
 
-To see it, we solve again with the stiffness fixed at each of several values. `parameter` makes a
-Param an input of each solve instead of a variable, so the program is built once and every solve
-is only the solver running again:
+Is this really the best stiffness? To check it, the problem can be solved for many fixed values.
+With `parameter`, the stiffness is no longer chosen by the optimizer, but given at every `solve`.
+The problem is built only once, so each solve is quick:
 
 ```{code-cell} python
 sweep = build(parameters=["new.pull.stiffness"])
@@ -156,16 +166,15 @@ glue("flat", float(100 * (costs[ks > 40].max() / plan.cost - 1)),
      display=False)
 ```
 
-The optimized stiffness sits at the bottom of the curve, at the sweep's own minimum
-({glue:text}`best:.0f` N/m on this grid). The bottom is flat: from 40 N/m up, the cost is at
-most {glue:text}`flat:.0f` % above the minimum. Too soft a spring arrives late, and a stiffer
-one spends effort for little.
+The value found by the optimizer is at the bottom of the curve. The best of the fixed values is
+{glue:text}`best:.0f` N/m. With a spring that is too soft, the tip arrives late. A stiffer one uses
+a little more effort, but not much. From 40 N/m up, the cost is at most {glue:text}`flat:.0f` %
+above the minimum. So for this task the exact value isn't critical, and this is also good to know.
 
 ## Checking the plan in simulation
 
-The plan uses the same dynamics as the simulator, so running it should give the planned motion.
-`apply` puts the optimized Params into a controller, and a `SwapController` blends it in over the
-planned transition:
+A plan is only a prediction. The next step does the swap on the simulated arm and compares. `apply`
+writes the optimized values into a controller, and a `SwapController` blends it in:
 
 ```{code-cell} python
 controller = vmc.VMCController(vmc.compile(system))
@@ -210,9 +219,10 @@ glue("start", float(planned[0]), display=False)
 glue("end", float(planned[-1]), display=False)
 ```
 
-The tip starts {glue:text}`start:.0f` mm from the target and ends {glue:text}`end:.0f` mm from
-it: the spring is limited to 2 N and the arm pushes back. The simulated distance follows the
-plan within {glue:text}`gap:.1f` mm at the nodes. The dotted line marks the end of the swap.
+The circles are the plan, the line is the simulation, and the dotted line is the end of the swap.
+They agree within {glue:text}`gap:.1f` mm. The tip starts {glue:text}`start:.0f` mm from the target
+and arrives within {glue:text}`end:.0f` mm. It can't come closer, because the arm resists and the
+spring can't pull with more than 2 N.
 
 ```{code-cell} python
 :tags: [remove-output]
@@ -226,11 +236,9 @@ viz.animate(arm, log, "optimize.mp4", springs=[(1.0, target)], trace=1.0,
 
 ## Where the spring pulls to
 
-The spring's reference does not have to be the target. We make it a parameter and let the
-stiffness be optimized at each of the reference's candidate points. `search_references` tries
-the points of a grid around the target, one reference at a time, and keeps the plan with the
-lowest cost among those that converged. The program is built once and every point is only
-another solve, warm-started from the best plan so far:
+So far the spring pulled towards the target. But maybe another point is better. `search_references`
+tries the points of a small grid around the target, and for each of them optimizes the stiffness. It
+keeps the best plan:
 
 ```{code-cell} python
 plan.apply(system)  # the system's stiffness is now the optimized one
@@ -263,22 +271,24 @@ glue("sideways_max", float(max(sideways) / anchor), display=False)
 glue("k_search", found.result.params["new.pull.stiffness"].item(), display=False)
 ```
 
-Radius and step are in meters: a radius of 6 cm and a step of 6 cm give the target and its six
-neighbors. The status says how each solve ended: an acceptable level counts as converged, and a
-point that did not converge has no cost. The best reference lies {glue:text}`offset:.0f` mm from
-the target along z, and it lowers the cost by {glue:text}`gain:.1f` %, with a stiffness of
-{glue:text}`k_search:.0f` N/m: for this task the target is already a good reference. Moving it
-sideways costs {glue:text}`sideways_min:.1f` to {glue:text}`sideways_max:.0f` times more (a solve of
-this non-convex plan can end at a different optimum from another point's, and the CasADi version
-changes where: read the statuses). `found.result` is the plan, `found.references` the point that gave it, and
-`found.candidates` every point tried.
+Each line is one point. With a radius and a step of 6 cm, the search tried the target and its six
+neighbors. The table also shows how each solve ended. If it didn't converge, there is no cost.
+
+The best point is {glue:text}`offset:.0f` mm from the target, along $z$, with a stiffness of
+{glue:text}`k_search:.0f` N/m. But the cost improves by only {glue:text}`gain:.1f` %, so the target
+was already a good choice. If the point moves sideways, the cost becomes
+{glue:text}`sideways_min:.1f` to {glue:text}`sideways_max:.0f` times higher.
+
+The best plan is in `found.result`, its point in `found.references`, and all the points in
+`found.candidates`. This kind of problem can have several solutions, and the result may depend on
+the version of CasADi, so always look at the status of each point.
 
 ## Where the arm rests
 
-A plan spends its time getting there. When only the pose at rest matters, `Equilibrium` takes the
-place of `Collocation`: it solves for a configuration where the controller's torques balance the
-arm's own forces, with the same terms and the same free Params. The spring is the optimized one
-from above, and nothing is free yet:
+Sometimes only the place where the arm stops is important, and not how it moves. Then use
+`Equilibrium` instead of `Collocation`. It looks for the configuration where all the forces balance,
+and it is much faster. The costs and the free Params work in the same way. The first plan keeps the
+spring found above, and the second also lets the optimizer choose where it pulls:
 
 ```{code-cell} python
 def miss(rest):  # [mm] from the tip at rest to the target
@@ -303,15 +313,15 @@ glue("ms", 1e3 * float(there.seconds), display=False)
 glue("nearest", float(miss(nearest)), display=False)
 ```
 
-The arm rests {glue:text}`there:.1f` mm from the target, where the plan ended, and the solve took
-{glue:text}`ms:.0f` ms. With the reference free, the nearest it can rest is
-{glue:text}`nearest:.1f` mm: the spring saturates at 2 N, so no reference pulls harder. A
-`Bound` holds at the equilibrium too. `Cost` and `Effort` weigh its single node once.
+With the same spring, the arm stops {glue:text}`there:.1f` mm from the target, as in the plan. This
+took {glue:text}`ms:.0f` ms. If the optimizer can also move the point where the spring pulls, it
+arrives at {glue:text}`nearest:.1f` mm. It can't do better, because of the limit of 2 N.
 
 ## Limits
 
-`Bound` keeps a coordinate within limits at every node but the first, which is the fixed start.
-Here the tip must stay below 30 mm in x, and the stiffness has to give way:
+Often there is something that the robot must not do. A `Bound` keeps a coordinate within limits
+during the whole motion, except at the first node, which is fixed. Suppose that the tip must not go
+beyond 30 mm along $x$:
 
 ```{code-cell} python
 wall = opt.Bound(tip[0], upper=0.03, name="wall")
@@ -335,24 +345,31 @@ glue("k_capped", capped.params["new.pull.stiffness"].item(), display=False)
 glue("x_free", float(x_free.max()), display=False)
 ```
 
-Without the bound the tip goes to {glue:text}`x_free:.0f` mm; with it the tip stops at the
-limit, and the optimizer picks a softer spring, {glue:text}`k_capped:.1f` N/m. The Bound's
-coordinate can be anything the library knows: a joint, a distance to a sphere or a plane (see
-[Contact](contact.md)), the sum of several, or your own `vmc.Custom`.
+Without the limit the tip goes to {glue:text}`x_free:.0f` mm. With the limit it stops exactly there,
+and for this the optimizer has chosen a softer spring of {glue:text}`k_capped:.1f` N/m. A `Bound`
+can act on any coordinate: a joint, the distance from a sphere or a plane (see
+[Contact](contact.md)), or a `vmc.Custom`.
 
 ## Solvers
 
-`Problem(system, solver=...)` chooses a preset by name. `opt.PRESETS` lists them: `"ipopt"`
-(the default, with a quasi-Newton Hessian), `"ipopt-exact"` (exact Hessians, far fewer
-iterations on a shooting), `"sqp"` (CasADi's SQP with the QP solver `qrqp`, any other with the
-`qpsol` option), `"rti"` (one SQP iteration) and `"fatrop"`. A preset needs its plugin in your
-CasADi build, and `opt.solver.available(name)` tells.
+This section can be skipped at first. The default solver works for most problems, and
+`Problem(system, solver=...)` chooses another one:
 
-They are compared here on a `Shooting`, the other way to plan a motion: the horizon is cut into
-intervals, and in each the closed loop is simulated as `vmc.sim.rollout` does, the controller's
-command held for `substeps` control steps; constraints join each interval to the next. A mass
-of 1 kg is pulled to 1 m by a spring capped at 5 N, and the plan picks the spring's stiffness
-and reference in each of 10 intervals (`steps`). All presets but `"rti"` find the same plan:
+| Name | What it is |
+| --- | --- |
+| `"ipopt"` | The default. It approximates the second derivatives. |
+| `"ipopt-exact"` | IPOPT with exact second derivatives. It needs far fewer iterations on a `Shooting`. |
+| `"sqp"` | The SQP method of CasADi, with the QP solver `qrqp` |
+| `"rti"` | A single iteration of SQP, for problems solved again and again |
+| `"fatrop"` | FATROP |
+
+Not every installation of CasADi contains all of them. `opt.solver.available(name)` checks it.
+
+The comparison uses a small problem. It is a `Shooting`, the other way to plan a motion. It divides
+the time into intervals and simulates each of them, exactly as `vmc.sim.rollout` does, and then
+requires that each interval starts where the previous one ended. A mass of 1 kg is pulled to 1 m by
+a spring with a limit of 5 N. The plan chooses the stiffness and the goal of the spring in each of
+10 intervals:
 
 ```{code-cell} python
 import time
@@ -399,67 +416,66 @@ glue("it_ipopt", int(rows["ipopt"][0]), display=False)
 glue("it_exact", int(rows["ipopt-exact"][0]), display=False)
 ```
 
-The default `"ipopt"` takes {glue:text}`it_ipopt` iterations against {glue:text}`it_exact` for
-`"ipopt-exact"`, as its Hessian is approximate, and ends at an acceptable level; `"rti"` is one
-step from a cold start, so its plan is not the optimum. On a harder shooting the quasi-Newton
-Hessian can use all of its 500 iterations without converging (it does on another problem with
-CasADi 3.8.2): take `"ipopt-exact"` for a shooting, and read `plan.converged`.
+All of them find the same plan except `"rti"`, which does only one iteration. The default takes
+{glue:text}`it_ipopt` iterations, and `"ipopt-exact"` only {glue:text}`it_exact`. On more difficult
+problems, the default can reach its limit of 500 iterations without a solution. So for a `Shooting`,
+use `"ipopt-exact"` and check `plan.converged`.
 
-Which QP solver the SQP presets use is the `qpsol` option, and not every one of CasADi's
-suits a shooting. Tried on this problem with CasADi 3.7 and 3.8: `qrqp` (the default), `qpoases`
-and `daqp` find the same plan; `proxqp` stops at the iteration limit; `hpipm` needs the QP in
-stage order, and the program orders its variables by kind (all the $q$, then all the $v$);
-`ipqp` needs a positive definite Hessian, which a shooting QP does not have, and fails;
-`highs` reports an optimum with a primal infeasibility above its own tolerance, and a looser
-tolerance does not help; `osqp` needs a newer OSQP library than the one in that CasADi build.
-Your build may differ: pass the name in `qpsol` and read `plan.converged`.
+The SQP methods solve a QP at every iteration, and the option `qpsol` chooses how. These are the
+results with the solvers of CasADi 3.7 and 3.8 on this problem:
 
-The library's `"fatrop"` treats the program as one general problem, without the stages it was
-made for, so it does not scale with the horizon as FATROP can: for a long horizon take
-`"ipopt-exact"`.
+- `qrqp` (the default), `qpoases` and `daqp` find the same plan.
+- `proxqp` stops at its limit of iterations.
+- `highs` reports an optimum that violates its own tolerance.
+- `hpipm` needs the variables ordered by time, while the library orders them by kind.
+- `ipqp` fails, because it needs a positive definite Hessian.
+- `osqp` needs a newer version of its library than the one in that CasADi.
+
+With another version of CasADi this may be different.
+
+FATROP is made for long motions divided into stages. The `"fatrop"` of the library doesn't use the
+stages, so it doesn't have that advantage. For a long motion, use `"ipopt-exact"`.
 
 ## Good to know
 
-- **Scales.** The solver works on q, v and a divided by `Collocation(scales=(s_q, s_v, s_a))`,
-  the typical sizes of the three, `(1, 1, 1)` by default. Scaling does not change the problem,
-  but it changes the solver's path, and a problem with several local optima can end in a
-  different one: try other scales, or other starting values, when a plan looks poor.
-- **Schemes.** `Collocation(scheme="hermite-simpson")` integrates to fourth order instead of
-  second. It adds the acceleration at the middle of every interval to the unknowns, so each node
-  costs more, but far fewer nodes give the same agreement with a simulation.
-- **Starting values.** The free Params start at their current values, and the `warm_start`
-  argument of `solve` takes a previous `Result` (or a dict of `q`, `v`, `a` and `params`) to
-  start from its plan.
-- **What is rebuilt.** The values of the free Params and of the parameters, and the bounds of
-  the free Params, are read at every solve. Everything else (a gain, a limit such as the 2 N
-  here) is folded in when the program is built: to change it, make it free or a parameter, or
-  build a new `Problem`.
-- **Options.** `Problem(system, solver="ipopt-exact")` takes a preset (see "Solvers"
-  above), and `options={...}` overrides its defaults: IPOPT's are
-  listed in `opt.IPOPT`, and any other IPOPT option is accepted, such as `"ipopt.max_wall_time"`.
-  Changing `problem.options` later makes the next solve create the solver again.
-- **Status.** `plan.converged` is true for a solution and for an acceptable one; read
-  `plan.status` and `plan.violation` before trusting a plan.
-- **Your own term.** Subclass `opt.Term` and write `cost(trajectory)` and
-  `constraints(trajectory)`, and `coordinates()` to list the coordinates it uses;
-  `trajectory.coordinate(c)` gives a coordinate and its rate at every node.
-- **Stopping.** `progress(iteration, cost, params, q)` of `solve` is called at every
-  iteration; return `True` from it to stop the solve there (the status is
-  `User_Requested_Stop`).
-- **A larger plant.** `Problem(system, plant=robot)` takes the dynamics from `robot` while the
-  controller stays written for other coordinates (the two cranks of the turtle, a robot's
-  motors): it reads the plant's motors as it does in a simulation. `q0` and the terms are in
-  the plant's coordinates, and a plan equals the simulation step for step
-  ([Crawl with a flywheel](crawl.md) shows it on the crawler).
-- **Limits.** `Collocation` needs the robot's configuration in a flat space, which every robot
-  of the library has but `turtle.crawler`, whose body floats. `Shooting` also plans a floating
-  body, with unit quaternions at its nodes.
+**When the plan looks wrong**
 
-More plans: [around an obstacle, and which fields to keep](optimize-obstacles.md), and
-[a periodic motion and a controller with virtual states](optimize-periodic.md).
+- Read `plan.status` and `plan.violation` before trusting a plan. `plan.converged` is true for a
+  solution, and also for one that the solver considers acceptable.
+- Try another starting point. The free Params start from their current values. `warm_start` starts
+  from a previous result, or from a dictionary with `q`, `v`, `a` and `params`.
+- Try other scales. The solver divides q, v and a by `Collocation(scales=(s_q, s_v, s_a))`, which
+  should be their typical sizes. This doesn't change the problem, but the solver takes another path,
+  and if there are several solutions it may find a better one.
+- For more precision, `Collocation(scheme="hermite-simpson")` needs far fewer nodes to agree with a
+  simulation, although each node costs more.
 
-To change a running controller within an energy budget, see [Energy and
-passivity](energy.md), and to tune one by trial runs instead of a plan, see
-[Tuning](tuning.md). To tune a running controller again at every step from the measured
-configuration, on a path without inertia and within a tank, see
-[Quasi-static tuning](quasistatic.md).
+**Solving many times**
+
+- At every solve, the problem reads again the values of the free Params and of the parameters, and
+  the bounds of the free ones. Everything else, like the 2 N of this spring, is fixed when the
+  problem is built. To change it, make it a parameter, or build a new `Problem`.
+- `options={...}` changes the options of the solver. Those of IPOPT are in `opt.IPOPT`, and others
+  can be added, such as `"ipopt.max_wall_time"`.
+- To stop a solve, give it a function `progress(iteration, cost, params, q)`. It is called at every
+  iteration, and when it returns `True` the solver stops.
+
+**Going further**
+
+- For a new cost or constraint, make a subclass of `opt.Term` with the methods `cost(trajectory)`,
+  `constraints(trajectory)` and `coordinates()`. `trajectory.coordinate(c)` returns a coordinate and
+  its rate at every node.
+- If the controller sees only a part of the robot, like the two cranks of the turtle, use
+  `Problem(system, plant=robot)`. The dynamics come from `robot`, and `q0` and the costs are in its
+  coordinates. [Crawl with a flywheel](crawl.md) does this.
+- `Collocation` works for all the robots of the library except `turtle.crawler`, because its body
+  floats freely. For a floating body, use `Shooting`.
+
+- [Plan around an obstacle](optimize-obstacles.md) adds an obstacle, and lets the optimizer choose
+  which elements to keep.
+- [Plan periodic motions and virtual states](optimize-periodic.md) is for motions that repeat.
+- [Quasi-static tuning](quasistatic.md) optimizes a controller while the robot moves.
+
+- [Tuning](tuning.md) is for the cases without a model, where the only way is to try.
+- [Energy and passivity](energy.md) explains how to apply a result to a running controller within a
+  budget of energy.

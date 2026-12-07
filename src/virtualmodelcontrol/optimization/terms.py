@@ -32,7 +32,7 @@ def _no_node(name: str, trajectory: Trajectory, t_from: float, t_to: float | Non
 
 
 class Term:
-    """A cost and/or constraints over the nodes of the planned motion; subclass it to add your own.
+    """A cost and/or constraints over the nodes of the planned motion; subclass it to add another.
 
     ``cost(trajectory)`` returns a scalar CasADi expression (or None). ``constraints(trajectory)``
     returns ``[(expr, lower, upper), ...]`` with ``expr`` a column. List the task coordinates the

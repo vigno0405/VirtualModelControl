@@ -5,11 +5,15 @@ kernelspec:
 keywords: hand, object, pick, hold
 ---
 
-# Your first grasp
+# A first grasp
 
-In this tutorial we close the ADAPT hand on a ball with a grasp template: a few lines build the
-controller, and a simulation checks that each finger presses with the force the template
-promises. [Grasp templates](../concepts/grasping.md) explains the ideas behind it.
+In this tutorial the ADAPT hand closes on a ball and holds it with the thumb and two fingers. The
+springs aren't placed one by one. They come from a *grasp template*, which builds the whole
+controller from a description of the hand and of the object. Then the grasp is simulated, to check
+that every finger presses with the right force.
+
+The ideas behind it are explained in [Grasp templates](../concepts/grasping.md), which can be read
+before or after this page.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -18,9 +22,10 @@ import docs_setup
 
 ## Three pieces of data
 
-A template needs a family, a hand and an object. The **hand map** tells the grasp code what it
-needs to know about the hand: where the fingertips are, how thick the skin of the pads is, the
-postures it can take, and the largest force a contact may ask for.
+A template needs to know three things: the hand, the object, and the kind of grasp.
+
+**The hand** is described by a *hand map*. It says where the fingertips are, how thick the skin is,
+which postures the hand can take, and how much force a contact may apply. For ADAPT it is ready:
 
 ```{code-cell} python
 import numpy as np
@@ -36,20 +41,22 @@ print("skin:", hand.sites["index.tip"].skin, "m")
 print("force limit:", hand.force_limit.value, "N")
 ```
 
-The **object** is a coarse description: a primitive shape with its size, and the mass. Here a
-ball of radius 20 mm and 50 g:
+**The object** is described in a simple way, by a basic shape, its size and its mass. This one is a
+ball with a radius of 20 mm that weighs 50 g:
 
 ```{code-cell} python
 ball = {"primitive": {"type": "sphere", "size": [0.02]}, "mass": 0.05}
 ```
 
-The **family** is the kind of grasp. `precision_pad` holds the object between the thumb's pad
-and the pads of one to four fingers.
+**The kind of grasp** is called a *family*. The example uses `precision_pad`, in which the object is
+held between the pad of the thumb and the pads of the other fingers.
 
 ## Compile the template
 
-We also choose the fingers that push against the thumb. Together they are the grasp's second
-virtual finger, VF2 (the thumb is the first, VF1). The index and the middle finger make a tripod:
+`compile` also takes the fingers that push against the thumb. Here they are the index and the middle
+finger, so three digits hold the ball, as a person would hold a small ball. In the code these
+fingers are called `vf2`, the second *virtual finger*, because they act together as if they were
+one. The thumb is the first.
 
 ```{code-cell} python
 template = vmc.grasp.compile("precision_pad", hand, ball,
@@ -60,23 +67,21 @@ grasp_type = vmc.grasp.taxonomy.type_of("precision_pad", template.vf2,
 print(grasp_type.name)
 ```
 
-`compile` also placed the ball where the hand can hold it, in the hand's frame (the template's
-`pose.position` and `pose.rotation`), and computed the force of each finger from the ball's
-weight. `grasp_scene` draws what it built, in a notebook as on this page (drag to turn it):
+`compile` has done a lot. It decided where in the hand the ball should be, and computed the force of
+each finger from the weight of the ball. This figure shows the result. It can be dragged to turn it:
 
 ```{code-cell} python
 viz.grasp_scene(template)
 ```
 
-The thumb (VF1) and the two fingers (VF2) each have a contact spring that pulls the pad towards
-a rest point inside the ball. The idle fingers take no part, and posture springs (rings) hold
-them out of the way.
+Each of the three digits has a spring that pulls its pad towards a point *inside* the ball. The ball
+stops the pad at the surface, and since the spring is still stretched, the pad presses. The other
+two fingers don't take part, and springs on their joints (the rings) keep them out of the way.
 
 ## The forces
 
-With friction $\mu = 0.5$, holding 50 g takes a squeeze $\lambda = mg/\mu$ = 0.98 N. The thumb
-pushes with $\lambda$, and the two fingers share it. Each spring's rest is placed so that it
-presses with exactly that force when the pad touches the ball:
+How hard do the fingers have to press? With a friction coefficient of $\mu = 0.5$, a ball of 50 g
+needs $\lambda = mg/\mu$ = 0.98 N. The thumb presses with this force, and the two fingers share it:
 
 ```{code-cell} python
 forces, rests = template.forces(), template.rests()
@@ -86,14 +91,17 @@ for site in template.sites:
           f"rest {-1000 * rests[site]:4.1f} mm inside")
 ```
 
-The thumb's rest is deeper because it presses harder: the contact spring saturates at $F$ =
-2 N, and the closer the force gets to $F$, the further the rest must go.
+The last column shows how deep the end of each spring is inside the ball. For the thumb it is
+deeper, because the thumb has to press harder. The springs can never pull with more than 2 N, so a
+finger that misses the ball doesn't fly away.
 
 ## Run it
 
-The simulator needs the ball too. We add it to the robot mechanism, as a stiff one-sided
-spring on each pad. This ball stays in place, so the run checks how the pads press, not whether
-friction carries the weight. The controller does not see it: it only knows the template.
+The simulation also needs a ball. It is added to the robot as a stiff spring for each pad, which can
+only push. The controller doesn't see this ball. It knows only the template.
+
+The ball stays fixed in space. So this simulation shows how the fingers press, but not whether
+friction is enough to lift the ball.
 
 ```{code-cell} python
 center = template.params["pose.position"].value  # [m], hand frame
@@ -104,10 +112,10 @@ for name, site in hand.sites.items():
     robot.add(f"ball.{name}", vmc.ContactSpring(gap, k_ball))
 ```
 
-The controller is compiled from the robot and the template's mechanism, as any other. A
-`PhaseController` runs the template's phases: it shapes the hand, closes it on the ball and
-holds, over a phase $z$ that goes from 0 to 1 in 1.5 s. Every change it makes is paid for by an
-energy tank.
+The controller is compiled as usual. Then it goes in a `PhaseController`, which takes care of the
+sequence. It first gives the hand the right shape, then closes it, and finally holds. The progress
+is a number $z$ that goes from 0 to 1, here in 1.5 s. Every change is paid from a [tank of
+energy](energy.md#limit-changes-with-a-tank), so the hand can't become dangerous while it closes.
 
 ```{code-cell} python
 system = vmc.VirtualMechanismSystem(robot, template.mechanism)
@@ -116,9 +124,9 @@ controller = vmc.grasp.PhaseController(vmc.VMCController(compiled),
                                        template, duration=1.5)
 ```
 
-The real hand's loop applies each command about 40 ms late. The simulation does the same with a
-small wrapper around the plant, kept in the docs' `delay.py` (to run this page yourself, paste the
-class in place of the import below it):
+On the real hand, every command arrives about 40 ms late. The simulation does the same, with a small
+class around the plant that delays the commands. To run this tutorial elsewhere, copy the class into
+the code instead of importing it:
 
 ```{literalinclude} ../delay.py
 :pyobject: Delayed
@@ -134,8 +142,8 @@ log = vmc.sim.run(plant, controller, vmc.sim.SimClock(dt=dt), T=3.0)
 
 ## Watch it
 
-The same scene, now with the hand as the simulation moved it, every 30 ms. Press play or drag
-the slider: the springs appear as their gates open.
+Here is the same scene, with the hand as it moved in the simulation. Press play, or drag the slider.
+The springs appear when they are switched on:
 
 ```{code-cell} python
 rows = log.arrays()
@@ -147,8 +155,9 @@ viz.grasp_scene(template, rows["q"][::10], t=t[::10], gates=gates)
 
 ## Check the forces
 
-The log holds the phase, each gate, and the force each contact spring promises. The ball tells
-us the force each pad actually presses with: its stiffness times how far the pad went in.
+Finally, the forces. The log contains the force that each spring should apply. The force that the
+ball really feels is how far each pad has entered its surface, multiplied by the stiffness of the
+ball:
 
 ```{code-cell} python
 kin = vmc.Kinematics(robot)
@@ -171,10 +180,11 @@ ax.set_ylabel("contact force [N]")
 ax.legend(fontsize=12);
 ```
 
-The solid lines are the forces on the ball, the dotted ones what the template promises. Until
-the fingers touch the ball there is no force. Then each pad settles at its promise, a little
-below it: the ball gives by a fraction of a millimeter, and the spring relaxes by its stiffness
-times that. (The index and the middle finger press alike, so their lines overlap.)
+The solid lines are the real forces, and the dotted ones are those of the template. (The index and
+the middle finger press in the same way, so their lines coincide.) At the beginning there is no
+contact and no force. Then each finger arrives at its value, or slightly below it. The small
+difference is there because the ball gives way by a fraction of a millimeter, and this relaxes the
+spring.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -193,10 +203,9 @@ ax.set_ylabel("gate")
 ax.legend(fontsize=12);
 ```
 
-The gates follow the phases. The contact springs come on while the shaping springs fade, between
-0.59 s and 0.91 s: the close phase, $z$ from 0.3 to 0.7, on the quintic clock of 1.5 s. The
-fingers reach the ball soon after, with a short peak of force as the pads hit it, and the
-damper on the distance settles them within 0.1 s.
+This plot shows how the springs are switched on and off. Between 0.59 s and 0.91 s the springs that
+shape the hand disappear, and those of the contacts take their place. Shortly afterwards the fingers
+touch the ball. There is a short peak when they hit it, and they settle within 0.1 s.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -206,8 +215,8 @@ assert abs(t[np.argmax(z >= 0.3)] - 0.59) < 0.01 and abs(t[np.argmax(z >= 0.7)] 
 
 ## Change the grip
 
-Every number of the template is a live Param. `set` changes it through the tank, by the name
-it has in the template:
+While the hand holds the ball, the grip can still change. This makes all the forces 1.5 times
+larger. The change is paid from the tank, like the others:
 
 ```{code-cell} python
 controller.set(squeeze=1.5)  # every force times 1.5
@@ -222,6 +231,7 @@ assert abs(now["thumb.tip"] - 1.5 * forces["thumb.tip"]) < 1e-9
 
 ## Next
 
-[Phases](phase.md) drives $z$ by hand and swaps one template for another while the hand holds;
-[Slip](slip.md) adds the pulses that unstick the hand's motors; the
-[grasp explorer](../grasp-explorer.md) shows every family, object and size.
+- [Phases](phase.md) shows how to close the hand step by step, and how to change from one grasp to
+  another without letting go.
+- [Slip](slip.md) explains what to do on a real hand, where the motors stick.
+- The [grasp explorer](../grasp-explorer.md) shows all the families with many objects.

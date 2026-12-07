@@ -6,8 +6,10 @@ kernelspec:
 
 # Soft arms and assemblies
 
-In this tutorial we build a continuum arm with tendons, spread its mass along it, and mount parts on
-each other as an assembly. Then we take the soft arm's controller to the robot.
+Not every robot is a chain of rigid links. This tutorial builds a soft arm that bends along its
+whole length and is driven by tendons, with its mass distributed along it. Then it shows how to
+mount one part on another, for example a gripper on an arm. At the end, the controller of the soft
+arm is connected to the real motors.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -23,7 +25,9 @@ from virtualmodelcontrol.models import SerialChain
 
 ## Other kinds of robots
 
-A continuum arm is a `PCC` model, driven by a `TendonTransmission`:
+The model of a soft arm is `PCC`, which stands for piecewise constant curvature. It assumes that
+each segment bends as an arc of a circle. The tendons are described by a `TendonTransmission`, which
+needs their angles around the arm and the radius of the spools:
 
 ```{code-cell} python
 from virtualmodelcontrol.models import PCC, TendonTransmission
@@ -37,8 +41,9 @@ soft = vmc.Mechanism(
 soft.actuation.motor_sizes(soft.space)  # motor angles, motor rates
 ```
 
-A number is a `Param`, and one `Param` can stand for several: give the same one to both sections
-and they share its value, so that `Problem.free` and `set` change it once.
+Here the radius of the section is a number, and each segment has its own copy of it. To share it
+between the two segments, create a `Param` and give it to both. When it changes, by hand or in an
+optimization, both segments change together:
 
 ```{code-cell} python
 radius = vmc.Param("radius", 0.03, unit="m", scope="design")
@@ -46,10 +51,12 @@ shared = PCC([0.2, 0.2], radius)  # one radius for both sections
 shared.params["seg1.d"] is shared.params["seg2.d"]
 ```
 
-The arm's mass is not lumped by itself. `soft.add_mass_along(name, mass, s0, s1, n)` spreads a mass
-evenly between two arc parameters as $n$ point masses at the nodes of Gauss-Legendre quadrature,
-which is exact for any polynomial of degree $2n - 1$ in the arc length. Here the height of the
-center of the mass of a rod bent through 1.2 rad in all converges with $n$ to rounding error:
+The arm doesn't have a mass yet. `soft.add_mass_along(name, mass, s0, s1, n)` spreads a mass evenly
+between two points of the arm, and the library approximates it with $n$ point masses. It places them
+at the nodes of the Gauss-Legendre quadrature, so very few masses are enough.
+
+How many are enough? The test bends the arm by 1.2 rad in total, computes the height of its center
+of mass, and looks at the error with more and more masses:
 
 ```{code-cell} python
 # a bend of 0.018 m over the section radius 0.03 m is 0.6 rad per segment
@@ -89,14 +96,19 @@ ax.set_xlabel("masses $n$")
 ax.set_ylabel("error of the center's height");
 ```
 
-One mass is {glue:text}`one_mass:.0f` % off, four masses {glue:text}`four_masses:.0e`.
+With one mass the error is {glue:text}`one_mass:.0f` %, while with four it is already as small as
+{glue:text}`four_masses:.0e`.
 
-A robot known only by its joints, such as the turtle's cranks, is a `JointSpace` model: its
-controllers act on `robot.joint(i)`. A `LinearCoupling` lets one motor drive several joints.
-An `Assembly` mounts parts on a base or on another part's frame, as the hand on the UR5's
-flange. Each part is mounted at a position and a rotation, in the base frame or, with a parent
-site, in the frame of that site of another part, so that it moves with it. The sites of a part are
-those of its own model, with its joints at 0 (as in `SerialChain`):
+There are three more models:
+
+- A `JointSpace` model knows only the joints of the robot and nothing of its shape. The turtle uses
+  it, because its controller acts directly on the cranks with `robot.joint(i)`.
+- A `LinearCoupling` lets one motor move several joints.
+- An `Assembly` mounts parts on a base or on each other, like the hand on the flange of the UR5.
+
+In an assembly, each part has a position and a rotation. They are in the base frame, or in the frame
+of a named site of another part. In that case the part moves together with that site. This puts a
+small gripper with one motor on the tip of an arm with two links:
 
 ```{code-cell} python
 from virtualmodelcontrol.models import Assembly, LinearCoupling
@@ -115,18 +127,19 @@ both = Assembly({  # name: (model, position [m], rotation [rad], parent)
 vmc.Kinematics(both).position([0.0, 0.0, 0.3], "gripper/tip")  # [m]
 ```
 
-The motors of an assembly are those of its parts, stacked in order. A part that nothing drives,
-such as a floating body, gets `models.Passive(nv)` in `assembly.stacked_actuation` (a dict of
-the actuations by part) and adds no motors: [Crawl with a flywheel](crawl.md) builds a crawler
-that way.
+The motors of an assembly are those of its parts, one after the other. If a part has no motors, like
+a body that floats, tell `assembly.stacked_actuation` with `models.Passive(nv)`. It takes a
+dictionary with the actuation of each part. [Crawl with a flywheel](crawl.md) builds a crawling
+robot in this way.
 
-To write a new kind of model, see [Extend the library](extend.md).
+For a robot that doesn't fit any of these models, a new one can be written, as shown in [Extend the
+library](extend.md).
 
 ## Take the soft arm to the robot
 
-The controller of a robot needs nothing from `vmc.sim`. Here a spring takes the tip of the soft arm
-above to a goal; one control period of your control loop is a `step` with the motors' reading, which
-for this arm is the tendons' angles and rates:
+The last step controls the soft arm. A spring pulls its tip to a goal, as usual. On the real robot,
+read the motors at every control period and call `step`. For this arm the motors are those of the
+tendons, so `step` takes their angles and speeds, and returns a torque for each tendon:
 
 ```{code-cell} python
 ctrl = vmc.Mechanism("ctrl")

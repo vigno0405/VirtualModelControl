@@ -7,8 +7,10 @@ keywords: Param, gains, live, change, bounds
 
 # Parameters
 
-In this tutorial we look at the parameters of the soft arm and of a controller, choose which
-ones the compiled controller keeps live, and move a goal while the arm runs.
+A controller is full of numbers: lengths, masses, stiffnesses, goals. Some of them have to change
+while the robot runs, and others should never change. This tutorial looks at the parameters of a
+soft arm and its controller, shows which ones can change and when, and moves a goal while the arm
+follows it.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -17,8 +19,9 @@ import docs_setup
 
 ## Read and change a Param
 
-Every number of a robot or of a controller is a `Param`: a value with a unit, bounds and a
-scope. Here is the rest length of the arm's first segment:
+Every number of a robot or a controller is a `Param`. Besides its value, it has a unit, some bounds,
+and a *scope* that says when it may change. Here is the length at rest of the first segment of the
+arm:
 
 ```{code-cell} python
 import numpy as np
@@ -32,8 +35,8 @@ length = arm.params["seg1.L0"]  # arm.params maps names to Params
 length, length.bounds
 ```
 
-`vmc.Kinematics` evaluates at the current values, so lengthening the first segment moves the tip
-of the straight arm by the same amount:
+A Param is changed by writing its `value`. `vmc.Kinematics` always uses the current values. So if
+the first segment becomes 5 mm longer, the tip of the straight arm moves by 5 mm:
 
 ```{code-cell} python
 kin = vmc.Kinematics(arm)
@@ -46,10 +49,17 @@ length.value = 0.145  # back to the real arm
 
 ## Scopes
 
-The scope says how often a value may change: `fixed` never, `design` with the hardware
-(lengths, masses, transmissions), `episode` between runs (attachment points, directions, joint
-ranges) and `stage` at any control step (stiffnesses, dampings, goals). Each component gives
-its Params their scopes:
+Not all the numbers should change equally often. The length of a segment changes only with the
+hardware, while a goal may change at every instant. This is what the scope is for:
+
+| Scope | When the value may change | Examples |
+| --- | --- | --- |
+| `fixed` | Never | The coupling between the joints of a hand in a grasp |
+| `design` | When the hardware changes | Lengths, masses, transmissions |
+| `episode` | Between one run and the next | Attachment points, directions, ranges of the joints |
+| `stage` | At any control step | Stiffnesses, dampings, goals |
+
+The scopes don't have to be set by hand, because each component already gives them to its Params:
 
 ```{code-cell} python
 goal = vmc.Ref("goal", value=[0.0, 0.0, 0.40])  # a named goal [m]
@@ -63,24 +73,26 @@ system = vmc.VirtualMechanismSystem(arm, ctrl)
 {name: p.scope for name, p in system.params.items() if "ctrl" in name}
 ```
 
-In a system, names read `<mechanism>.<component>.<name>`. The tip's arc parameter belongs to
-the first component that uses the point, `reach`. Gravity compensation shares the robot's own
-`gravity` Param, which keeps the robot's name, `arm.gravity`.
+The names are made of the mechanism, the component and the parameter, as in `ctrl.reach.stiffness`.
+Two of them may be surprising. The position of the tip along the arm, `s`, belongs to `reach`,
+because it is the first component that uses that point. And gravity compensation uses the same
+`gravity` as the robot, so that Param keeps the robot's name, `arm.gravity`.
 
 ## What compile keeps live
 
-`compile` keeps the `stage` Params as live inputs of the compiled function and folds every other
-Param in as a constant, at its current value. Constants make the function faster. To change
-one, change its Param and compile again.
+In a compiled controller, the `stage` Params remain inputs of the function. They are called *live*.
+All the others are written into the function as constants, with the value they have at that moment.
+This makes the function faster, but it also means that changing one of them has no effect until the
+next `compile`.
 
 ```{code-cell} python
 law = vmc.compile(system)
 law.live
 ```
 
-`runtime=` keeps more Params live, by name or by glob pattern. Here, the attachment points that
-the controller's elements name `s`: the tip of `reach`, and the robot's first mass, which gravity
-compensation acts on and which keeps its name in the robot, `arm.m1.s`:
+To make more Params live, name them with `runtime=`. Patterns work too. This one selects all the
+attachment points called `s`. There are two of them, the tip used by `reach` and the position of the
+robot's first mass, `arm.m1.s`, which gravity compensation acts on:
 
 ```{code-cell} python
 vmc.compile(system, runtime=["ctrl.*.s"]).live
@@ -88,10 +100,10 @@ vmc.compile(system, runtime=["ctrl.*.s"]).live
 
 ## Change a value while running
 
-`controller.set` changes live values, all at once, and returns the jump of the controller's
-energy, at the last measured state, so we give the controller one step first. It changes the
-controller's own copy: the `Param` objects keep their values, and a new controller starts from
-those.
+While the robot runs, `controller.set` changes the live values. Several of them can change together,
+and they all take effect at the same instant. `set` also returns how much the energy of the
+controller has jumped, which is useful to know: a large jump means that the robot will feel a kick.
+Since the energy depends on where the robot is, the controller first has to do one step.
 
 ```{code-cell} python
 controller = vmc.VMCController(law)
@@ -107,8 +119,13 @@ stored, jump
 assert abs(jump - stored) < 1e-6 * stored  # doubling K doubles the stored energy
 ```
 
-Doubling the stiffness doubles the energy of the stretched spring, so the jump equals what it
-stored. Goals are live Params too. A plain list on either side of `-` becomes a Param named `ref`:
+The stiffness is doubled, so the energy of the stretched spring doubles too. This is why the jump is
+equal to the energy that was stored before.
+
+Note that `set` changes the values inside this controller only. The `Param` objects stay as they
+were, and a new controller starts again from them.
+
+Goals are live as well. A goal written as a plain list becomes a Param called `ref`:
 
 ```{code-cell} python
 other = vmc.Mechanism("ctrl")
@@ -116,14 +133,15 @@ other.add("reach", vmc.LinearSpring(tip - [0.0, 0.0, 0.40], 600.0))
 list(other.params)
 ```
 
-In a system that is `ctrl.reach.ref`. A goal that changes while running reads better with a
-name of its own, given by `vmc.Ref("goal", ...)` as above: `ctrl.reach.goal`.
+In a system, its full name is `ctrl.reach.ref`. For a goal that will move, it is clearer to give it
+a name with `vmc.Ref("goal", ...)`, as above. Then it is called `ctrl.reach.goal`.
 
 ## Move the goal
 
-The goal swings from side to side while the arm runs. The loop is the one `vmc.sim.run`
-runs (read, step, write, advance; the guard of [Your first controller](first-controller.md#the-loop)
-is left out) with one `set` before each step. The log also records the goal, to draw it below.
+The next example uses all this. The goal moves from side to side while the arm runs. This needs an
+explicit control loop. It does the same as `vmc.sim.run`, except for the
+[guard](first-controller.md#the-loop), which is left out to keep it short. The only new line is the
+`set` before each step. The goal is recorded too, for the plot.
 
 ```{code-cell} python
 controller = vmc.VMCController(law)  # a new controller: 600 N/m again
@@ -140,7 +158,7 @@ for _ in range(round(4.0 / dt)):
     plant.advance(dt)
 ```
 
-We follow the tip and the goal from side to side:
+This is the result, from side to side:
 
 ```{code-cell} python
 rows = log.arrays()
@@ -170,14 +188,15 @@ off = np.abs((paths - rows["goal"])[second])  # the miss along x, y and z
 assert off[:, 2].max() > off[:, 0].max() and off[:, 2].max() > off[:, 1].max()
 ```
 
-The tip follows the goal about {glue:text}`lag:.0f` ms behind and stays within
-{glue:text}`gap:.1f` cm of it. The gap is mostly along $z$: the tip stays short of the goal,
-where the spring balances the arm's own stiffness.
+The tip follows the goal with a delay of about {glue:text}`lag:.0f` ms, and stays within
+{glue:text}`gap:.1f` cm of it. Most of this distance is along $z$, so it doesn't appear in the plot.
+As in [A first controller](first-controller.md), the tip stops a little before the goal, where the
+virtual spring balances the stiffness of the arm.
 
 ## Animate
 
-`viz.animate` calls `draw` at every frame with the logged values of that step, so the goal
-and its spring move with the run.
+To show the moving goal in the video, `viz.animate` takes a function `draw`. It is called at every
+frame, with the values recorded at that step.
 
 ```{code-cell} python
 :tags: [remove-output]

@@ -7,10 +7,10 @@ keywords: hand, pulses, stiction, friction, breakaway
 
 # Slip
 
-In this tutorial we add the `Slip` output stage to a grasp: short torque pulses, a little above
-the torque at which a motor at rest starts to turn, that keep the motors from sticking while the
-hand holds an object. We look at the pulses, see why they are pulses and not a sine, bound the
-energy they add, and check that they leave the grip unchanged on average.
+When a real hand holds an object, its motors hardly move, and friction makes them stick. The fingers
+then don't press with the desired force. In this tutorial short pulses of torque keep the motors
+free, using an output stage called `Slip`. The plots show what the pulses do, how much energy they
+add, and whether they change the grip.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -19,17 +19,17 @@ import docs_setup
 
 ## Why the motors need it
 
-A motor at rest does not turn until its torque exceeds its breakaway torque $F_b$, its static
-friction. While the hand holds an object the motors barely move, so they stick: the force a
-finger presses with is then whatever it was when the motor stopped, give or take $F_b$, and no
-longer what the template asks for. The compensation of [Friction](friction.md) adds a constant
-torque in the direction of the command. For a grasp that is a bias: at rest every finger presses
-harder by that torque over its lever arm.
+A motor at rest starts to turn only if its torque is larger than its breakaway torque $F_b$. During
+a grasp this is a problem. If the motor stops a little too early, the finger keeps pressing with
+whatever force it had at that moment, and the error can be as large as $F_b$.
 
-`Slip` adds pulses instead. During the first 20 ms of every 0.2 s it adds $f F_b$ to each
-motor's torque, during the first 20 ms of the second half it subtracts $f F_b$, and in between it
-adds nothing. Each pulse is large enough to unstick the motor, $f$ = 1.5 by default, and the two
-cancel over a period, so the template's force stays the average.
+[Friction compensation](friction.md) adds a constant torque in the direction of the command. This
+isn't good for a grasp, because the fingers are at rest and would all press too hard.
+
+`Slip` uses pulses instead. Every 0.2 s it gives each motor a short push in one direction and, half
+a period later, one in the other direction. Each pulse lasts 20 ms and has the size $f F_b$, with
+$f$ = 1.5. This is enough to free the motor. Since the two pulses cancel each other, the average
+force stays the one of the template.
 
 ```{code-cell} python
 import numpy as np
@@ -43,9 +43,8 @@ print(hand.breakaway.value)  # [N·m], one per motor
 slip = Slip(hand.breakaway.value)
 ```
 
-The ADAPT hand map assumes 0.045 N·m for all 13 motors, the spread motor included, until each
-is measured. Here is one motor's pulse over its first 4 s, and over two periods once it has
-ramped in:
+The breakaway torque of each motor of the ADAPT hand hasn't been measured yet, so the hand map uses
+0.045 N·m for all 13. Here are the pulses of one motor, during the first 4 s and then in detail:
 
 ```{code-cell} python
 t = np.arange(0.0, 4.0, 1e-4)  # [s]
@@ -59,15 +58,14 @@ ax2.plot(t[late], 1000 * pulse[late])
 ax2.set_xlabel("time [s]");
 ```
 
-The pulses grow linearly over the first 3 s (`ramp`), so that a grasp does not start with a
+In the first 3 s the pulses grow gradually (`ramp` changes this), so the grasp doesn't start with a
 jolt.
 
 ## Why pulses and not a sine
 
-To unstick a motor, the torque must exceed $F_b$, so what matters is the peak. At the same peak, a
-pulse train puts less into the slow motion of the finger than a sine at the same period would.
-Its fundamental, the part at 5 Hz that a finger follows, and its RMS, which heats the motor, are
-smaller:
+Why not a sine wave, which seems gentler? To free a motor, only the maximum of the torque matters.
+With the same maximum, a sine shakes the finger much more. The comparison is between the part at 5
+Hz, which is what the finger follows, and the RMS value, which is what heats the motor:
 
 ```{code-cell} python
 period = 0.2  # [s]
@@ -87,15 +85,14 @@ f_p = 2 * abs(np.mean(pulses * np.exp(-2j * np.pi * t / period)))
 assert abs(f_p - 0.39) < 0.01 and abs(np.sqrt(np.mean(pulses**2)) - 0.45) < 0.01
 ```
 
-So the pulses shake a finger 2.5 times less at 5 Hz than a sine with the same peak, and heat the
-motor less.
+With the pulses the finger shakes 2.5 times less, and the motor stays cooler.
 
 ## The energy they add
 
-The pulses are a torque source outside the template's energy tank. They are bounded, so the
-energy they can put in is too. A torque $\tau$ on a motor whose rotation is damped by $c$ gives it
-the power $\tau \dot\theta - c\dot\theta^2 \le \tau^2/(4c)$, so over one period, two pulses of
-duration $w$,
+The tank of the template doesn't pay for the pulses, so it is important to know how much energy they
+can add. If a torque $\tau$ acts on a motor with the damping $c$, the power it gives is at most
+$\tau \dot\theta - c\dot\theta^2 \le \tau^2/(4c)$. In each period there are two pulses of duration
+$w$, so
 
 $$
 E \le \frac{(f F_b)^2\, 2w}{4c} .
@@ -108,26 +105,26 @@ E = (f * F_b) ** 2 * 2 * w / (4 * c)
 print(f"at most {1000 * E:.1f} mJ per period")
 ```
 
-The damping takes it out again within the period. The pulses do not accumulate.
+This is very little, and the damping removes it within the same period. It doesn't accumulate.
 
 ## A 5 Hz wobble
 
-The pulses repeat at 5 Hz. A light finger held by a soft contact spring can follow them and
-wobble at 5 Hz. More damping on the finger would steady it, but damping fights the pulses
-themselves, which must make the motor move to unstick it. So keep the template's damping low: the
-families have 0.3 N·s/m on the distance to the object. On another system up to about 5 N·s/m
-worked; only a test on your robot tells where its limit is.
+A light finger on a soft spring may follow the pulses and tremble at 5 Hz. More damping would seem
+to help, but damping also works against the pulses, which have to move the motor to be useful. So
+keep the damping of the template low. The families of the library use 0.3 N·s/m on the distance from
+the object. On another system up to about 5 N·s/m worked, but this has to be tried on each robot.
 
 ## Where it goes among the stages
 
-Output stages apply in order. `Slip` comes after the law and after a `TensionFloor` (on robots
-whose tendons only pull and use one; the ADAPT hand does not), and before `TorqueLimit`, so that
-the limit still holds:
+The order of the output stages is important. `Slip` comes after the virtual elements and before the
+`TorqueLimit`, so that the limit is always respected. On robots with tendons that can only pull,
+there may also be a `TensionFloor`, and it goes before `Slip`. The ADAPT hand doesn't need it. The
+order is then:
 
-law, `TensionFloor`, `Slip`, `TorqueLimit`.
+virtual elements, `TensionFloor`, `Slip`, `TorqueLimit`.
 
-On the ADAPT hand, for a grasp, it replaces the friction compensation of
-`adapt.hand_output_stage()`:
+For a grasp with the ADAPT hand, use these two stages in place of `adapt.hand_output_stage()`, which
+contains the friction compensation:
 
 ```{code-cell} python
 stages = [Slip(hand.breakaway.value), TorqueLimit(adapt.HAND_TORQUE_LIMIT)]
@@ -135,9 +132,9 @@ stages = [Slip(hand.breakaway.value), TorqueLimit(adapt.HAND_TORQUE_LIMIT)]
 
 ## A grasp with Slip
 
-The simulated hand has no static friction, so it cannot show the motors unsticking. It can show
-that the pulses leave the grip unchanged on average: the tripod of
-[your first grasp](first-grasp.md), with the stages above.
+The test uses the grasp of [A first grasp](first-grasp.md). The simulated motors don't have static
+friction, so the simulation can't show how they stick and become free. But it can show that the
+pulses don't change the average grip:
 
 ```{code-cell} python
 from delay import Delayed
@@ -188,15 +185,20 @@ glue("slip_mean", mean, display=False)
 glue("slip_ripple", float(force[held].max() - force[held].min()), display=False)
 ```
 
-Once the pulses have ramped in, the force swings over {glue:text}`slip_ripple:.2f` N around a
-mean of {glue:text}`slip_mean:.3f` N, the template's force. This is the worst case: the
-simulated motors have no static friction, so each pulse moves the finger by its full size, and
-the finger even leaves the ball for a moment in every period. On the robot, friction takes up the
-breakaway torque $F_b$ of each pulse, and only the excess, $(f - 1) F_b$, moves the motor. That
-small motion is what keeps the motors from sticking. If the robot's fingers wobble visibly, lower
-$f$.
+Once the pulses have reached their full size, the average force is {glue:text}`slip_mean:.3f` N, the
+one of the template. But the force goes up and down by {glue:text}`slip_ripple:.2f` N, and for a
+moment in each period the finger even leaves the ball.
+
+On the real hand it is much less. In the simulation there is no friction, so the whole pulse moves
+the finger. In reality friction takes away $F_b$, and only the rest, $(f - 1) F_b$, moves the motor
+a little. This small movement is what keeps it from sticking. If the fingers tremble, make $f$
+smaller.
+
+:::{note}
+On the ADAPT hand `Slip` has been used only in simulation so far.
+:::
 
 ## Next
 
-[Phases](phase.md) drives the grasp by hand, and [the families on ADAPT](../examples/grasp-families.md)
-shows what each family can hold.
+- [Phases](phase.md) shows how to control the progress of a grasp.
+- [Grasp families on ADAPT](../examples/grasp-families.md) shows what the hand can hold.

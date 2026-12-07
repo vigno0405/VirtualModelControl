@@ -7,9 +7,13 @@ keywords: gains, optimize, search
 
 # Tuning the damping of a spring
 
-In this tutorial we take a fingertip spring of a given stiffness, choose its damping from the
-finger's mass, search for the best damping with trial runs, and find the damping beyond which the
-control loop turns unstable.
+The stiffness of a spring is usually decided by the task. How much damping does it need? With too
+little, the robot overshoots and oscillates. With too much it is slow, and with far too much the
+whole control loop becomes unstable.
+
+This tutorial takes a spring on a fingertip and answers the question in two ways, first with a
+formula and then by trying. After that it looks for the point where too much damping makes the loop
+unstable.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -18,9 +22,10 @@ import docs_setup
 
 ## The mass the spring moves
 
-A spring pulls the fingertip from its start to a goal. The tip responds according to the mass
-the spring feels along that motion, the effective mass $m = 1 / (u^\top J M^{-1} J^\top u)$.
-Here $M$ is the finger's mass matrix, $J$ the tip's Jacobian and $u$ the direction of motion:
+How the tip moves depends on the mass that the spring has to move. This isn't simply the mass of the
+last phalanx, because the whole finger moves with it. What the spring feels is the *effective mass*
+in the direction of the motion, $m = 1 / (u^\top J M^{-1} J^\top u)$. Here $M$ is the mass matrix of
+the finger, $J$ is the Jacobian of the tip and $u$ the direction:
 
 ```{code-cell} python
 import numpy as np
@@ -45,9 +50,12 @@ print(f"effective mass {1000 * m:.1f} g")
 
 ## Stiffness and damping
 
-The stiffness $K$ sets how fast the tip moves, with the natural frequency $\sqrt{K/m}$, and how
-hard it holds its goal: a push $F$ moves it by $F/K$. The damping $D$ sets the overshoot: the
-critical damping $D_c = 2\sqrt{K m}$ separates a tip that overshoots from one that creeps.
+The finger now behaves like a simple mass on a spring. The stiffness $K$ decides how quickly the tip
+moves, with the natural frequency $\sqrt{K/m}$. It also decides how firmly the tip stays at its
+goal, since a push $F$ moves it by $F/K$.
+
+The damping $D$ decides whether the tip overshoots. The limit between overshooting and arriving
+slowly is the critical damping, $D_c = 2\sqrt{K m}$. The next plot tries a few values around it:
 
 ```{code-cell} python
 K, dt = 100.0, 1 / 500  # [N/m], and the control period [s]
@@ -97,10 +105,12 @@ assert arrival[2.0] > arrival[1.0] > 0  # twice D_c arrives later
 glue("past_c", float(past[1.0]), display=False)
 ```
 
-With $K$ = {glue:text}`K:.0f` N/m and a {glue:text}`m:.1f` g tip, $D_c$ = {glue:text}`D_c:.2f` N·s/m. Below
-it the tip overshoots the goal and rings. At twice $D_c$ it arrives later, without overshooting.
-The formula takes the mass along the motion at the start, and the finger's mass changes as it
-moves, so at $D_c$ itself the tip still goes {glue:text}`past_c:.1f` mm beyond the goal.
+With $K$ = {glue:text}`K:.0f` N/m and a mass of {glue:text}`m:.1f` g, the critical damping is
+$D_c$ = {glue:text}`D_c:.2f` N·s/m. Below this value the tip goes past the goal and oscillates. At twice
+this value it doesn't overshoot, but it arrives later.
+
+The formula is not perfect. It uses the mass at the beginning of the motion, while the mass changes
+as the finger moves. This is why even with $D_c$ the tip goes {glue:text}`past_c:.1f` mm too far.
 
 ```{code-cell} python
 :tags: [remove-output]
@@ -115,19 +125,27 @@ viz.animate(finger, log, "tuning.mp4", plane="yz", invert=True,
 
 ## Search for the damping
 
-The damping above came from a formula. A search finds it from runs instead. We write a cost, the
-distance of the tip to its goal summed over a run, and a searcher picks the dampings to try.
-`Grid`, `Random`, `CMAES`, `ExtremumSeeking` and `Bayes` of `vmc.optimization` all ask for
-candidates and are told their costs. The runs in between are yours, in simulation as here or on a
-robot in your own loop. `opt.tune(searcher, cost, rounds)` is the loop: `rounds` times it asks, runs
-`cost` on each candidate and tells the costs. The grid gives all its points in its first ask, so
-one round is enough; `Bayes` gives its first `initial` candidates together and then one per ask.
-A searcher is made from the bounds of the Params: `Grid(lower, upper, points)`,
-`Bayes(lower, upper, initial=...)` and `Random(lower, upper, size=...)`. `CMAES(start, step, lower,
-upper, size=...)` also takes a starting point and the size of its first steps, and
-`ExtremumSeeking(start, amplitude, gain, ...)` the size of its test moves and a gain. The CMA-ES
-loop below is the same as `tune`, written out. An episode that failed, with a cost that is `inf`
-or NaN, counts as the worst cost so far and is never the best:
+A formula is a good start, but a more complicated controller may not have one. The alternative is a
+search. A *cost* says how good a run was, and an algorithm chooses which values to try. Here the
+cost is the distance between the tip and the goal, summed over the run, so a tip that arrives
+quickly and stays there has a low cost.
+
+`vmc.optimization` has five algorithms, and they all work in the same way. `ask` returns some
+candidates, and after the runs, `tell` gives the algorithm their costs. The runs can be simulations,
+as here, or experiments on the real robot. `opt.tune(searcher, cost, rounds)` repeats this
+automatically. The example tries three of the algorithms:
+
+- `Grid(lower, upper, points)` tries values at regular intervals. One round is enough, because it
+  gives all of them at once.
+- `CMAES(start, step, lower, upper, size=...)` starts from a guess and moves towards the better
+  candidates. For this one the loop is written out, to show what `tune` does.
+- `Bayes(lower, upper, initial=...)` builds a statistical model of the cost (a Gaussian process),
+  and tries the value where it expects the largest improvement. It is the best choice when only a
+  few runs are possible.
+
+The other two are `Random(lower, upper, size=...)`, and
+`ExtremumSeeking(start, amplitude, gain, ...)`, which makes small test movements around the current
+value. If a run fails, return `inf` or NaN as its cost, and it will count as the worst so far.
 
 ```{code-cell} python
 from virtualmodelcontrol import optimization as opt
@@ -176,27 +194,33 @@ assert worst < 0.01, (grid.best_cost, search.best_cost, bayes.best_cost)
 glue("flat", 100 * float(worst), display=False)
 ```
 
-The grid, with {glue:text}`grid_runs` runs, puts the best damping at {glue:text}`grid:.2f` $D_c$, CMA-ES, with
-{glue:text}`runs` runs, at {glue:text}`cma:.2f` $D_c$, and `Bayes`, with {glue:text}`bayes_runs` runs, at
-{glue:text}`bayes:.2f` $D_c$. The cost is flat near its minimum: the three best costs are within
-{glue:text}`flat:.1f` % of each other, so the dampings differ more than the costs do. The
-damping $D_c$ of the formula costs only {glue:text}`critical:.1f` % more than the best. `Bayes`
-fits a Gaussian process to the costs it has seen and asks for the damping where it expects the
-most improvement, so it suits runs that are few and slow.
-When the whole motion can be planned, [Optimizing a virtual mechanism](optimize.md) finds Params
-with gradients. A search is for when a run is all you have. `opt.bounds_of(system.params, names)`
-gives the lower bounds, the upper bounds and the current values of named Params as vectors to
-start from, and `system.params.set_vector(x, names)` sets a candidate back.
+The three algorithms find similar values. The grid says {glue:text}`grid:.2f` $D_c$ after
+{glue:text}`grid_runs` runs, CMA-ES {glue:text}`cma:.2f` $D_c$ after {glue:text}`runs`, and `Bayes`
+{glue:text}`bayes:.2f` $D_c$ after {glue:text}`bayes_runs`. They are not identical because the curve
+is almost flat near its minimum. The three best costs are within {glue:text}`flat:.1f` % of each
+other. And how good was the formula? With $D_c$ the cost is only {glue:text}`critical:.1f` % higher
+than the best.
+
+To search over several Params at once, `opt.bounds_of(system.params, names)` returns their lower
+bounds, upper bounds and current values as vectors, and `system.params.set_vector(x, names)` writes
+a candidate back.
+
+With a good model of the whole motion, a search by trying isn't needed. [Optimizing a virtual
+mechanism](optimize.md) uses the derivatives of the model, and is much more efficient.
 
 ## The loop limits the damping
 
-The controller computes the damper's force from velocities measured at the start of each
-control period, and a real loop applies it about one period later. A damper that is too strong
-then overcorrects at every step: the velocity flips sign and grows. For a sampled loop the
-limit is $D < 2m/\Delta t$, and with one period of delay $D < m/\Delta t$.
+Why not simply use a lot of damping, to be safe? Because the controller is not continuous. It
+measures the velocity at the beginning of each period, and the force it computes stays the same
+until the next one. On a real robot it even arrives about one period late. If the damper is too
+strong, it doesn't just stop the tip but pushes it back, more strongly at every step.
 
-We find the limits by simulation. The plant below applies each command one step late, like the
-plant of [Extend the library](extend.md):
+For a mass $m$ and a control period $\Delta t$, the limit is $D < 2m/\Delta t$. If every command
+arrives one period late, it is $D < m/\Delta t$.
+
+This can be checked in simulation. The damping increases until the finger becomes unstable, with and
+without the delay. The delay comes from the same plant as in [Extend the
+library](extend.md#a-new-plant):
 
 ```{code-cell} python
 class Late:
@@ -252,23 +276,27 @@ glue("late", first["one step late"], display=False)
 glue("sampled", first["sampled"], display=False)
 ```
 
-The sampled loop turns unstable at {glue:text}`sampled:.1f` N·s/m against
-$2m/\Delta t$ = {glue:text}`limit2:.1f`, and the delayed loop at {glue:text}`late:.1f` N·s/m
-against $m/\Delta t$ = {glue:text}`limit:.1f`. Keep the damper well below the limit of your
-loop. A faster loop, or less delay, allows more damping. A real loop usually has more delay
-than one step, so its limit is lower.
+Without the delay the loop becomes unstable at {glue:text}`sampled:.1f` N·s/m, and the formula
+predicted {glue:text}`limit2:.1f`. With the delay it happens at {glue:text}`late:.1f` N·s/m, and the
+prediction was {glue:text}`limit:.1f`.
 
-The runs go unstable above the formulas because the formulas use the mass along the motion at
-the start. The damper pulls on every direction of the tip, and the lightest one, at the pose
-where the tip ends, weighs {glue:text}`m_end:.1f` g. With that mass the limits are
-{glue:text}`limit2_end:.1f` and {glue:text}`limit_end:.1f` N·s/m, which the runs match to
-within the 0.5 N·s/m of the sweep.
+The predictions are a little too low, again because of the mass. The formula uses the mass in the
+direction of the motion at the start, but the damper acts in all directions, until the end. With the
+smallest mass at the final pose, which is {glue:text}`m_end:.1f` g, the limits become
+{glue:text}`limit2_end:.1f` and {glue:text}`limit_end:.1f` N·s/m. These agree with the simulation,
+which tried a value every 0.5 N·s/m.
+
+:::{tip}
+On a real robot, stay well below the limit. The delay of a real loop is usually longer than one
+period, so the limit is lower than here. For more damping, make the loop faster or reduce the delay.
+:::
 
 ## Reading the energies
 
-The compiled controller reports its stored energy and the power of its dampers at any state (the
-[energy tutorial](energy.md) lists what `energy` and `power` return). Along a run, the spring's
-energy should fall as the damper dissipates it:
+There is another way to see whether a controller behaves well, which is to look at its energy. The
+energy stored in the spring should go down, and the damper should be what dissipates it. The
+compiled controller computes both. What `energy` and `power` return is listed in the [energy
+tutorial](energy.md).
 
 ```{code-cell} python
 log = simulate(D_c)
@@ -301,7 +329,8 @@ glue("gone", float(rows["t"].ravel()[np.argmax(V < 0.01 * V[0])]), display=False
 glue("dissipated", float(1000 * dissipated[-1]), display=False)
 ```
 
-The spring starts with {glue:text}`V0:.0f` mJ ($\tfrac12 K d^2$, for the start distance $d$ to
-the goal) and has lost 99 % of it after {glue:text}`gone:.2f` s. The damper dissipates
-{glue:text}`dissipated:.0f` mJ, close to that. The difference is the work of the other forces on
-the finger, gravity and its compensation, which the [energy tutorial](energy.md) accounts for.
+At the beginning the spring contains {glue:text}`V0:.0f` mJ, which is $\tfrac12 K d^2$ for the
+initial distance $d$. After {glue:text}`gone:.2f` s, 99 % of it is gone. The damper has dissipated
+{glue:text}`dissipated:.0f` mJ, almost the same amount. The small difference is the work of the
+other forces on the finger, which are gravity and its compensation. The [energy tutorial](energy.md)
+shows how to account for all of them.

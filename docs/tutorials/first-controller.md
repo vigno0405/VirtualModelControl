@@ -5,11 +5,13 @@ kernelspec:
 keywords: beginner, start, example, reach, goal, simulate
 ---
 
-# Your first controller
+# A first controller
 
-In this tutorial we build a controller for the soft arm and compute the torques it sends at one
-control step. Then we run it on a simulated arm, plot the run and animate it. Install the library
-first, and see [Run the examples](../installation.md#run-the-examples) for where to type the code.
+This tutorial builds a controller for a soft arm. It looks at the torques, runs the controller on a
+simulated arm, and ends with a plot and a video. It needs the library
+[installed](../installation.md), and a place to type the code. A Jupyter notebook is the most
+comfortable one, and [Run the examples](../installation.md#run-the-examples) explains the
+alternatives.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -18,14 +20,10 @@ import docs_setup
 
 ## The robot
 
-`helyx.arm` builds the soft arm of the [soft-arm example](../examples/soft-arm.md): its
-kinematics, its nine tendon motors (three tendons on each of its three segments) and the masses of its segments. A simulator also needs the
-arm's own stiffness and damping, and gravity. `helyx.add_dynamics` adds them.
-
-The string `"145-145-145"` names the geometry: the rest lengths of the three segments in
-millimeters. It is one of three: `"145-145-145"`, `"145-290-290"` and `"290-145-145"`. For other lengths
-give them in meters, as in `helyx.arm(lengths=[0.10, 0.20, 0.20])`. This arm is mounted on its side, with gravity along $-y$; `"145-290-290"` hangs
-from its base and `"290-145-145"` points up.
+The robot is the soft arm of the [soft-arm example](../examples/soft-arm.md). It has three segments,
+and three tendons bend each of them, so there are nine motors. `helyx.arm` contains its kinematics,
+its motors and its masses. This is enough for a controller. The simulation also needs the stiffness
+of the arm itself, its damping and gravity, and `helyx.add_dynamics` adds them.
 
 ```{code-cell} python
 import numpy as np
@@ -37,13 +35,21 @@ arm = helyx.add_dynamics(helyx.arm("145-145-145"))
 list(arm.components)
 ```
 
-`m1` to `m3` are the masses of the three segments, lumped at their middles. The other three
-components are the arm's stiffness, its damping and gravity.
+These are the components of the robot. `m1` to `m3` are the masses of the three segments, each
+concentrated in the middle of its segment. The other three are the stiffness of the arm, its damping
+and gravity.
+
+:::{note}
+The string `"145-145-145"` contains the lengths of the three segments in millimeters. This arm is
+mounted on its side, with gravity along $-y$. Two more are ready: `"145-290-290"` hangs from its
+base, and `"290-145-145"` points up. For an arm with other lengths, give them in meters, as in
+`helyx.arm(lengths=[0.10, 0.20, 0.20])`.
+:::
 
 ## A controller
 
-A spring pulls the tip to a goal, a damper slows the tip down, and gravity compensation cancels
-the weight of the segments.
+Now the virtual elements can be attached. A spring pulls the tip to the goal, a damper slows the tip
+down, and gravity compensation cancels the weight of the segments.
 
 ```{code-cell} python
 goal = np.array([0.08, 0.0, 0.40])  # [m]
@@ -57,16 +63,18 @@ system = vmc.VirtualMechanismSystem(arm, ctrl)  # robot and controller
 controller = vmc.VMCController(vmc.compile(system))
 ```
 
-`arm.point(s=1.0)` is the point at arc fraction `s` along the arm: 0 is its base and 1 is its tip.
+`arm.point(s=1.0)` is a point along the arm, where `s` goes from 0 at the base to 1 at the tip.
+Subtracting the goal from it gives the vector from the goal to the tip, and this is what the spring
+tries to bring to zero.
 
-`VirtualMechanismSystem` pairs the two mechanisms, and `compile` turns the controller's
-elements into one CasADi function of the motor angles and rates.
+In the last two lines, `VirtualMechanismSystem` puts the robot and the controller together, and
+`compile` turns them into one fast function. `VMCController` is the object that calls it.
 
 ## One control step
 
-At every step the controller takes the time, the measured motor angles and the rates, and returns
-the motor torques. Here the arm is at rest and straight, so the torques are those of the spring
-pulling it towards the goal and of the gravity compensation holding up its weight:
+The controller can now be called. At every step the controller receives the time and the measured
+angles and speeds of the motors, and returns the torques. Here the arm is assumed to be straight and
+at rest:
 
 ```{code-cell} python
 meas = vmc.Signals(0.0, motor_position=np.zeros(9),
@@ -74,19 +82,20 @@ meas = vmc.Signals(0.0, motor_position=np.zeros(9),
 controller.step(0.0, meas)["motor_torque"].round(3)  # [N·m]
 ```
 
-`Signals` stamps the measurement with its time, and `step` takes the time of the step: in a loop
-they are the same instant.
+The result is nine torques, one for each motor. A positive torque pulls its tendon and a negative
+one lets it out, so it is normal that some of them are negative. The tendons on one side pull while
+those on the other side give way.
 
-A positive torque pulls its tendon, and a negative one lets it out, so some of the nine torques
-are negative: the tendons on one side pull and those on the other side give way. On the real arm, this call runs at the control rate with
-the measured angles. The next sections let a simulator provide them.
+On the real arm this same call is made at every control cycle, with the measured angles. The time
+appears twice because `Signals` records when the measurement was taken, while `step` wants the time
+of the step. In a simple loop they are the same.
 
 ## The loop
 
-A controller never talks to a robot directly. At every control step the run loop reads the
-measurements from a *plant*, asks the controller for motor torques, writes them back, and lets
-the plant move on by one control period. The plant is a simulator or the real robot. The loop
-and the controller are the same for both.
+A controller never talks to a robot directly. Between them there is a loop, which repeats the same
+actions at every control step. It reads the measurements from the *plant*, asks the controller for
+the torques, sends them to the plant, and waits for the next step. The plant can be a simulator or
+the real robot, and nothing else changes between the two.
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -94,15 +103,14 @@ from schematics import control_loop
 control_loop.figure();
 ```
 
-The guard sends zero torque whenever a measurement is missing or not a finite number. Output
-stages are optional corrections for real hardware, such as friction compensation or a torque
-limit. A simulation does not need them.
-
+The figure shows two more blocks. The guard sends zero torque if a measurement is missing or is not
+a valid number. The output stages are optional corrections that only real hardware needs, such as
+friction compensation or a torque limit.
 
 ## Run
 
-`ModelPlant` simulates the arm from the robot mechanism alone. `run` repeats the loop at
-330 Hz for two seconds and returns a log of every step.
+`ModelPlant` is the simulated arm, and `run` is the loop. It runs at 330 Hz for two seconds. It
+returns a log with everything that happened.
 
 ```{code-cell} python
 plant = vmc.sim.ModelPlant(arm)
@@ -111,15 +119,16 @@ rows = log.arrays()
 sorted(rows)
 ```
 
-Each entry is an array with one row per step: the time `t`, the measured motor angles and rates,
-the configuration `q` and velocity `v` of the arm, the torques sent to the motors
-(`motor_torque`) and the torques the controller asked for before any output stage
-(`law_torque`). [Run logs](run-logs.md) shows what else a run records, and how to save and
-replay it.
+Each of these names is an array with one row per step. `t` is the time, and `motor_position` and
+`motor_velocity` are the measurements. `q` and `v` are the configuration of the arm and its
+velocity. `motor_torque` is what was sent to the motors, and `law_torque` what the controller asked
+for before the output stages, which here is the same. [Run logs](run-logs.md) explains what else can
+be recorded, and how to save a run and replay it.
 
 ## Plot
 
-We follow the tip through the run and look at the torques the controller sent.
+Did the tip reach the goal? The code below computes its position at every step and plots its
+distance from the goal, together with the torques.
 
 ```{code-cell} python
 kin = vmc.Kinematics(arm)
@@ -150,18 +159,21 @@ glue("fast", 1000 * float(t[np.argmax(travel >= 0.9 * travel[-1])]), display=Fal
 glue("slow", float(t[np.nonzero(outside)[0][-1] + 1]), display=False)
 ```
 
-The tip starts {glue:text}`start:.1f` cm from the goal. It covers nine tenths of its way in the
-first {glue:text}`fast:.0f` ms and settles within about {glue:text}`slow:.1f` s, without
-overshooting. It stops {glue:text}`end:.1f` cm short of the goal: gravity
-compensation cancels the arm's weight, but the arm's own stiffness holds it back against the
-virtual spring. A stiffer virtual spring would bring it closer. The torques peak as the spring
-first pulls, then settle to the small values that hold the arm in place.
+The tip starts {glue:text}`start:.1f` cm from the goal. It covers nine tenths of the way in the
+first {glue:text}`fast:.0f` ms, and settles in about {glue:text}`slow:.1f` s without overshooting.
+The torques have a peak when the spring starts to pull, and then they decrease to the small values
+that hold the arm in place.
+
+The tip stops {glue:text}`end:.1f` cm before the goal. This is not an error. The controller cancels
+the weight of the arm but not its own stiffness, which pulls it back towards its straight shape. The
+arm stops where the two springs, the virtual one and the physical one, balance each other. With a
+stiffer virtual spring, the tip stops closer.
 
 ## Animate
 
-`viz.animate` draws the run frame by frame and saves it as a video. `springs` draws the virtual
-spring from the tip to the goal, and `trace` the path of the tip. The arm lies on its side, so
-the drawing shows it from above.
+A video often tells more than a plot. `viz.animate` draws the run and saves it. `springs` also draws
+the virtual spring, and `trace` the path of the tip. Since this arm lies on its side, the view is
+from above.
 
 ```{code-cell} python
 :tags: [remove-output]
@@ -175,10 +187,14 @@ viz.animate(arm, log, "first-controller.mp4", springs=[(1.0, goal)],
 :caption: The soft arm pulled towards the goal (red cross) by a virtual spring.
 ```
 
-The same call writes a GIF or an animated WebP if the file name ends in `.gif` or `.webp`.
+For a GIF or an animated WebP, end the name of the file with `.gif` or `.webp`.
 
 ## Where to go next
 
-[Coordinates](coordinates.md) and [Components](components.md) list what a controller can be made
-of, and [Parameters](parameters.md) shows which of its numbers can change while the arm runs. To
-write a run to a file and replay it, see [Run logs](run-logs.md).
+This is the whole procedure, and every other controller in this documentation follows the same
+steps. To go on:
+
+- [Coordinates](coordinates.md) and [Components](components.md) show what else can be attached, and
+  where.
+- [Parameters](parameters.md) explains which numbers can change while the arm runs.
+- [Run logs](run-logs.md) shows how to save a run and replay it.

@@ -7,8 +7,8 @@ keywords: crawl, gait, locomotion, oscillator
 
 # Turtle: two cranks and a virtual flywheel
 
-In this example we keep the two cranks of a crawling turtle in step with a virtual flywheel,
-and simulate the cranks following it.
+The turtle robot crawls by turning two cranks, and the two have to stay in step. In this example a
+*virtual flywheel* does it, a wheel that exists only in the controller, and that both cranks follow.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -17,15 +17,16 @@ import docs_setup
 
 ## The robot
 
-The turtle crawls on two cranks, left and right, each turned by its own motor. A third motor
-sets the angle of a variable-stiffness actuator (VSA). It is position-controlled and not part
-of this controller. `turtle.robot()` holds only the two crank angles $q$ = (left, right)
-[rad]: it has no geometry and no masses.
+The turtle has a crank on the left and one on the right, each with its own motor. (There is a third
+motor, for an actuator with variable stiffness. It is controlled in position, so it isn't part of
+this controller.) The model `turtle.robot()` contains only the two angles of the cranks, $q$ =
+(left, right), in radians. It has no geometry and no masses.
 
-The controller adds a virtual flywheel, a degree of freedom of the controller with its own
-inertia. A spring and a damper tie each crank to it: the left crank to the flywheel's angle
-$\varphi$, the right crank to $\varphi - \delta$. A speed regulator drives the flywheel
-towards a commanded speed $\bar\omega$, and a constant bias torque acts on both cranks.
+The flywheel has its own angle $\varphi$ and its own inertia, and the controller simulates it while
+it runs. Each crank is connected to it with a spring and a damper. The left crank follows the angle
+$\varphi$, and the right crank follows $\varphi - \delta$, so $\delta$ decides how far behind it is.
+A regulator brings the flywheel to the desired speed $\bar\omega$, and a constant torque can be
+added to both cranks.
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -33,12 +34,12 @@ from schematics import turtle as schematic
 schematic.figure();
 ```
 
-The crank angles follow the gait convention, in which both cranks turn forward at positive
-angles. The right motor is mounted mirrored, so its sign is −1: multiply the raw readings and
-the commands by `turtle.MOTOR_SIGNS` (see [conventions](../concepts/conventions.md)).
+When both angles increase, both cranks turn forward. The right motor is mounted as in a mirror, so
+its sign is −1. On the real robot, multiply both the readings and the commands by
+`turtle.MOTOR_SIGNS` (see [Conventions](../concepts/conventions.md)).
 
-`turtle.controller` takes the controller's parameters as keyword arguments. Their defaults are
-starting values, not tuned:
+The arguments of `turtle.controller` set all the parameters of the controller. The defaults are only
+a starting point, and haven't been tuned:
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -66,10 +67,9 @@ Markdown("\n".join(rows))
 
 ## Simulate the cranks
 
-The template has no dynamics, so we give the cranks an inertia and a viscous friction with two
-library components. Their values are illustrative. They belong to the robot mechanism, which
-`ModelPlant` simulates, while `compile` uses the controller's components only. We ask for a
-faster speed than the default, with the cranks half a turn apart.
+Since the model has no masses, the simulation adds an inertia and some friction to the cranks, with
+values that are only examples. They belong to the robot, so the simulator uses them and the
+controller doesn't. The speed is higher than the default, with half a turn between the two cranks.
 
 ```{code-cell} python
 import numpy as np
@@ -92,8 +92,8 @@ clock = vmc.sim.SimClock(dt=1 / turtle.CONTROL_RATE)
 log = vmc.sim.run(plant, controller, clock, T=8.0, z0=z0)
 ```
 
-`initial_state` starts the flywheel at the left crank's angle, at rest. The log holds the
-flywheel's angle and speed as `z`, next to the crank angles `q`:
+`initial_state` puts the flywheel at the angle of the left crank, with zero speed. The log contains
+the angle and the speed of the flywheel as `z`, and the angles of the cranks as `q`:
 
 ```{code-cell} python
 rows = log.arrays()
@@ -126,18 +126,21 @@ glue("commanded", w, display=False)
 glue("predicted", b * w / (b + 2 * c), display=False)
 ```
 
-The cranks start together. The right crank's spring pulls it back by half a turn. It
-overshoots, swings and settles after about {glue:text}`settled:.1f` s, half a turn behind the
-left one from then on. The flywheel spins up over the ramp, and the left crank follows it so
-closely that their lines overlap. The flywheel settles at {glue:text}`speed:.2f` rad/s, not
-{glue:text}`commanded:.0f`: the cranks' friction $c$ loads it through the springs, and
-$b_v(\bar\omega - \omega) = 2c\,\omega$ gives {glue:text}`predicted:.2f` rad/s.
+At the beginning the two cranks have the same angle. The spring pulls the right one back by half a
+turn. It goes too far, swings a little, and after about {glue:text}`settled:.1f` s it stays half a
+turn behind the left one, as requested. The left crank follows the flywheel so well that the two
+lines coincide.
+
+The flywheel turns at {glue:text}`speed:.2f` rad/s and not at {glue:text}`commanded:.0f`. The reason
+is the friction $c$ of the two cranks, which slows the flywheel down through the springs. The
+regulator and the friction are in equilibrium when $b_v(\bar\omega - \omega) = 2c\,\omega$, and this
+gives {glue:text}`predicted:.2f` rad/s.
 
 ## Animate
 
-The robot has no geometry, so `animate` cannot draw it alone. The `draw` callback draws the
-cranks as bars and the flywheel as a disc with a mark, from each row of the log. `limits` sets
-the view.
+The robot has no geometry, so `animate` doesn't know how to draw it. The function `draw` does it,
+with a bar for each crank and a disc for the flywheel. `limits` chooses the visible part of the
+plane.
 
 ```{code-cell} python
 :tags: [remove-output]
@@ -163,5 +166,5 @@ viz.animate(robot, log, "turtle.mp4", draw=draw,
 :caption: The two cranks follow the virtual flywheel (middle), the right one half a turn behind.
 ```
 
-To see the turtle's cranks crawl in simulation, with a body on the ground, see
-[Crawl with a flywheel](../tutorials/crawl.md).
+Here the cranks turn in the air. In [Crawl with a flywheel](../tutorials/crawl.md) the turtle has a
+body and crawls on the ground.

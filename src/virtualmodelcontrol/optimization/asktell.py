@@ -1,4 +1,4 @@
-"""Gradient-free tuning of Params by ask and tell: you run the episodes, it picks the next."""
+"""Gradient-free tuning of Params by ask and tell: it picks the Params of each episode."""
 
 from __future__ import annotations
 

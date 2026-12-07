@@ -7,9 +7,10 @@ keywords: switch, blend, change, schedule
 
 # Swaps and schedules
 
-In this tutorial we change a controller while it runs without a jump: one set of virtual
-elements is blended into another, and a Param follows values over time. Both run in the
-controller's own step, so they work the same in a simulation and on a robot.
+If a stiff controller is suddenly replaced with a soft one, the torques jump and the robot jerks.
+This tutorial shows two ways to change a controller smoothly while it runs. A *swap* blends one
+controller into another, and a *schedule* moves a parameter through some values over time. Both work
+in the same way in simulation and on a robot.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -18,17 +19,16 @@ import docs_setup
 
 ## The blend
 
-A swap replaces the torques $u_\mathrm{old}$ of the running controller by the torques
-$u_\mathrm{new}$ of another, over a duration $T$:
+During a swap both controllers run, and their torques are mixed. If $u_\mathrm{old}$ are the torques
+of the first and $u_\mathrm{new}$ those of the second, the command over a duration $T$ is
 
 $$
 u = (1 - w)\,u_\mathrm{old} + w\,u_\mathrm{new}, \qquad
 w = 10 s^3 - 15 s^4 + 6 s^5, \quad s = t / T .
 $$
 
-Both controllers run during the blend. The weight is the quintic that goes from 0 to 1 with
-zero first and second derivatives at both ends. So the torque and its first two derivatives are
-continuous at the start and at the end of a swap:
+The weight $w$ goes from 0 to 1, and it starts and ends very gently. Its first and second
+derivatives are zero at both ends, as the plot shows:
 
 ```{code-cell} python
 import numpy as np
@@ -60,19 +60,19 @@ assert max(abs(x) for x in ends) < 1e-12, ends
 assert np.allclose(np.gradient(w, t)[1:-1], dw[1:-1], atol=1e-3)  # the derivatives are w's
 ```
 
-The optimizer of [Optimize](optimize.md) uses the same `blend_weight`, so that it plans what the
-controller executes.
+The optimizer uses the same `blend_weight` when it [plans a swap](optimize.md). In this way it plans
+exactly what the controller will do.
 
 ## A swap on the soft arm
 
-The configuration file of [Experiments in files](configurations.md), `reach.yaml`, has a stiff
-controller and a gentle one, whose spring never pulls with more than 0.5 N. Download it as
-described there, into the folder where you run the code. We run the stiff one towards a goal
-and swap to the gentle one at 1 s, first at once and then blended over 1 s:
+The soft arm shows the difference. The file `reach.yaml` of [Experiments in
+files](configurations.md) contains two controllers, a stiff one and a gentle one that never pulls
+with more than 0.5 N. Download it as explained there. It starts with the stiff controller and
+changes to the gentle one after 1 s. This is done twice, first at once and then over one second:
 
 ```{code-cell} python
 spec = vmc.config.read("reach.yaml")
-del spec["experiment"]["schedule"]  # we swap in code here, not by the file
+del spec["experiment"]["schedule"]  # swapped in code here
 experiment = vmc.config.load(spec)
 stiff, gentle = (experiment.controllers[k] for k in ("ctrl", "gentle"))
 stiff.set({"ctrl.reach.goal": [0.08, 0.0, 0.40]})
@@ -112,23 +112,23 @@ glue("hard", jump["hard"], display=False)
 glue("soft", jump["soft"], display=False)
 ```
 
-Swapped at once, the torques jump by {glue:text}`hard:.2f` N·m between two control steps, at the
-swap. Blended, the largest change between two steps after the start is {glue:text}`soft:.1e` N·m.
+With the immediate change, the torques jump by {glue:text}`hard:.2f` N·m from one step to the next.
+With the blend, the largest change from one step to the next is {glue:text}`soft:.1e` N·m.
 
-`ScheduledController(controller, schedules, swaps)` runs the swaps and the schedules below. Each
-swap is a time [s], the controller to swap to and a duration [s]. On its own,
-`vmc.control.SwapController(controller)` swaps when asked: `swap(other, duration)`. A swap asked
-for during a blend waits for it to end. Both controllers must be compiled for the same robot.
-The controllers' Params keep their own values, so a Param changed with `controller.set` stays
-changed when you swap away and back.
+Here the time of the swap was known in advance, so the code uses
+`ScheduledController(controller, schedules, swaps)`. Each swap has a time, a controller and a
+duration. To decide during the run, use `vmc.control.SwapController(controller)` and call
+`swap(other, duration)` when needed. If a blend is still going on, the new one waits for it to end.
+
+Both controllers must be compiled for the same robot. Each keeps its own values, so a stiffness
+changed with `controller.set` is still the same after swapping away and back.
 
 ## Schedules
 
-A `Schedule` holds the values of one live Param (one that can change at any step, see
-[Parameters](parameters.md#what-compile-keeps-live)) over time, as points: a time [s] from the
-start of the run and a value. Between points the value moves in a straight line (`linear`) or jumps at
-each point and holds (`step`). Before the first point the Param keeps its own value. After the
-last point it holds the last value:
+A `Schedule` describes how one parameter changes over time. The parameter has to be
+[live](parameters.md#what-compile-keeps-live). A schedule is a list of points, each with a time from
+the start of the run and a value. Between two points the value moves in a straight line (`linear`)
+or stays constant and then jumps (`step`). After the last point it doesn't change any more:
 
 ```{code-cell} python
 from virtualmodelcontrol.control import Schedule
@@ -148,14 +148,11 @@ ax.set_ylabel("stiffness [N/m]")
 ax.legend(loc="lower right", fontsize=18);
 ```
 
-`value` gives None before the first point, where the schedule leaves the Param alone. A
-schedule sets its Param on every controller that has it live, through `controller.set`. So a
-schedule of a Param that is not live fails when the controller is built, not in the middle of
-a run. The `reset` of the `ScheduledController` starts a run again from the controller's own
-values.
+Before the first point the schedule does nothing, and the parameter keeps its own value. This is why
+both curves start at 0.5 s.
 
-Attached to a controller, a schedule moves its Param as the run goes. Here the stiffness of the
-spring falls from 300 to 100 N/m between 0.5 s and 1.5 s:
+To use a schedule, give it to a `ScheduledController`. Here the stiffness decreases from 300 to 100
+N/m between 0.5 s and 1.5 s:
 
 ```{code-cell} python
 fall = Schedule("ctrl.reach.stiffness", [(0.5, 300.0), (1.5, 100.0)])
@@ -170,5 +167,9 @@ stiff.live_params()["ctrl.reach.stiffness"]  # where the schedule left it
 assert abs(float(stiff.live_params()["ctrl.reach.stiffness"]) - 100.0) < 1e-9
 ```
 
-The same swaps and schedules are the `swap` and `schedule` entries of a configuration
-([Experiments in files](configurations.md)).
+If the parameter is not live, the error comes immediately when the controller is built, and not in
+the middle of a run. After `reset` on the `ScheduledController`, a new run starts from the original
+values.
+
+Swaps and schedules can also be written in a [configuration
+file](configurations.md#change-values-on-a-schedule).

@@ -4,27 +4,31 @@ keywords: pip, conda, ROS, update, upgrade, Windows, macOS, Linux
 
 # Installation
 
-The library needs Python 3.10 or newer and runs on Linux, macOS and Windows. pip installs
-everything it uses: numpy, SciPy, CasADi, matplotlib, imageio-ffmpeg (to write videos) and
-PyYAML.
+The library runs on Linux, macOS and Windows, and needs Python 3.10 or newer. There is nothing to
+compile, because pip installs it together with everything it uses.
 
 ## With pip
 
+In an existing Python environment, one command is enough:
+
 ```bash
 pip install virtualmodelcontrol
+```
+
+Then check that it works. This should print the version that was installed:
+
+```bash
 python -c "import virtualmodelcontrol as vmc; print(vmc.__version__)"
 ```
 
-The second line prints the installed version.
-
-On a recent Ubuntu or Debian (Ubuntu 24.04, for example), pip refuses to install into the system
-Python and stops with `error: externally-managed-environment`. That is not a fault of the library:
-use the virtual environment of the next section.
+If pip stops with `error: externally-managed-environment`, it belongs to the Python of the system,
+which recent versions of Ubuntu and Debian protect. Create an environment as explained below, and
+install the library there.
 
 ## In a virtual environment
 
-A virtual environment keeps the library and its dependencies apart from the rest of your
-system. On Linux and macOS:
+A virtual environment is a folder with its own Python packages, separate from the rest of the
+system. On Linux and macOS it is created like this:
 
 ```bash
 python3 -m venv ~/venvs/vmc
@@ -32,14 +36,14 @@ python3 -m venv ~/venvs/vmc
 ~/venvs/vmc/bin/python -c "import virtualmodelcontrol as vmc; print(vmc.__version__)"
 ```
 
-On Ubuntu (22.04 and 24.04 alike), `python3 -m venv` needs the `python3-venv` package. Install
-it once:
+On Ubuntu the first line may fail because the `python3-venv` package is missing. Install it once,
+and try again:
 
 ```bash
 sudo apt install python3-venv
 ```
 
-On Windows, in PowerShell:
+On Windows, use PowerShell:
 
 ```powershell
 py -m venv $HOME\venvs\vmc
@@ -49,6 +53,8 @@ py -m venv $HOME\venvs\vmc
 
 ## With conda
 
+With conda, let conda install Python, and let pip install the library:
+
 ```bash
 conda create -n vmc -c conda-forge --override-channels python=3.12 -y
 conda activate vmc
@@ -56,29 +62,26 @@ pip install virtualmodelcontrol
 python -c "import virtualmodelcontrol as vmc; print(vmc.__version__)"
 ```
 
-conda installs Python, and pip installs the library and everything it uses into the environment.
-The channel is conda-forge on purpose. On a new installation, conda's default channels refuse to
-create an environment (`CondaToSNonInteractiveError`) until you accept Anaconda's terms of
-service. conda-forge asks for nothing. If ROS 2 is sourced in your shell, set the environment up
-as shown in the next section.
+The conda-forge channel is used because the default channels of a new conda installation first
+require accepting Anaconda's terms of service, and otherwise stop with
+`CondaToSNonInteractiveError`.
 
 ## With ROS 2 in the same shell
 
-The library never needs ROS. If ROS 2 is sourced in your shell, though, `PYTHONPATH` points at
-ROS's own Python packages. pip then takes them for installed: it prints an error about their
-dependencies, such as `generate-parameter-library-py requires jinja2`, although the library itself
-is installed (`Successfully installed ...` follows). The error is confusing, and it is avoidable. They also come first on
-the import path, so they can shadow the versions in your environment. Unset `PYTHONPATH` for the
-commands that install or run the library:
+The library doesn't need ROS. But if the terminal loads ROS 2, for example from `.bashrc`, the
+variable `PYTHONPATH` points to ROS's own Python packages, and this causes two problems. Python may
+import ROS's version of a package instead of the one in the environment. And pip may print an error
+about unrelated packages, such as `generate-parameter-library-py requires jinja2`, even though the
+library was installed correctly.
+
+To avoid both, clear `PYTHONPATH` when installing or running the library:
 
 ```bash
 env -u PYTHONPATH ~/venvs/vmc/bin/pip install virtualmodelcontrol
 env -u PYTHONPATH ~/venvs/vmc/bin/python -c "import virtualmodelcontrol as vmc; print(vmc.__version__)"
 ```
 
-In a conda environment, empty `PYTHONPATH` for the environment once, before you first activate
-it. conda gives ROS's value back when you leave the environment. Each time you enter it, conda
-prints a warning about overwriting `PYTHONPATH`: that warning is the empty value taking effect.
+With conda this can be done once for the whole environment, before activating it for the first time:
 
 ```bash
 conda create -n vmc -c conda-forge --override-channels python=3.12 -y
@@ -87,39 +90,33 @@ conda activate vmc
 pip install virtualmodelcontrol
 ```
 
+From then on, conda prints a warning about overwriting `PYTHONPATH` when the environment is
+activated. This is intended, and ROS's value comes back when the environment is deactivated.
+
 ## The development version
 
-Between releases, the newest code is on the `main` branch on GitHub. pip installs it directly:
+The newest code is on the `main` branch on GitHub, and can be installed directly:
 
 ```bash
 pip install --upgrade "git+https://github.com/vigno0405/VirtualModelControl.git"
 ```
 
-This documentation describes that version. If `main` has changes that no release has, the
-[changelog](development/changelog.md) lists them under "Unreleased".
+This documentation always describes that version. When `main` contains something that has not been
+released yet, it is listed in the [changelog](development/changelog.md) under "Unreleased".
 
 ## Update
 
-An installed copy does not update by itself. Run the line that matches how you installed it.
-From PyPI, the latest release:
+The library doesn't update by itself. For an installation from PyPI, this gets the latest release:
 
 ```bash
 pip install --upgrade virtualmodelcontrol
 ```
 
-From GitHub, the newest `main`:
+For an installation from GitHub, repeat the command of the previous section. pip reinstalls the
+library only if `main` has changed.
 
-```bash
-pip install --upgrade "git+https://github.com/vigno0405/VirtualModelControl.git"
-```
-
-Every commit on `main` has its own version number, such as `1.2.3.dev3+g1a2b3c4d5`, so pip
-notices a newer commit and reinstalls. The output then ends with
-`Successfully installed virtualmodelcontrol-...`. If nothing changed on `main`, pip lists the
-dependencies as already satisfied and installs nothing.
-
-From a clone of the repository installed with `pip install -e .`, pull: the change is live at
-once. Reinstall only when the dependencies changed.
+For a clone installed with `pip install -e .`, pull the new code. The second command is needed only
+when the dependencies have changed, but it does no harm:
 
 ```bash
 cd VirtualModelControl
@@ -129,15 +126,33 @@ pip install -e .
 
 ## A fixed version
 
-An experiment should always run the same code. Pin the version, and move the pin on purpose:
+In an experiment, the code should stay the same from one day to the next. Install an exact version,
+and change it only on purpose:
 
 ```bash
-pip install "virtualmodelcontrol==2.5.1"
+pip install "virtualmodelcontrol==2.5.2"
 ```
 
-In a `requirements.txt` file, write `virtualmodelcontrol==2.5.1`. In a conda `environment.yml`,
-list it under `pip:`. `pip show virtualmodelcontrol` tells you which version you have, and the
-[changelog](development/changelog.md) what changed between versions.
+In a `requirements.txt` file, write `virtualmodelcontrol==2.5.2`. In a conda `environment.yml`, list
+the same line under `pip:`. `pip show virtualmodelcontrol` prints the installed version. The
+[changelog](development/changelog.md) says what changed between one version and the next.
+
+## What pip installs
+
+None of these has to be installed by hand. The list is useful when the library is combined with
+other packages:
+
+| Package | Version | What it is used for |
+| --- | --- | --- |
+| [numpy](https://numpy.org) | 1.26 or newer, including 2.x | Arrays |
+| [CasADi](https://web.casadi.org) | 3.6 or newer | The models, their derivatives and the compiled controllers |
+| [SciPy](https://scipy.org) | 1.11 or newer | Rotations, and fitting parameters and grasps |
+| [matplotlib](https://matplotlib.org) | 3.8 or newer | Figures and animations |
+| [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) | 0.5 or newer | MP4 videos |
+| [PyYAML](https://pyyaml.org) | 6 or newer | Configuration files |
+
+[PyTorch](https://pytorch.org) 2.0 or newer is optional. It is needed only to [export a model as
+PyTorch code](tutorials/outside.md), and is installed with `pip install virtualmodelcontrol[torch]`.
 
 ## Uninstall
 
@@ -147,11 +162,17 @@ pip uninstall virtualmodelcontrol
 
 ## Run the examples
 
-The tutorials are notebooks: each page is a sequence of code cells that you run in order, in a
-Jupyter notebook, in IPython, or pasted into one script. In a notebook or IPython, a cell shows the
-value of its last line. In a script, wrap what you want to see in `print(...)`, and end a plot with
-`plt.show()` or `plt.savefig("figure.png")`. Videos (`vmc.viz.animate`) are written to the folder
-you run from, and any video player opens them. The numbers that the text quotes (a distance, a
-time, an error) are computed by cells that the page does not show, from the variables of the code
-that it does show: to check one, print the same quantity from those variables. Run the code
-with the environment's Python (for the venv above, `~/venvs/vmc/bin/python`).
+Every tutorial and example is a sequence of pieces of code to run in order. They can be copied into
+a Jupyter notebook, into IPython, or one after the other into a script. Use the Python of the
+environment where the library is installed, which for the virtual environment above is
+`~/venvs/vmc/bin/python`.
+
+In a notebook or in IPython, the value of the last line is shown automatically. In a script, use
+`print(...)` for a value, and `plt.show()` or `plt.savefig("figure.png")` for a plot. Videos are
+saved in the current folder.
+
+Sometimes the text mentions a number, such as a distance or a time, that doesn't appear in the code.
+These numbers are computed from the same variables in hidden pieces of code, so they can always be
+computed again and compared.
+
+If something goes wrong, have a look at [Troubleshooting](troubleshooting.md).

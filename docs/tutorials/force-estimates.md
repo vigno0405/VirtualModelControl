@@ -7,9 +7,11 @@ keywords: sensor, measure, observer
 
 # Estimate a contact force
 
-In this tutorial the fingertip presses a table with a chosen force and nothing measures it: we
-estimate it from the controller's command and a model of the robot, follow it while the finger
-moves, and read the compliance of an object from it.
+A load cell on every fingertip is expensive, and often there is no space for it. But the torques
+sent to the motors are known, and there is a model of the robot. Together they give the force of a
+contact. This tutorial uses such an estimate to press on a table with a chosen force. It shows what
+happens when the model is wrong, how to estimate the force while the finger moves, and how to find
+out how soft an object is.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -26,9 +28,10 @@ from virtualmodelcontrol.robots import adapt
 
 ## The finger and the table
 
-They are those of [Track a contact force](force.md): a plane 6 cm below the finger's base, a hard
-spring of $10^4$ N/m, and a spring of 100 N/m pulling the tip to a goal that the law moves until the
-force is 2 N. In the code below the law is told an estimate, never the table's force:
+The finger and the table are the same as in [Track a contact force](force.md). The table is 6 cm
+from the base of the finger, and a spring of 100 N/m pulls the fingertip to a goal. The law moves
+this goal until the force is 2 N. The difference is that now the law doesn't know the real force of
+the table, only the estimate:
 
 ```{code-cell} python
 k = 1e4  # [N/m], a hard table
@@ -51,10 +54,12 @@ kin = vmc.Kinematics(finger)
 
 ## Without a force sensor
 
-A load cell is not always there. The controller knows what it commands, and a model knows what
-the arm's own stiffness and weight hold. The rest of the balance is the contact. `ContactForce`
-computes it, for the controller's Params as they are at its last step. The plant has the table,
-so the model it uses is a second finger without one. The law is told the estimate:
+When the finger is at rest, all the forces on it must balance. The controller knows what its motors
+do. The model knows how much of it is needed to carry the weight and to bend the stiff parts of the
+robot. What is left must be the contact. `ContactForce` does this calculation.
+
+Note that it needs a model of the robot *alone*. The simulated finger includes the table, so the
+estimate uses a second finger without it:
 
 ```{code-cell} python
 from virtualmodelcontrol.estimation import ContactForce
@@ -83,8 +88,8 @@ def blind(model, steps=3000):
 exact = blind(adapt.add_dynamics(adapt.finger()))
 ```
 
-An estimate is as good as its model. We run it again with the finger's last phalanx 15 g in the
-model and 25 g in the plant:
+The estimate can only be as good as the model. The next test uses a wrong model. In the second run,
+the last phalanx weighs 15 g in the model while in reality it weighs 25 g:
 
 ```{code-cell} python
 light = adapt.add_dynamics(adapt.finger())
@@ -117,21 +122,24 @@ glue("blind_wrong", float(bad), display=False)
 glue("blind_told", float(told), display=False)
 ```
 
-With the exact model the table's force settles at {glue:text}`blind_exact:.2f` N. With the wrong
-one the law believes it holds {glue:text}`blind_told:.2f` N, and the table feels
-{glue:text}`blind_wrong:.2f` N: the model's error goes straight into the force. A load cell
-closes this loop, because what it tells the law is the true force. It is the same call with the
-cell's reading in place of the estimate.
+With the correct model the force on the table settles at {glue:text}`blind_exact:.2f` N. With the
+wrong one the law thinks that it has reached {glue:text}`blind_told:.2f` N, but the table feels
+{glue:text}`blind_wrong:.2f` N. Any error of the model goes directly into the force.
+
+A load cell doesn't have this problem. The code is the same, and its reading goes to the law instead
+of the estimate.
 
 ## While it moves
 
-`ContactForce` assumes the robot is at rest, and so it is wrong while the finger lands on the
-table. A `MomentumObserver` has no such assumption. It works from the robot's momentum
-$M(q)\dot q$ and what the model says would change it, so it needs no acceleration. What
-the model does not explain it takes for a force from outside. Its estimate follows the true force
-like a low-pass filter of bandwidth `gain` [1/s]: the higher, the faster, and the more noise it
-lets through. Like `ContactForce`, it takes the model of the finger without the table. Its
-arguments are the system, the step between calls [s], the `gain`, and that model:
+`ContactForce` assumes that the robot is at rest. While the finger is still moving towards the
+table, its answer is wrong. For this case there is the `MomentumObserver`. It follows the momentum
+of the robot, $M(q)\dot q$, and compares it with what the model predicts. If the momentum changes in
+a way that the model can't explain, there must be a force from outside. It doesn't need the
+acceleration, which is always difficult to measure.
+
+The observer reacts like a low-pass filter, and `gain` [1/s] says how quickly. With a high gain it
+is fast, but it lets more noise through. As before, it takes the model of the finger without the
+table:
 
 ```{code-cell} python
 from virtualmodelcontrol.estimation import ContactForce, MomentumObserver
@@ -192,23 +200,27 @@ glue("rest_error", error(rest), display=False)
 glue("flow_error", error(flow), display=False)
 ```
 
-Before the finger arrives, the estimate at rest already reads {glue:text}`rest_start:.1f` N: it
-sees the controller pulling and takes the finger to be held. The observer starts from no
-force and follows the true one a little late, by about $1/\text{gain}$ = 3 ms. In the first
-0.2 s its error is on average {glue:text}`flow_error:.2f` N, against {glue:text}`rest_error:.2f` N
-at rest. Once the finger rests, all three agree.
+Before the finger arrives, the first estimate already says {glue:text}`rest_start:.1f` N. It sees
+that the controller is pulling, and since it assumes that the finger is at rest, it concludes that
+something must be holding it. The observer starts from zero, and follows the real force with a delay
+of about $1/\text{gain}$, which is 3 ms.
+
+In the first 0.2 s, the average error of the observer is {glue:text}`flow_error:.2f` N, and that of
+the first estimate {glue:text}`rest_error:.2f` N. Once the finger has stopped, they agree.
 
 ## An object's compliance
 
-How soft is the object the finger touches? Press it at a gentle setting of the controller's
-stiffness, then at stiffer ones. The tip sinks a little further and pushes a little harder, and
-the ratio of the two changes, the distance over the force, is the object's compliance in m/N.
-Both are known without a sensor on the object: the tip's position from the joint angles, and
-the force from `ContactForce`. `object_compliance` takes the median of the samples of each
-setting and gives that ratio.
+The force also shows how soft an object is. Press it gently, and then a little harder. The fingertip
+goes deeper and the force increases. The first change divided by the second is the *compliance* of
+the object, in m/N. A soft object has a high compliance.
 
-Here three objects of stiffness 4000, 1000 and 250 N/m are pressed 1.5 cm in by the spring of
-the controller, at 50 N/m first and then at 100 and 200 N/m:
+This doesn't need any sensor on the object. The position of the fingertip comes from the joint
+angles, and the force from `ContactForce`. `object_compliance` then does the calculation. It uses
+the median of many samples, so a few bad ones don't matter.
+
+The example has three objects, of 4000, 1000 and 250 N/m. A spring of 50 N/m presses on each of them
+first, and then springs of 100 and 200 N/m. The goal of the spring is always 1.5 cm inside the
+object:
 
 ```{code-cell} python
 from virtualmodelcontrol.estimation import ContactForce, object_compliance
@@ -256,9 +268,11 @@ glue("worst_compliance", float(max(abs(np.array(v) * s / 1e3 - 1).max()
      display=False)
 ```
 
-Each line gives the object's true compliance, $1/k$, then the estimates from the two stiffer
-settings. With the exact model of the finger they agree to rounding error (the largest difference is
-{glue:text}`worst_compliance:.0e` %).
+Each line shows the real compliance of the object, $1/k$, and the two estimates. They agree, with a
+difference of at most {glue:text}`worst_compliance:.0e` %, because here the model of the finger is
+exact.
+
+What if the model is wrong? The same test can be done with the phalanx that is 10 g too light:
 
 ```{code-cell} python
 lighter = adapt.add_dynamics(adapt.finger())
@@ -273,24 +287,27 @@ glue("wrong_model", float(off), display=False)
 assert abs(off - 1.0) < 0.03
 ```
 
-A model that is wrong by a constant, here a last phalanx 10 g too light, moves the forces of both
-settings by the same amount, and the difference does not see it: the same object of 1.00 mm/N
-gives {glue:text}`wrong_model:.2f` mm/N.
+For this object the correct value is 1.00 mm/N, and the result is {glue:text}`wrong_model:.2f` mm/N.
+The result is still good. The error of the model is the same when the finger presses gently and when
+it presses harder, so it disappears in the difference.
 
 ## What the calls need
 
-- `ContactForce(controller, site, normal=None, robot=None)` estimates the force from the
-  controller's command and the model of the robot. Call it with the controller. `robot` is the
-  model of the arm alone, without the surroundings: it gives the arm's own stiffness and weight,
-  which the command balances first. The transmission, with its efficiency, is the system's.
-  The estimate uses the torques the controller's law asks for, before any output stage, and
-  leaves velocities out. A Param that acts only on a virtual state does not change the force at
-  once, so `ForceTracking` finds no direction for it and leaves it where it is.
-- `MomentumObserver(system, dt, gain, robot=None)` takes the system, the time between calls
-  [s], the bandwidth `gain` [1/s] and, as `ContactForce` does, the model without the surroundings.
-  Call `observer(q, v, u, t)` once per step with the configuration, the velocity and the torques
-  just sent, then `observer.force(site, normal)` for the force at a site.
-- `object_compliance(position, force, baseline_position, baseline_force)` takes samples (rows of
-  three) of the tip's position [m] and force [N] at a stiff setting and, after them, the same at a
-  gentle one. It returns the compliance [m/N]: the distance between the medians of the positions
-  over the difference between the medians of the forces.
+**`ContactForce(controller, site, normal=None, robot=None)`** gives the force at rest. It is called
+with the controller, after each step.
+
+- `robot` is the model of the robot without its surroundings.
+- It uses the torques that the virtual elements ask for, before the output stages, and it ignores
+  the velocities.
+- The efficiency of the transmission is the one of the system.
+- Together with `ForceTracking`, a Param that acts only on a virtual state doesn't change the force
+  immediately. The law can't find a direction for it, and leaves it as it is.
+
+**`MomentumObserver(system, dt, gain, robot=None)`** gives the force also during a motion. `dt` is
+the time between two calls [s]. Call `observer(q, v, u, t)` once per step, with the configuration,
+the velocity and the last torques sent. Then `observer.force(site, normal)` returns the force at a
+point.
+
+**`object_compliance(position, force, baseline_position, baseline_force)`** takes the positions [m]
+and the forces [N] recorded with the harder press, and then those recorded with the gentle one. Each
+is an array with one sample per row. It returns the compliance in m/N.

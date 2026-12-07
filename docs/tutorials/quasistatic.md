@@ -7,11 +7,14 @@ keywords: gains, MPC, model predictive control, retune
 
 # Quasi-static tuning
 
-In this tutorial a running controller is tuned again ten times a second. A spring with a force
-cap pulls the tip of the soft arm, and the arm's own stiffness stops the tip short of the target.
-We predict the path the arm takes to rest, leaving out its inertia, tune where the spring pulls
-so that the tip rests on the target, and then tune it again while the arm moves, inside a tank
-that pays for every change. [Quasi-static tuning](../concepts/quasistatic.md) explains the idea.
+In [Optimizing a virtual mechanism](optimize.md) the motion was planned in advance. This tutorial
+optimizes the controller while the robot moves, ten times per second.
+
+The example is a familiar problem. A spring pulls the tip of a soft arm to a target, but the
+stiffness of the arm keeps it from arriving. It computes where the spring should pull, so that the
+tip stops exactly on the target. To be fast enough, it ignores the inertia of the arm. To be safe,
+every change has to be paid from a tank of energy. The idea is explained in [Quasi-static
+tuning](../concepts/quasistatic.md), among the concepts.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -20,10 +23,9 @@ import docs_setup
 
 ## The arm and its spring
 
-The arm is the Helyx soft arm of the [soft-arm example](../examples/soft-arm.md), on its side.
-A tanh spring pulls the tip towards a pull point, with at most 10 N. The pull point is a `Param`
-with `scope="stage"`, so a running controller can move it. A damper on the tip and the gravity
-compensation complete the controller:
+The robot is the soft arm of the [soft-arm example](../examples/soft-arm.md), which lies on its
+side. The spring pulls the tip towards a *pull point*, with at most 10 N. The pull point is a
+`Param` with `scope="stage"`, so it can move while the controller runs:
 
 ```{code-cell} python
 import time
@@ -50,7 +52,7 @@ law = vmc.compile(system)
 GOAL = "ctrl.pull.goal"
 ```
 
-A run puts the pull point somewhere and lets the arm move for a while:
+The first run is without any tuning. The pull point is on the target:
 
 ```{code-cell} python
 DT = 1 / 330  # [s] the control period
@@ -83,17 +85,19 @@ assert plain > 5.0
 glue("plain", float(plain), display=False)
 ```
 
-Pulling at the target leaves the tip {glue:text}`plain:.1f` mm short: at rest the spring's pull
-balances the arm's stiffness, and it takes a stretched spring to do that.
+The tip stops {glue:text}`plain:.1f` mm before the target. To hold the arm in place the spring has
+to pull, and it can pull only if it is stretched.
 
 ## The path to rest
 
-`QuasiStatic` predicts the path of the closed loop from a configuration, leaving the arm's
-inertia out. At each node the forces balance: the arm's stiffness and damping, gravity, and the
-controller's torques, the tip damper's included. The velocity at a node is the step from the
-node before, divided by the time between them, so the path is the implicit Euler method,
-stable for any step. After the last node one more node, a step ten times the horizon long,
-lands where the arm settles. Here the path has 16 nodes over 1.5 s:
+A better result needs a prediction of where the arm will go. `QuasiStatic` computes its path from
+the current configuration to the point where it stops. It leaves out the inertia, and assumes that
+at every moment all the forces balance: the stiffness and the damping of the arm, gravity, and the
+controller. This makes the problem much easier.
+
+The path has a certain number of nodes, here 16 over 1.5 s. After them there is one more node, very
+far in the future, which is the place where the arm comes to rest. The plot compares the prediction
+with the simulation:
 
 ```{code-cell} python
 problem = opt.Problem(system, solver="ipopt-exact")
@@ -129,16 +133,16 @@ glue("path_ms", 1e3 * seconds, display=False)
 glue("path_iters", plan.iterations, display=False)
 ```
 
-The path is at most {glue:text}`along:.0f` mm from the simulation, early on, when the tip moves
-fastest and its inertia counts. Where the arm settles does not depend on inertia: the rest node
-is {glue:text}`at_rest:.3f` mm from the simulation's end. A solve takes
-{glue:text}`path_ms:.0f` ms ({glue:text}`path_iters` iterations).
+During the motion the prediction is up to {glue:text}`along:.0f` mm wrong. This is at the beginning,
+when the arm moves fast and its inertia matters. But the final position doesn't depend on the
+inertia, and there the difference is only {glue:text}`at_rest:.3f` mm. This is the important part.
+Solving the problem takes {glue:text}`path_ms:.0f` ms ({glue:text}`path_iters` iterations).
 
 ## Where to pull
 
-To tune the pull point, name it in `steps`: it becomes an unknown with one value for the whole
-path, applied at its start. A `Cost` at the rest node asks the tip to rest on the target, and
-`Change` asks the pull point to move little from where it is now:
+Now the optimizer can move the pull point. `steps` names it, and the other terms describe the task.
+A `Cost` on the last node asks the tip to stop on the target. `Change` asks to move the pull point
+as little as possible from where it is:
 
 ```{code-cell} python
 problem = opt.Problem(system, solver="ipopt-exact")
@@ -163,19 +167,22 @@ glue("beyond", 1e3 * float(np.linalg.norm(tuned.steps[GOAL][0] - target)),
      display=False)
 ```
 
-The tuned pull point lies {glue:text}`beyond:.0f` mm past the target, and the tip rests
-{glue:text}`missed:.2f` mm from it. A `Cost` counts each node of its window by the time between
-nodes, the last by half, so on the rest node alone it is the squared distance times 0.05 s here:
-weigh it against `Change` accordingly. `Change` only picks among answers that reach equally
-well, so keep its weight small.
+The optimizer puts the pull point {glue:text}`beyond:.0f` mm beyond the target, and now the tip
+stops {glue:text}`missed:.2f` mm from it.
+
+In the choice of the two weights, note that a `Cost` is multiplied by the time between the nodes. On
+the last node alone, here this is 0.05 s. Keep the weight of `Change` small. It should only decide
+between solutions that are equally good.
 
 ## Tuning while it runs
 
-`Retuner` solves the same problem again and again, from the measured configuration, and sets
-the answer on the running controller through `controller.set`. Inside a `vmc.control.Tank`, the
-tank pays for each change of the controller's energy, and `TankBudget` keeps each answer within
-what the tank holds, so the tank pays it whole. The program is built once; the target is a
-parameter, read at every solve. Here the target moves at 3 s:
+A `Retuner` solves this problem again and again, each time from the measured configuration, and
+writes the result into the running controller. It is called ten times per second.
+
+Every time the pull point moves, the energy of the spring changes. The controller is inside a
+[tank](energy.md#limit-changes-with-a-tank), which pays for these changes. `TankBudget` tells the
+optimizer how much the tank contains, so it never asks for more. In the middle of the run, after 3
+s, the target moves:
 
 ```{code-cell} python
 problem.add(opt.TankBudget(1.0))
@@ -241,33 +248,34 @@ assert lag > 2 * at_6
 glue("lag", float(lag), display=False)
 ```
 
-The tip is {glue:text}`at_3:.1f` mm from the first target at 3 s and
-{glue:text}`at_6:.1f` mm from the second at 6 s. A solve takes {glue:text}`solve_mean:.0f` ms on
-average and {glue:text}`solve_max:.0f` ms at most, on one core. With a tank of 0.3 J the tank
-runs dry, the tuning waits for the dampers to refill it, and the tip is still
-{glue:text}`lag:.0f` mm from the second target at 6 s: the tank keeps the loop passive, however
-the tuning asks.
+After 3 s the tip is {glue:text}`at_3:.1f` mm from the first target, and after 6 s it is
+{glue:text}`at_6:.1f` mm from the second. Each solve took {glue:text}`solve_mean:.0f` ms on average,
+and at most {glue:text}`solve_max:.0f` ms.
+
+The plot also shows a smaller tank, of 0.3 J. The tank becomes empty, and the tuning has to wait
+until the dampers refill it. After 6 s the tip is still {glue:text}`lag:.0f` mm from the second
+target. The motion is slower, but the energy stays under control whatever the optimizer asks for.
 
 ## Good to know
 
-- **One value for the path.** Each Param in `steps` takes one value, applied at the start of the
-  path, and `Result.steps` gives it as one row. `result.apply(controller)` sets it.
-- **Damping.** Without inertia the velocity comes from the damping: every coordinate needs some,
-  the robot's own or the controller's dampers. The build checks it at `q0` and says so.
-- **The rest node.** `rest` sets its step, a multiple of the horizon (10 by default), and
-  `rest=None` leaves it out. A long step from the path's end lands in the rest pose of the basin
-  the path is in; with several rest poses the solver keeps the one near its start, the path's
-  end. It does not check that the rest is stable.
-- **When the path is right.** The path is the motion when damping, not inertia, sets the speed.
-  Fast motions and light damping are further off along the way, but not at rest; tuning again
-  at every step corrects what inertia adds.
-- **Solvers.** Each solve starts from the last answer. `"ipopt-exact"` is robust. `"sqp"` can be
-  faster; on CasADi 3.8.2 a problem with a `TankBudget` needs
-  `options={"convexify_strategy": "regularize"}` with it. A solve that does not converge is not
-  applied, and `tuner.applied` says so.
-- **In a thread.** `start` and `poll` do what `step` does in a thread, so a control loop goes on
-  while a solve runs; `busy` says whether one is running, and `reset` drops it.
-- **Limits.** A controller with virtual states is not supported. The controller's time at a node
-  is the node's time.
+- **When is the prediction good?** When the damping decides how fast the robot moves, and not the
+  inertia. If the robot is fast or has little damping, the path is less accurate, but the final
+  position is still correct. Since the problem is solved again at every step, the errors are
+  corrected along the way.
+- **Every coordinate needs damping.** Without inertia, only the damping determines the velocity.
+  Every coordinate needs some, from the robot or from the controller. If it is missing, there is an
+  error when the problem is built.
+- **The last node.** By default it is ten times the duration of the path in the future, and `rest`
+  changes this, or leaves it out with `rest=None`. If the arm can stop in several places, the result
+  is the one close to the end of the path. Whether that position is stable isn't checked.
+- **One value for the whole path.** Each Param in `steps` has a single value, applied at the
+  beginning. It is in `Result.steps`.
+- **If a solve fails**, its result isn't applied, and `tuner.applied` is false. `"ipopt-exact"` is
+  the most reliable solver. `"sqp"` can be faster, but with CasADi 3.8.2 and a `TankBudget` it needs
+  `options={"convexify_strategy": "regularize"}`.
+- **If a solve takes longer than the control period**, run it in a thread. Use `start` and `poll`
+  instead of `step`. `busy` says if a solve is running, and `reset` discards it.
+- **Virtual states are not supported.**
 
-To plan one motion offline, with its inertia, see [Optimizing a virtual mechanism](optimize.md).
+To plan a single motion in advance, including the inertia, see [Optimizing a virtual
+mechanism](optimize.md).

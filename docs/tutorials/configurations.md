@@ -7,8 +7,10 @@ keywords: YAML, config, configuration
 
 # Experiments in files
 
-In this tutorial we write an experiment on the soft arm as a YAML file, run it, let its goal and
-its controller change on a schedule, and save it back with a new stiffness.
+With many experiments, it is easier to keep each one in a file than in a script. A file can be read
+at a glance, changed in one number, and kept next to the results. This tutorial describes an
+experiment with the soft arm in a YAML file and runs it. Then the goal and the controller change
+during the run, and the experiment is saved again with a new stiffness.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -17,31 +19,40 @@ import docs_setup
 
 ## The file
 
-A configuration file describes an experiment in a few sections. `robot` names a robot template
-and its arguments. `coordinates` names coordinates that the controllers share. `controller`
-lists the virtual elements: each names its registered `type`, the `coordinate` it acts on and
-its gains. This one is like the controller of [your first controller](first-controller.md), with
-another goal:
+A file has a few sections. `robot` says which robot to build and with which arguments. `coordinates`
+gives a name to the coordinates used below. `controller` lists the virtual elements, and for each
+one it says its `type`, the `coordinate` it acts on, and its values. This controller is like the one
+of [A first controller](first-controller.md), with another goal:
 
 ```{literalinclude} reach.yaml
 :language: yaml
 :end-before: swaps:
 ```
 
-A coordinate is a name from `coordinates`, or a mapping of one kind to its arguments, written as
-in Python, for instance `point` (`{s: 1.0}`, a site's name, or `{at, s, offset}`), `joint` (an index, a list,
-or `{start, stop}`), `ref` (a live reference with its `name` and `value`), `difference`,
-`projection` (`{of, direction}`), `norm`, `slice` (`{of, index}`), `stack`, `plane_distance`,
-`sphere_distance` and `state` (the full list is at the end of this page). A plain list in a difference is a live reference named `ref`,
-as `tip - [0.1, 0.0, 0.40]` is in Python.
+A coordinate can be a name from the section `coordinates`, or a direct description. The description
+has its kind and then its arguments, as in Python. These are the most common ones:
+
+- `point` is a point of the robot: `{s: 1.0}`, the name of a site, or `{at, s, offset}`.
+- `joint` is an index, a list of indices, or `{start, stop}`.
+- `ref` is a goal that can move while the robot runs, with its `name` and `value`.
+- `difference`, `norm`, `projection` (`{of, direction}`), `slice` (`{of, index}`) and `stack`
+  combine other coordinates.
+- `plane_distance` and `sphere_distance` are distances from a surface.
+- `state` is a virtual state of the controller.
+
+The full list is [at the end of this page](#what-a-file-can-name). A plain list in a difference
+becomes a goal called `ref`, exactly like `tip - [0.1, 0.0, 0.40]` in Python.
 
 ## Run it
 
-The file is [reach.yaml](https://github.com/vigno0405/VirtualModelControl/blob/main/docs/tutorials/reach.yaml): download it into the folder where you run the code.
-It also has the sections `swaps` and `experiment`, shown below; the order of the sections does not
-matter. `vmc.config.load` reads the file and builds the robot from its template, the controllers
-and the plant. `run` runs the experiment from its start and returns the log. With `run` settings
-in the file, it also saves the log, as [Run logs](run-logs.md) shows:
+Download
+[reach.yaml](https://github.com/vigno0405/VirtualModelControl/blob/main/docs/tutorials/reach.yaml)
+into the folder where the code runs. It contains two more sections, `swaps` and `experiment`,
+explained below. The order of the sections doesn't matter.
+
+`vmc.config.load` reads the file and builds everything: the robot, the controllers and the plant.
+`run` then runs the experiment from the beginning and returns the log. If the file has a `run`
+setting, the log is also saved, as shown in [Run logs](run-logs.md).
 
 ```{code-cell} python
 import numpy as np
@@ -53,33 +64,34 @@ rows = experiment.run().arrays()
 sorted(rows)
 ```
 
-`experiment.robot`, `experiment.mechanism` and `experiment.controller` are the objects the file
-describes, the same ones [your first controller](first-controller.md) builds in Python. So the
-other tutorials apply to them unchanged.
+The result consists of normal objects of the library. `experiment.robot`, `experiment.mechanism` and
+`experiment.controller` are the same as those built in Python, so everything in the other tutorials
+works with them too.
 
 ## Change values on a schedule
 
-The `experiment` section says how to run it: the plant (here a simulation with the arm's own
-stiffness, damping and gravity from `helyx.add_dynamics`), the control rate [Hz], the duration
-[s] and a schedule. An `output` list adds output stages to the controller, such as the real
-arm's pretension `{type: helyx.output_stage}`. This file has none:
+The section `experiment` says how to run. This one has a simulated arm (with its own stiffness,
+damping and gravity, from `helyx.add_dynamics`), the control rate in Hz, the duration in seconds,
+and a schedule. Real hardware also needs a list called `output`, with the output stages. For this
+arm it would contain its pretension, `{type: helyx.output_stage}`.
 
 ```{literalinclude} reach.yaml
 :language: yaml
 :start-at: "experiment:"
 ```
 
-A schedule entry moves one live Param through its `points`: pairs of a time [s] from the start
-and a value. The Param is named as in `controller.set` ([Parameters](parameters.md)): the mechanism, the
-element and the Param, so `ctrl.reach.goal` is the goal of the element `reach` of the
-`controller` section (a swap's mechanism is named by its key, as `gentle`). Between
-points the value moves in a straight line, or jumps with `interpolation: step`. Before the first
-point the Param keeps its own value, and after the last it holds the last one. Here the goal
-waits half a second, then walks to one side and to the other.
+The first entry of the schedule moves the goal. It names the parameter as in `controller.set`
+([Parameters](parameters.md)), so `ctrl.reach.goal` is the goal of the element `reach`. Then it
+lists some `points`, each with a time in seconds and a value. Between two points the value moves in
+a straight line, or jumps with `interpolation: step`. Before the first point the parameter keeps its
+original value, and after the last point it stays there. Here the goal waits for half a second, and
+then walks to one side and to the other.
 
-A `swap` entry blends to another controller over its `duration`, with the quintic blend of
-`vmc.control.SwapController`. `swaps` lists the controllers to swap to, each named by its key and
-with the same elements as `controller`:
+The second entry is a `swap`. It replaces the controller with another one, gradually, over its
+`duration`. The other controllers are listed in the section `swaps`, each with a name, and they must
+have the same elements as the first one. Behind the scenes this uses `vmc.control.SwapController`.
+To schedule a parameter of one of these controllers, use its name instead of `ctrl`, which here is
+`gentle`.
 
 ```{literalinclude} reach.yaml
 :language: yaml
@@ -87,8 +99,8 @@ with the same elements as `controller`:
 :end-before: "experiment:"
 ```
 
-The gentle controller's spring pulls the tip towards the middle with a force of at most 0.5 N
-on each axis. We follow the tip and the goal along $x$ and $z$:
+The gentle controller pulls the tip towards the middle with at most 0.5 N along each axis. The plot
+shows the tip along $x$ and $z$. The gray band is the swap:
 
 ```{code-cell} python
 from virtualmodelcontrol.control import Schedule
@@ -152,11 +164,13 @@ for name, values in again.arrays().items():
     assert np.array_equal(values, rows[name]), name
 ```
 
-The tip follows the walking goal within {glue:text}`gap:.1f` cm along $x$. Along $z$ it stays
-above the goal, held by the arm's own stiffness, as in
-[your first controller](first-controller.md). From 4 s the gentle controller takes over within a
-second. Its spring brings the tip back to the middle along $x$, but with 0.5 N it cannot shorten
-the arm: the tip ends {glue:text}`z_end:.1f` cm above its goal.
+While the goal walks, the tip follows it within {glue:text}`gap:.1f` cm along $x$. Along $z$ it
+stays above the goal, because the arm resists being bent and shortened, as in [A first
+controller](first-controller.md).
+
+At 4 s the gentle controller starts to take over, and after one second it is alone. It brings the
+tip back to the middle along $x$. But 0.5 N are not enough to shorten the arm, so along $z$ the tip
+stops {glue:text}`z_end:.1f` cm above the goal.
 
 ```{code-cell} python
 :tags: [remove-output]
@@ -175,8 +189,9 @@ viz.animate(experiment.robot, rows, "configurations.mp4", draw=draw,
 
 ## Save it back
 
-`save` writes the configuration with the current values of the controllers' Params, so a value
-changed in Python reaches the file. Here the spring gets twice the stiffness:
+Suppose that a few trials in Python have given a better value. `save` writes the experiment to a new
+file, with the current values. This doubles the stiffness of the spring, saves, and loads the new
+file to check:
 
 ```{code-cell} python
 experiment.mechanism.components["reach"].stiffness.value = 600.0  # [N/m]
@@ -196,18 +211,21 @@ float(gap)
 assert gap < first_gap, "the stiffer spring does not follow closer: rewrite the text"
 ```
 
-The stiffer spring follows the goal more closely. `save` writes the file anew, without the
-comments of the original. It saves the robot as its template call. `controller.set` changes
-only the running controller's own copy of a value ([Parameters](parameters.md)), so only the
-values of the Params themselves reach the file.
+With the stiffer spring the tip follows the goal more closely, as expected.
+
+:::{note}
+`save` writes a new file, without the comments of the original. It saves the values of the Params,
+like the one changed here. A value changed with `controller.set` exists only inside the running
+controller, and doesn't reach the file.
+:::
 
 ## A grasp
 
-A `grasp` section takes the place of `controller`: it names the family, the hand map and the
-object of a grasp template ([your first grasp](first-grasp.md)), the options of
-`vmc.grasp.compile` such as `vf2`, and the time the phase takes. The plant's `object` puts the
-object on the simulated hand, a stiff one-sided spring on each site of the hand map. The file is
-{download}`grasp.yaml`:
+A [grasp](first-grasp.md) can be described in the same way. Instead of `controller` there is a
+section `grasp`, with the family of the grasp, the hand, the object and the time it takes to close.
+It also accepts the options of `vmc.grasp.compile`, such as `vf2`. In the plant, `object` puts the
+object in the simulated hand. It is simulated as a stiff spring at each point of contact, which can
+only push. This file is {download}`grasp.yaml`:
 
 ```{literalinclude} grasp.yaml
 :language: yaml
@@ -222,9 +240,9 @@ for site in grasp.template.sites:
           f"presses {pressing[f'object.{site}']['force'][0]:.2f} N")
 ```
 
-The log holds the phase, the gates and the force each contact spring promises. Each pad presses
-a little below its promise, as in [your first grasp](first-grasp.md): the ball gives a fraction
-of a millimeter.
+For each fingertip, the output shows the force that the template promises and the force that the
+fingertip really applies. The second is always a little smaller, because the ball gives way by a
+fraction of a millimeter. [A first grasp](first-grasp.md) explains this in more detail.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -235,9 +253,9 @@ for site in grasp.template.sites:
 
 ## What a file can name
 
-Every name in a file comes from the library's registry, so a project adds its own robots,
-elements or coordinate kinds by registering them ([Extend the library](extend.md)). These are
-the library's own:
+All the names in a file come from a registry in the library. Registered robots, elements and
+coordinates can be used in a file too, as shown in [Extend the library](extend.md). These are the
+names that are already there:
 
 ```{code-cell} python
 :tags: [remove-input]

@@ -7,10 +7,17 @@ keywords: hardware, motors, loop, rate, plant, safety
 
 # Real-time runs
 
-A controller runs the same way on a robot and in a simulation: `vmc.sim.run` reads the plant,
-asks the controller for torques, writes them, and waits for the next step. This page has two
-parts: how to connect a robot and run on it, and how to test a controller in simulation first.
-Read Part 2 before the first run on a robot.
+This page is about connecting a controller to a real robot. Very little changes compared with a
+simulation, because the same loop reads the robot, asks the controller for the torques and sends
+them. But on a real robot readings arrive late, programs slow down, and mistakes can break things.
+
+Part 1 connects a robot and runs on it. Part 2 tests a controller in simulation, including what
+happens when something goes wrong.
+
+:::{warning}
+Read the whole page, and in particular [Before the first run](#before-the-first-run), before sending
+a torque to a real robot.
+:::
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -21,9 +28,10 @@ import docs_setup
 
 ### Describe the robot and the controller
 
-A real robot needs no dynamics in the library: the robot itself is the plant. The robot's
-mechanism holds its kinematics, its motors and the masses that gravity compensation uses. The
-hardware profile holds the motors' order, signs and units:
+A real robot doesn't need a model of its stiffness or its damping, because the robot itself takes
+the place of the simulator. It needs only the kinematics, the motors, and the masses for gravity
+compensation. It also needs a *hardware profile*, which contains the order of the motors, their
+signs and their units:
 
 ```{code-cell} python
 import numpy as np
@@ -43,13 +51,17 @@ system = vmc.VirtualMechanismSystem(arm, ctrl)
 controller = vmc.VMCController(vmc.compile(system))
 ```
 
-### Wrap your driver in a plant
+### Wrap the driver in a plant
 
-The library does not talk to motors. A plant is a small object between the library and your
-driver (a thread that keeps the last readings, a serial port, anything). It has three members: `t`, the
-time now [s]; `read()`, which returns `motor_position` [rad] and `motor_velocity` [rad/s] with
-the time of the reading; and `write(cmd)`, which sends `cmd["motor_torque"]` [N·m]. The profile
-does the unit conversions:
+The library doesn't talk to the motors. This is the job of the driver of the robot, and only a small
+object between the two has to be written, called the plant. It has three members:
+
+- `t` is the current time [s].
+- `read()` returns the angles [rad] and the speeds [rad/s] of the motors, with the time of the
+  reading.
+- `write(cmd)` sends the torques in `cmd["motor_torque"]` [N·m].
+
+The profile converts the units:
 
 ```{code-cell} python
 class Plant:
@@ -70,15 +82,15 @@ class Plant:
         self.driver.write(profile.bus_torques(cmd["motor_torque"]))
 
     def close(self):
-        self.driver.write(np.zeros(9))  # no torque when we stop
+        self.driver.write(np.zeros(9))  # no torque at the end
 ```
 
-`driver` is yours. So that this page runs without a robot, a simulated arm stands in for it and
-answers like the motors:
+`driver` is the object that talks to the motors. To run this page without a robot, the next class
+behaves like the motors but has a simulated arm inside:
 
 ```{code-cell} python
 class Driver:
-    """Stands in for your driver: a simulated arm, in degrees."""
+    """Stands in for a real driver: a simulated arm, in degrees."""
 
     def __init__(self):
         arm = helyx.add_dynamics(helyx.arm("145-290-290"))
@@ -99,17 +111,17 @@ class Driver:
 
 ### Run
 
-`WallClock` runs the loop on the computer's clock. On the robot, it is:
+For the real robot, nothing else has to be written. `WallClock` follows the clock of the computer:
 
 ```python
 clock = vmc.sim.WallClock(dt=1 / 330, stale=0.05)  # [s]
-# `driver` is your own object, as in the Plant above
+# `driver` talks to the motors, as in the Plant above
 log = vmc.sim.run(Plant(driver), controller, clock, T=10.0)
 ```
 
-`T=None` runs until Ctrl-C.
+With `T=None`, it runs until Ctrl-C.
 
-Here the clock takes its `now` and `sleep` from the stand-in, so nothing waits for real:
+On this page the time comes from the simulated arm instead, so that nothing has to wait:
 
 ```{code-cell} python
 driver = Driver()
@@ -127,16 +139,19 @@ assert log.info["steps"] == 330 and log.info["overruns"] == 0
 glue("rate", log.info["rate"], display=False)
 ```
 
-The loop also checks every reading. The controller gets the time it really is, not a nominal
-$k\,\Delta t$, so its virtual states integrate over the measured step. The run took
-{glue:text}`rate:.0f` steps per second, as asked. `log` holds the signals and `dt`, the measured
-length of each step. `log.info` counts the `overruns` (steps longer than the period), the
-`stale` readings the loop refused as too old and the `guard_trips` (readings missing or not
-numbers). A refused reading means zero torque for that step.
+`log.info` says how the run went, and should be checked every time:
 
-A run that goes on for hours would keep every step in memory. With `window` [s], `run` keeps
-only the last seconds of the log (up to a quarter more, until it trims), and `log.info["steps"]`
-still counts every step. `log.crop(t_min, t_max)` takes a part of any log:
+- `rate` is the number of steps per second. Here it is {glue:text}`rate:.0f`, as requested.
+- `overruns` counts the steps that took longer than they should.
+- `stale` counts the readings that were refused because they were too old.
+- `guard_trips` counts the readings that were missing or were not valid numbers.
+
+When a reading is refused, the robot receives zero torque for that step. The log also contains `dt`,
+the real duration of each step. The controller always uses the measured time and not the nominal
+one, so a step that takes longer doesn't confuse it.
+
+A run that lasts for hours shouldn't be kept in memory as a whole. `window` keeps only the last
+seconds. To take a part out of any log, use `log.crop(t_min, t_max)`:
 
 ```{code-cell} python
 driver = Driver()
@@ -155,9 +170,11 @@ assert abs(kept[-1] - 989 / 330) < 1e-9 and 160 <= len(last.arrays()["t"]) <= 16
 glue("kept", len(kept), display=False)
 ```
 
-The log holds {glue:text}`kept` of the 990 steps, the last second or so, and nothing older.
+Of the 990 steps, {glue:text}`kept` are kept. This is slightly more than one second, because the log
+is trimmed only every now and then. `log.info["steps"]` still counts all of them.
 
-`run` does not close the plant: do it yourself, with `try` and `finally`:
+One more thing: `run` doesn't close the plant when it ends. Do it with `try` and `finally`, so that
+the motors are switched off even if there is an error:
 
 ```python
 plant = Plant(driver)
@@ -167,9 +184,10 @@ finally:
     plant.close()  # a real plant stops its motors
 ```
 
-### Your own loop
+### An existing loop
 
-If your robot already has a loop that talks to its driver, skip `run` and call the controller in it:
+Some robots already have a control loop. Then `run` isn't needed, and the loop can call the
+controller directly:
 
 ```python
 controller.reset(plant.t, plant.read())
@@ -180,37 +198,41 @@ while running:
 
 ### Before the first run
 
-Nothing touches a real robot without its owner's go-ahead. Check, in order:
+:::{warning}
+Never run anything on a robot without the agreement of the person who is responsible for it. The
+library can't guarantee that a controller is safe.
+:::
 
-1. **The same controller in simulation first** (Part 2): same file, same rate; look at the
-   torques and the energies ([Run logs](run-logs.md)).
-2. **Signs and units.** Move the robot by hand with the torque off and watch `motor_position`
-   and `motor_velocity` change as the model says.
-3. **A run that writes nothing.** Make `write` do nothing and look at `log.info`: the readings
-   should be fresh and the rate should hold.
-4. **Low gains, then more.** A small stiffness, a damping that holds, a goal close to where the
-   robot is. Change gains live with `controller.set`, never by editing the file mid-run.
-5. **Limits.** Joint-limit springs, an output stage with a `TorqueLimit` for the first runs, a
-   goal inside the workspace. No torque limit applies unless you ask for one:
-   `vmc.VMCController(compiled, [vmc.control.output.TorqueLimit(0.5)])` clips every command to
-   ±0.5 N·m.
-6. **Stale and missing data.** Set `stale` to a few periods, and read `stale` and `guard_trips`
-   at the end of every run.
-7. **A way out.** Your driver stops the motors when the loop stops writing (a watchdog) and on
-   exit, and someone is within reach of the power switch. The last torque stays on the motors
-   until something changes it.
-8. **The first step.** The controller starts from the robot's current state; its first torques
-   should be small, before you raise the gains.
+The recommended steps are these, in this order:
+
+1. **Run the same controller in simulation**, as explained in Part 2, with the same rate. Look at
+   the torques and at the energies ([Run logs](run-logs.md)).
+2. **Check the signs and the units.** With the torque off, move the robot by hand, and check that
+   `motor_position` and `motor_velocity` change as the model says. A wrong sign turns a spring into
+   something that pushes away.
+3. **Run without sending anything.** Make `write` do nothing, and look at `log.info`. The rate
+   should be right, and there should be no old readings.
+4. **Limit the torques.** Nothing limits them by default. With
+   `vmc.VMCController(compiled, [vmc.control.output.TorqueLimit(0.5)])` no motor ever receives more
+   than 0.5 N·m. Also add springs that keep the joints within their range, and choose a goal that
+   the robot can reach.
+5. **Prepare a way to stop.** The motors keep the last torque until something changes it. So the
+   driver has to switch them off when it exits, and also when the loop stops sending commands (this
+   is called a watchdog). Keep somebody close to the power switch.
+6. **Decide when a reading is too old.** Set `stale` to a few control periods.
+7. **Start gently.** Use a low stiffness, enough damping, and a goal close to where the robot is.
+   The first torques should be small.
+8. **Then increase the gains**, a little at a time, with `controller.set`. After each run, check
+   `stale` and `guard_trips`.
 
 ## Part 2: In simulation
 
-This part continues Part 1: it uses the `arm`, `system` and `controller` that Part 1 built.
+This part continues with the `arm`, the `system` and the `controller` of Part 1.
 
 ### The same controller on a simulated arm
 
-For a simulation the arm also needs its own stiffness, damping and gravity, which
-`helyx.add_dynamics` adds. `ModelPlant` is the plant that integrates them, and `SimClock` steps
-simulated time:
+The simulation also needs the stiffness of the arm, its damping and gravity, which
+`helyx.add_dynamics` adds. `ModelPlant` is then the plant, and `SimClock` the clock:
 
 ```{code-cell} python
 helyx.add_dynamics(arm)  # adds them to this arm, and returns it
@@ -219,25 +241,25 @@ sim = vmc.sim.run(plant, controller, vmc.sim.SimClock(1 / 330), T=3.0)
 sim.arrays()["motor_torque"].shape
 ```
 
-Nothing else changes: the same `controller` and the same `run`. The simulation is the place to
-choose gains and to read the energies ([Parameters](parameters.md), [Energy](energy.md)).
+The controller and the function `run` are the same as before. The simulation is the right place to
+choose the [parameters](parameters.md) and to look at the [energies](energy.md).
 
 ### A faster simulation
 
-`vmc.sim.rollout` simulates the same closed loop in one compiled call, without the plant and the
-loop in Python. Its rows are those of `run`:
+For many simulations, for example to try different values, `vmc.sim.rollout` is faster. It computes
+the whole run in one compiled call, and returns the same signals:
 
 ```{code-cell} python
 r = vmc.sim.rollout(system, np.zeros(9), T=3.0, dt=1 / 330)
 float(np.abs(r["q"] - sim.arrays()["q"]).max())  # [m]
 ```
 
-The `integrator` argument of `rollout` chooses how the robot is integrated between control
-steps: `"implicit"` (the default, stable for stiff robots such as the soft arm), `"rk4"` for
-robots that are not stiff, and `"cvodes"` (CasADi's integrator) when accuracy matters more than
-speed. The `p` argument takes a CasADi symbol for the controller's live Params, so that the
-result can be differentiated with respect to them. For SciPy, `vmc.sim.ode(system)` is the
-closed loop in continuous time: a function `f(t, x)` for `solve_ivp`:
+`integrator` chooses how the robot is integrated. The default, `"implicit"`, is stable also for
+stiff robots like the soft arm. `"rk4"` is for robots that are not stiff, and `"cvodes"` is for when
+the accuracy matters more than the speed. If `p` is a CasADi symbol, the result can also be
+differentiated with respect to the live Params.
+
+`vmc.sim.ode(system)` returns the equations in continuous time, to use with SciPy:
 
 ```{code-cell} python
 from scipy.integrate import solve_ivp
@@ -254,14 +276,15 @@ glue("cont", float(np.abs(sol.y[:9, -1] - r["q"][330]).max()), display=False)
 assert float(np.abs(r["q"] - sim.arrays()["q"]).max()) < 1e-10
 ```
 
-The rollout differs from `run` by {glue:text}`same:.0e` m, rounding error. The continuous-time
-solution differs from the sampled loop by {glue:text}`cont:.0e` m after a second, the effect of
-sampling the controller at 330 Hz.
+The rollout and `run` differ by {glue:text}`same:.0e` m, which is only rounding. The solution in
+continuous time differs by {glue:text}`cont:.0e` m after one second. This is the effect of computing
+the torques 330 times per second and not continuously.
 
 ### The real-time loop under faults
 
-The loop also has to survive a robot that is late or silent. To see how, we run it on a simulated
-arm with faults to switch on. A fake clock makes every run repeat:
+What happens if the robot is late, or stops answering? It is better to find out in simulation. The
+next classes are a simulated arm with some faults that can be switched on, and a controller that
+sometimes takes too long:
 
 ```{code-cell} python
 dt = 1 / 330  # [s]
@@ -310,9 +333,10 @@ def go(plant, ctrl, T=0.5, stale=0.05):
     return vmc.sim.run(plant, ctrl, clock, T)
 ```
 
-**A late step.** Three steps take 20 ms instead of 3 ms. The loop does not hurry the next steps to catch
-up: that would give the controller a burst of steps shorter than the period. It starts again
-from the moment the late step ended, counts it, and warns once at the end:
+**A step takes too long.** Suppose that the computer is busy, and three steps take 20 ms instead of
+3 ms. The loop doesn't try to catch up with a series of very short steps, because this could disturb
+the controller. It continues from the moment when the long step ended. It counts these steps, and
+gives a warning at the end:
 
 ```{code-cell} python
 import warnings
@@ -345,12 +369,12 @@ glue("late", 1000 * float(steps.max()), display=False)
 glue("nominal", 1000 * dt, display=False)
 ```
 
-The late steps last {glue:text}`late:.0f` ms against {glue:text}`nominal:.1f` ms, and no step is
-shorter than the period.
+The long steps take {glue:text}`late:.0f` ms instead of {glue:text}`nominal:.1f` ms, and no step is
+shorter than it should be.
 
-**An old reading.** Over a network or a serial line, a reading can arrive late. With `stale=0.05` the
-loop refuses a reading more than 50 ms older than the plant's clock and sends zero torque. Here
-every reading is 80 ms old:
+**A reading is old.** Over a network or a serial line, the readings can arrive late. With
+`stale=0.05`, the loop refuses the readings that are more than 50 ms old, and sends zero torque.
+Here all of them are 80 ms old:
 
 ```{code-cell} python
 plant = Faulty(lag=0.08)
@@ -358,11 +382,11 @@ old = go(plant, Slow(plant), T=0.2)
 old.info["stale"], bool(old.arrays()["motor_torque"].any())
 ```
 
-The first number counts the readings refused as stale, one per step here. The second is `False`:
-not one torque was sent.
+All the readings were refused, one per step. The second value is `False`, which means that no torque
+was ever sent.
 
-**A missing reading.** A reading that is missing or not a finite number trips the guard: zero
-torque, and the trip is counted. Here the velocities are NaN between 0.2 s and 0.3 s:
+**A reading is missing.** If a reading is missing or is not a valid number, the guard sends zero
+torque. Here the velocities are lost between 0.2 s and 0.3 s:
 
 ```{code-cell} python
 plant = Faulty(blind=(0.2, 0.3))
@@ -372,8 +396,8 @@ silent = (rows["t"] > 0.2) & (rows["t"] < 0.3)
 blind.info["guard_trips"], bool(rows["motor_torque"][silent.ravel()].any())
 ```
 
-The first number counts the trips of the guard, about one per step of the 0.1 s without
-velocities. The second is `False`: the torque was zero all through the silence.
+The guard intervened at about every step of that tenth of a second, and again no torque was sent in
+the meantime.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -381,10 +405,10 @@ assert old.info["stale"] == len(old.arrays()["t"])
 assert not old.arrays()["motor_torque"].any() and blind.info["guard_trips"] > 20
 ```
 
-**Ctrl-C.** It ends a real-time run with the log so far. The step that is running finishes first
-(an interrupt in the middle of a step could land inside a call into CasADi or numpy and lose the log),
-and a second Ctrl-C stops the run at once, for one that is stuck. A signal handler of your own is
-left alone. Here the controller raises it at its 60th step:
+**Ctrl-C is pressed.** The run ends, and the log up to that point is still returned. The current
+step is completed first, because an interruption in the middle of a computation could lose the log.
+If the program is really stuck, press Ctrl-C a second time to stop it at once. Here it is simulated
+at the 60th step:
 
 ```{code-cell} python
 class Stop(Slow):

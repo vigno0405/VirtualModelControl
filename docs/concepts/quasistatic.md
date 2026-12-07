@@ -6,11 +6,13 @@ kernelspec:
 
 # Quasi-static tuning: the theory
 
-A virtual model controller is a set of springs and dampers, and tuning it means choosing their
-Params: where a spring pulls, how stiff it is, how hard a field pushes. This page explains how to
-choose them again and again while the robot moves, fast enough to do it ten times a second:
-predict the robot's path to rest without its inertia, and tune on that path.
-[Quasi-static tuning](../tutorials/quasistatic.md) runs it on the soft arm.
+Tuning a controller made of springs means choosing where each spring pulls and how stiff it is. But
+what if the target moves, or an obstacle appears? Then the best values change, and they have to be
+found again while the robot moves, about ten times per second.
+
+This page explains a way to do it. The idea is to predict where the robot will go *as if it had no
+inertia*. This makes the prediction so simple that it can be optimized very quickly. The tutorial
+[Quasi-static tuning](../tutorials/quasistatic.md) does it on the soft arm.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -19,68 +21,71 @@ import docs_setup
 
 ## Tuning a controller that runs
 
-The Params of a controller decide where the robot goes. When the target or an obstacle moves,
-the best Params move too, and they have to be found again while the robot runs.
+The usual method for this kind of problem is model predictive control (MPC). It simulates the robot
+and its controller for a certain time, the *horizon*, and looks for the parameters that give the
+best motion.
 
-A model predictive controller would plan them over a horizon by simulating the closed loop: the
-robot with its inertia, and the controller step by step at its own rate. On a virtual model
-controller that is heavy, for four reasons:
+For a controller made of springs this is slow, for four reasons:
 
-- the prediction runs the controller at its control rate: one second at 700 Hz is 700
-  evaluations of the law, each with its derivatives;
-- stiff virtual dampers make explicit steps unstable, so the steps must stay short;
-- a solver that converges in a few iterations wants exact second derivatives, through that whole
-  unrolled loop;
-- a horizon short enough to solve in time ends before the robot comes to rest, and where it
-  comes to rest is what a reaching task asks about.
+- The controller runs at a high rate. To predict one second at 700 Hz, it has to be evaluated 700
+  times, with all the derivatives.
+- With stiff virtual dampers, an explicit simulation becomes unstable unless its steps are very
+  short.
+- To converge in a few iterations, the solver needs exact second derivatives of this whole
+  simulation.
+- If the horizon is shortened to save time, it ends before the robot has stopped. But when the robot
+  has to reach something, where it stops is exactly the important question.
 
-On a soft arm with nine tendons, one iteration of such a plan over one second took 132 ms on
-one core.
+For example, on a soft arm with nine tendons and a horizon of one second, a single iteration took
+132 ms on one core.
 
 ## Leave the inertia out
 
-A robot under virtual model control is damped: by its own damping and by the controller's
-dampers. When it moves slowly against them, its inertial forces $M\ddot q$ are small next to
-the others, and the forces balance at every moment:
+The robots of the library have a lot of damping, partly their own and partly from the controller.
+When they move slowly, the inertial forces $M\ddot q$ are small compared with all the others. So
+they are left out, and the other forces have to be in equilibrium at every moment:
 
 $$
 f(q, v) + B(q)\, u(q, v, \theta) = 0 .
 $$
 
-Here $f$ holds the robot's own forces (its springs, damping, gravity, contacts), $u$ the motor
-torques the controller sends with its Params $\theta$, and $B$ maps them to the robot's
-coordinates. `Dynamics.forces` gives the left side.
+Here $f$ contains the forces of the robot itself (its springs, its damping, gravity and the
+contacts). $u$ are the torques of the motors, which depend on the Params $\theta$ of the controller,
+and $B$ says how they act on the robot. `Dynamics.forces` computes the left side.
 
-The state is now $q$ alone. Given $q$, the balance fixes the velocity $v$, because the damping
-makes the forces depend on it. The damping sets the clock: with twice the damping the robot
-takes the same path, twice as slowly. Where it ends does not depend on damping or inertia at
-all: the rest pose balances with $v = 0$. For springs with a potential $U$ and a damping matrix
-$D$, the balance reads
+What is the advantage? The state of the robot is now only $q$. Given $q$, the velocity follows from
+this equation, because the damping forces depend on it. The damping sets the pace. With twice as
+much damping, the robot follows the same path in twice the time. And the place where it stops
+depends neither on the damping nor on the inertia, because there $v = 0$.
+
+If the springs have the potential energy $U$ and the damping matrix is $D$, the equation becomes
 
 $$
 D\,\dot q = -\nabla U(q) :
 $$
 
-the robot slides down its potential, as through thick honey.
+the robot slides down its potential, like a ball in thick honey.
 
 ## The path to rest
 
-The path is predicted at a few nodes $t_0 < t_1 < \dots < t_N$. The velocity at a node is the
-step from the node before,
+The path is computed only at a few instants $t_0 < t_1 < \dots < t_N$, called *nodes*. The velocity
+at a node is the distance from the previous one divided by the time,
 
 $$
 v_k = \frac{q_k - q_{k-1}}{t_k - t_{k-1}} ,
 $$
 
-and the forces balance at every node. This is the implicit Euler method, which is stable for
-any step: a few nodes cover seconds of motion, and stiff dampers do not force short steps. Each
-node evaluates the controller's law once.
+and at each node the forces have to be in equilibrium. This is the implicit Euler method. It is
+stable with steps of any length, even if the dampers are stiff, so a few nodes are enough for
+several seconds of motion. And the controller is evaluated only once for each node.
 
-One more node takes one long step, ten times the horizon by default. A step that long lands
-where the robot settles. It starts from the last node of the path, so when the robot has
-several rest poses, on either side of an obstacle say, it lands in the one the path is heading
-to. An infinite step would forget where it started, and the plan could pick a rest pose the
-robot never reaches.
+The place where the robot stops is important too. For this there is one more node after a very long
+step, ten times the horizon by default. After such a long time the robot has practically arrived.
+
+Why not an infinite step? Because the robot may have more than one place where it can rest, for
+example on the two sides of an obstacle. A long step that starts from the end of the path goes to
+the place where the path is heading. An infinite step would forget where it started, and the result
+could be a place that the robot never reaches.
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -88,13 +93,14 @@ from schematics import quasistatic
 quasistatic.figure();
 ```
 
-The same robot with its mass (grey) overshoots and swings back; without inertia (blue) it
-slides down, around the hill, and the long step (red) takes it to the same rest.
+This figure compares the two. The real robot, with its mass (gray), goes too far and comes back.
+Without inertia (blue) it slides down around the hill. The long step (red) then brings it to the
+same place.
 
 ## Tuning on the path
 
-The Params to tune, $\theta$, are unknowns with one value each for the whole path, applied at
-its start. The path and $\theta$ are found together, in one solve with exact derivatives:
+The path can now be optimized. Each Param in $\theta$ has one value for the whole path, starting
+from now. The path and $\theta$ are found at the same time, with exact derivatives:
 
 $$
 \begin{aligned}
@@ -104,89 +110,94 @@ $$
 \end{aligned}
 $$
 
-- a `Cost` from the path's last node on, `t_from=horizon`, says where the robot should be at the
-  end of the path and where it should come to rest: the task. Not on the rest node alone: where
-  the springs make several rest poses (obstacle springs do), the one long step to rest may land
-  in a basin that the path never enters, and the tuning is then content with a rest the robot
-  never reaches;
-- a `Bound` on every node, the rest node too, keeps a clearance from an obstacle all along the
-  predicted path. Make it `soft`: a robot that starts inside the clearance then gets an answer
-  that leads it out, instead of a failed solve;
-- `Change` is how far the Params move from their values now. Many Params often give the same
-  motion: a stiffer spring pulled less far, two springs that share the pull. This term picks the
-  one closest to now, so the answer is unique, steady from one solve to the next, and cheap in
-  energy. Weighted more, it moves the Params only part of the way at each solve: the robot then
-  moves slowly enough for a path without inertia (see [When to trust it](#when-to-trust-it));
-- `TankBudget` keeps the energy that the change gives the controller, at the measured
-  configuration, within the tank's level. Keep it in the problem, although a `Tank` pays for
-  every change anyway: the tank applies only the part of an answer it can pay, and a tuner that
-  does not know the tank proposes answers it cannot pay, such as a pull point far beyond where
-  its spring saturates, which costs much energy and adds no force.
+There are four ingredients:
 
-Keeping $\theta$ as it is now satisfies every constraint, with the robot's own path: every solve
-has an answer, and starts next to one.
+- **`Cost`** is the task. With `t_from=horizon` it acts on the last node of the path and on the node
+  at rest. It is important to use both. If there are several places where the robot can rest, which
+  is common with obstacles, the long step may arrive in one that the path never approaches. The
+  optimization would then be satisfied with something that doesn't happen.
+- **`Bound`** keeps the robot away from an obstacle at all the nodes, including the one at rest.
+  Make it `soft`. If the robot is already too close at the beginning, the solution then leads it
+  away, instead of failing with an error.
+- **`Change`** says how much the Params differ from their current values. Very different Params can
+  give almost the same motion, for example a stiff spring with a small stretch and a soft one with a
+  large stretch. This term chooses the solution closest to the current one. The result is unique,
+  doesn't jump from one solution to another, and needs little energy. With more weight, the Params
+  move only part of the way each time. The robot then moves more slowly, and the prediction without
+  inertia is more accurate (see [When to trust it](#when-to-trust-it)).
+- **`TankBudget`** limits the energy that the change adds to the controller. It may seem
+  unnecessary, because a `Tank` checks every change anyway. But the tank only applies the part it
+  can pay for. An optimizer that doesn't know this asks for things that are too expensive, such as
+  moving a goal very far away from a spring that is already at its maximum force. This costs a lot
+  of energy and doesn't add any force.
+
+If $\theta$ doesn't change at all, every constraint is satisfied. So there is always a solution, and
+the solver always starts close to one.
 
 ## Springs that can keep the clearance
 
-The tuning chooses the springs' numbers; the springs do the work, at the control rate. A
-clearance that no value of the springs can hold, the tuning can keep only by stopping the robot:
-every way forward passes close to the obstacle, and with a soft `Bound`, standing still is the
-cheapest answer. So give each obstacle springs that can hold it:
+The optimization only chooses the numbers. It is the springs that keep the robot away from an
+obstacle, at every step of the controller. If they are too weak, no choice of numbers can help. The
+optimization then has only one way to respect the distance, which is to stop the robot. So it is
+worth choosing these springs well:
 
-- `SurfaceGaussianSpring(d, A, σ)`, on the signed distance $d$ to the obstacle's surface
-  (`SphereDistance`, `BoxDistance`, ...), pushes hardest, $A \sigma e^{-1/2}$, at the surface,
-  whatever the obstacle's size. A `GaussianSpring` on the offset from the obstacle's center
-  pushes hardest $\sigma$ from the center: inside an obstacle larger than $\sigma$, and little at
-  its surface.
-- Its largest strength makes the push at the surface beat the largest pull of the other springs.
-  With $A_{\max} \sigma e^{-1/2} = 2F$, a point pulled with $F$ stops about $0.9\,\sigma$ from
-  the surface.
-- Give the strength a floor too, $A_{\min} \sigma e^{-1/2} = F$: the push at the surface then
-  always matches the largest pull. The path has no inertia, so a robot that moves faster than
-  predicted passes closer than predicted; a tuning without a floor turns off the springs that the
-  path does not need, and the robot meets the obstacle with nothing pushing it away.
-- Put one on every point the `Bound` checks: a point without a spring can be kept clear only by
-  not moving.
-- Space the points closer than the smallest obstacle is wide. The springs and the `Bound` act only at
-  their points, so the body between two of them can enter an obstacle while both stay outside: on
-  the soft arm, with points 18 cm apart, the backbone entered a 5 cm obstacle by 4 cm. Each point
-  adds a spring and a `Bound` per obstacle, and the solve grows with them.
-- Tune the strengths with the rest. The push is along the surface's normal: the robot slides
-  around the obstacle without working against it, and the strength sets how close it passes.
-- A tip spring that saturates along its stretch, `TanhSpring(..., element_wise=False)`, pulls
-  with at most $F$ in every direction; one that saturates per axis pulls up to $\sqrt{3}\,F$
-  diagonally.
+- **Use the distance from the surface.** `SurfaceGaussianSpring(d, A, σ)` acts on the distance $d$
+  from the surface of the obstacle (`SphereDistance`, `BoxDistance` and so on). It pushes hardest at
+  the surface, with $A \sigma e^{-1/2}$, whatever the size of the obstacle. A `GaussianSpring` on
+  the distance from the center pushes hardest at $\sigma$ from the center. If the obstacle is larger
+  than that, this point is inside it, and at the surface the spring is weak.
+- **Choose the maximum strength.** At the surface, the spring has to win against everything else
+  that pulls. With $A_{\max} \sigma e^{-1/2} = 2F$, a point that is pulled with the force $F$ stops
+  at about $0.9\,\sigma$ from the surface.
+- **Choose a minimum strength too**, for example $A_{\min} \sigma e^{-1/2} = F$. Otherwise the
+  optimization switches off the springs that the predicted path doesn't need. But the real robot has
+  inertia and may come closer than predicted, and then nothing would push it away.
+- **Put a spring on every point that the `Bound` checks.** If a point has no spring, the only way to
+  keep it away is not to move.
+- **Put these points close together**, closer than the width of the smallest obstacle. The part of
+  the robot between two points isn't checked. On the soft arm, with points 18 cm apart, the body
+  went 4 cm into an obstacle of 5 cm. On the other hand, every point adds a spring and a `Bound` for
+  each obstacle, and the optimization becomes slower.
+- **Tune the strengths together with the other Params.** The springs push perpendicularly to the
+  surface, so the robot can slide around the obstacle. The strength decides how close it passes.
+- **Limit the force of the spring at the tip** with `TanhSpring(..., element_wise=False)`. It then
+  pulls with at most $F$ in every direction. If the limit is applied to each axis separately, the
+  spring can pull with $\sqrt{3}\,F$ along the diagonal.
 
 ## Tuning again and again
 
-`Retuner` solves from the measured configuration at every call, starting from its last answer,
-and sets the Params through `controller.set`. Inside a `Tank` (see
-[Energy and passivity](../tutorials/energy.md)), the tank pays each jump of the controller's
-energy, so the loop stays passive whatever the tuning asks.
+`Retuner` puts everything together. At each call, it starts from the measured configuration and from
+its last solution, solves the problem, and changes the Params with `controller.set`. If the
+controller is inside a `Tank`, every change has to be paid for (see [Energy and
+passivity](../tutorials/energy.md)). So the robot stays passive, whatever the optimization asks for.
 
-The controller runs at its own rate and does not change: it makes the motion, with all of its
-inertia. The tuning only chooses where its springs pull and how hard they push. What the
-prediction leaves out, the next solve sees in the measured configuration and corrects. A path of
-the soft arm, nine coordinates at 17 nodes, is a few hundred unknowns, and solves in tens of
-milliseconds on one core.
+In the meantime the controller keeps running at its own rate, with the real robot and its real
+inertia. The optimization only decides where the springs pull and how strong they are. If the
+prediction was wrong, the next one starts from the new measurement and corrects it.
+
+It is fast enough for this. For the soft arm, with nine coordinates and 17 nodes, there are a few
+hundred unknowns, and it takes tens of milliseconds on one core.
 
 ## When to trust it
 
-- **Slow enough.** The path is the motion when damping sets the speed. Fast motions and light
-  damping are further off along the way, though not at rest. Compare the path with a
-  simulation, as the tutorial does. A large jump of the Params makes a fast motion: weight
-  `Change` so that they move only part of the way at each solve, and give the springs that keep
-  a clearance a floor.
-- **Damping on every coordinate.** A coordinate without damping has no velocity in the balance.
-  The build checks it.
-- **Several rest poses.** The rest node is one long step from the end of the path, and is not
-  checked to be stable: on the slope of a field, a balance can be a saddle. Where the springs
-  make several rest poses, that step may land in another basin than the path's; a cost on the
-  path's last node keeps the task to what the robot reaches. The solve is local: a rest pose on
-  the other side of an obstacle, which the robot reaches only through a jump, it does not see.
-- **Snap-through.** When a rest pose vanishes as the Params change (a buckling beam), the robot
-  jumps, and no path of balanced forces describes the jump.
-- **Friction.** It enters as damping only.
-- **Contact.** Contact springs, dampers and friction in the robot's model are forces like any
-  other, so the path includes them. An estimate of the contact forces
-  (`estimation.ContactForce`) flags an obstacle that the model does not know.
+The inertia is left out, so there are cases in which the prediction is wrong. Before using it on a
+robot, go through this list:
+
+- **The robot has to move slowly.** With fast motions or little damping, the real path is different
+  from the prediction, although the robot still stops in the same place. Compare the two in a
+  simulation, as in the tutorial. A large change of the Params causes a fast motion. To avoid it,
+  give more weight to `Change`, and a minimum strength to the springs that push away from the
+  obstacles.
+- **Every coordinate needs some damping.** Otherwise its velocity can't be computed. The library
+  checks this when the problem is built.
+- **There may be several places to rest.** The node at rest is only one long step from the end of
+  the path, and the stability of the equilibrium isn't checked. On the slope of a repulsive field it
+  could be a saddle point. A cost on the last node of the path makes sure that the task is about
+  something the robot really reaches. The optimization is also local. It doesn't see a solution on
+  the other side of an obstacle if the robot could get there only by jumping.
+- **The robot may snap.** If an equilibrium disappears when the Params change, as with a beam that
+  buckles, the robot jumps. A model without inertia can't describe this.
+- **Friction** is included only as damping.
+- **Contacts** are included if they are in the model of the robot, with their springs, dampers and
+  friction. A contact with something that isn't in the model shows up in an estimate of the contact
+  force (`estimation.ContactForce`).

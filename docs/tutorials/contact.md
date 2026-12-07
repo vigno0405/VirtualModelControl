@@ -7,10 +7,10 @@ keywords: touch, press, table, wall, friction, object
 
 # Contact
 
-In this tutorial we press a fingertip on a table with a chosen force, rub it along the table with
-friction, and use the same elements as a virtual wall that the controller enforces. Then we put
-contacts on other surfaces and between two points of a robot, such as an object squeezed between
-two masses, and end with how to choose the numbers.
+In the previous tutorials the robots moved in empty space. In this one a fingertip presses on a
+table, first with a chosen force and then while it slides with friction. The same elements also make
+a wall that isn't there, and that only the controller knows about. The last sections are about other
+surfaces, and about objects held between two points.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -19,17 +19,22 @@ import docs_setup
 
 ## Signed distances and contact springs
 
-A contact needs a signed distance $d$ from a robot point to a surface: positive outside, zero
-on the surface, negative inside. A `ContactSpring` on $d$ pushes the point out only while
-$d < 0$, with energy $\tfrac12 k \delta^2$ for a penetration $\delta = \max(0, -d)$. A
-`ContactDamper` damps only during contact. Added to the robot mechanism, they model the
-environment, which only the simulator feels. Added to the controller, they make a virtual
-wall.
+A contact is described by the distance $d$ between a point of the robot and a surface. The distance
+has a sign. It is positive outside, zero on the surface, and negative when the point has entered the
+surface.
+
+Two components act on this distance. A `ContactSpring` pushes the point out, but only when $d < 0$.
+Its energy is $\tfrac12 k \delta^2$, where $\delta = \max(0, -d)$ is how deep the point has gone. A
+`ContactDamper` works only during the contact too, and keeps the point from bouncing.
+
+The place where they are added makes a big difference. In the robot mechanism they describe a real
+object, which the simulated robot can feel and the controller doesn't know. In the controller they
+become a virtual wall.
 
 ## A finger above a table
 
-The table is a plane 6 cm below the finger's base. The finger's $z$ axis points down, so the
-table's outward normal is $-z$.
+The table is a plane 6 cm from the base of the finger. The $z$ axis of the finger points down, so
+the direction that comes out of the table is $-z$.
 
 ```{code-cell} python
 import casadi as ca
@@ -49,14 +54,14 @@ finger.add("cushion", vmc.ContactDamper(to_table, 5.0));  # [N·s/m]
 
 ## Press the table with a goal
 
-A spring pulls the fingertip towards a goal below the surface. The tip stops on the table, where
-the spring's pull balances the table's push. The contact force is then about the spring's
-stiffness $K$ (100 N/m here) times the goal's depth, a little less because the table gives way: $K k / (K + k)$
-times the depth.
+How can a spring press on a table? Its goal has to be *below* the surface. The spring pulls the
+fingertip down, the table stops it, and the spring stays stretched. The force is about the stiffness
+$K$ of the spring multiplied by the depth of the goal. To be precise it is $K k / (K + k)$ times the
+depth, because the table also gives way a little.
 
 ```{code-cell} python
 K = 100.0  # [N/m]
-goal = vmc.Ref("goal", 3, value=[0.0, 0.05, 0.06])  # a goal we move later
+goal = vmc.Ref("goal", 3, value=[0.0, 0.05, 0.06])  # moved later
 
 ctrl = vmc.Mechanism("ctrl")
 ctrl.add("press", vmc.LinearSpring(tip - goal, K))
@@ -67,11 +72,11 @@ system = vmc.VirtualMechanismSystem(finger, ctrl)
 controller = vmc.VMCController(vmc.compile(system))
 ```
 
-`adapt.joint_limit_spring` is a `LimitSpring` that keeps the finger's joints inside their range.
-We write the run loop by hand so that every second it moves the goal 5 mm deeper with
-`controller.set` (`ctrl.press.goal` is the Param `goal` of the element `press` of the mechanism
-`ctrl`). Each step records the time, the configuration, the goal's depth and the
-table's force $k \max(0, -d)$.
+`adapt.joint_limit_spring` keeps the joints of the finger within their range.
+
+The control loop is written by hand, because the goal has to move while it runs. Every second
+`controller.set` puts it 5 mm deeper. Each step also records the force of the table,
+$k \max(0, -d)$:
 
 ```{code-cell} python
 plant = vmc.sim.ModelPlant(finger, q0=[0.8, 0.8], max_step=1e-4)
@@ -114,19 +119,19 @@ glue("eta_mcp", 100 * adapt.MOTOR_EFFICIENCY[0], display=False)
 glue("eta_pip", 100 * adapt.MOTOR_EFFICIENCY[1], display=False)
 ```
 
-The first touch is an impact: the force peaks at {glue:text}`press_peak:.2f` N while the tip
-stops, then settles. Each deeper goal raises the force by one step. The last one settles at
-{glue:text}`press_end:.3f` N against {glue:text}`press_goal:.3f` N expected. To press more
-gently, lower $K$ or damp the tip more.
+When the finger touches the table for the first time there is a small impact, with a peak of
+{glue:text}`press_peak:.2f` N. Then the force settles, and it grows by one step every time the goal
+goes deeper. At the end it is {glue:text}`press_end:.3f` N, and the expected value is
+{glue:text}`press_goal:.3f` N. For a gentler touch, use a softer spring or more damping.
 
-This simulated finger delivers the full torque of its motors. A real transmission can pass on
-less: the real finger's motors deliver {glue:text}`eta_mcp:.0f` % and {glue:text}`eta_pip:.0f` %
-of their torque (`adapt.MOTOR_EFFICIENCY`), and the soft arm's tendons a share $\eta$ =
-{glue:text}`eta_arm:.2f`. The
-arm's model does not need $\eta$, because we identified its stiffness and damping from the
-commanded torques. Its forces on the surroundings do need it. The spring presses with $\eta K$
-times its stretch, so a chosen force needs $1/\eta$ times the stretch, corrected for the arm's
-own stiffness and weight. The [efficiency page](../concepts/efficiency.md) explains both.
+:::{note}
+The simulated finger receives the whole torque of its motors. On a real robot, a part of it is lost
+in the transmission. The motors of the real finger deliver {glue:text}`eta_mcp:.0f` % and
+{glue:text}`eta_pip:.0f` % of their torque (`adapt.MOTOR_EFFICIENCY`), and the tendons of the soft
+arm a fraction $\eta$ = {glue:text}`eta_arm:.2f`. For a precise force, the spring has to be
+stretched $1/\eta$ times as much. [Transmission efficiency](../concepts/efficiency.md) explains how
+to take this into account, together with the stiffness and the weight of the arm.
+:::
 
 ```{code-cell} python
 :tags: [remove-output]
@@ -148,16 +153,15 @@ viz.animate(finger, log, "contact.mp4", plane="yz", invert=True,
 
 ## Friction
 
-A contact spring keeps the tip out of the table, and friction holds it back along the table.
-`ContactFriction(distance, stiffness, friction)` is Coulomb friction, smoothed: a force against
-the tip's speed along the surface, of size $\mu F_n$, with $F_n$ the contact spring's own force.
-Give it the same `Param` for the stiffness as the spring has, so that they agree. A `Param` that
-you make yourself is `fixed` unless you give it `scope="stage"`, which means that it may change at
-any control step ([Parameters](parameters.md)); a plain number given to a spring is `stage`
-already. Below a small
-speed, `speed`, 1 mm/s by default, the force falls linearly with it, so a tip at rest creeps
-instead of sticking. We press
-the tip 1.5 cm below the table and, after one second, move the goal along it at 5 mm/s:
+The table pushes the fingertip up, but nothing holds it sideways yet, as if the table were made of
+ice. `ContactFriction(distance, stiffness, friction)` adds the friction. It is a force that opposes
+the sliding, with the size $\mu F_n$, where $F_n$ is the force of the contact spring.
+
+The friction has to know the stiffness of that spring, so both share one `Param`. A `Param` created
+by hand needs `scope="stage"` to be changeable at any [control step](parameters.md#scopes).
+
+The finger presses 1.5 cm below the table, and after one second the goal starts to move sideways at
+5 mm/s:
 
 ```{code-cell} python
 mu = 0.5
@@ -186,9 +190,8 @@ run_log = vmc.sim.run(plant, controller, vmc.sim.SimClock(1 / 500),
 rows = run_log.arrays()
 ```
 
-`record="robot"` makes the run log what the simulated robot itself feels, component by component,
-as `robot/<name>/force`: here the table's push and the friction. The controller's own elements
-are logged by `record="elements"`, as `element/<mechanism>.<component>/force`.
+`record` asks for two more groups of signals. `"robot"` adds the forces that the simulated robot
+feels, here those of the table and of the friction. `"elements"` adds the forces of the controller.
 
 ```{code-cell} python
 t = np.ravel(rows["t"])
@@ -218,16 +221,20 @@ glue("friction_limit", float(mu * normal[slide].mean()), display=False)
 glue("friction_slide", float(rub[slide].mean()), display=False)
 ```
 
-The goal moves away and the pull grows; friction grows with it and holds the tip, which creeps,
-until the pull reaches the limit $\mu F_n$, {glue:text}`friction_limit:.2f` N here. Then the tip slides
-at the goal's pace, with a friction of {glue:text}`friction_slide:.2f` N: a little under the limit,
-because the sliding speed of 5 mm/s is not far above the smoothing speed of 1 mm/s.
+As the goal moves away, its spring pulls more and more. At first the friction grows with the pull
+and holds the fingertip. When the pull reaches the limit $\mu F_n$, which is
+{glue:text}`friction_limit:.2f` N, the fingertip starts to slide and follows the goal.
+
+While it slides the friction is {glue:text}`friction_slide:.2f` N, a little less than the limit.
+This is because the friction is smoothed. Below a speed of 1 mm/s, which can be changed with
+`speed`, it decreases linearly to zero. The sliding speed of 5 mm/s is not much higher than that.
+For the same reason, a fingertip that should stick creeps very slowly.
 
 ## A virtual wall
 
-The same two components on the controller make a floor that the fingertip may not cross,
-however deep its goal. The simulated finger has no table this time: only the controller's floor
-stops it.
+Now the same two components go in the controller. The simulated finger has no table this time, so
+nothing real stops it. But the controller doesn't let it go below the floor, even if the goal is 1.5
+cm deeper:
 
 ```{code-cell} python
 free = adapt.add_dynamics(adapt.finger())
@@ -253,20 +260,20 @@ print(f"tip {past:.3f} mm past the floor;",
       f"K depth / (K + k_floor) = {balance:.3f} mm")
 ```
 
-The tip stops where the goal's spring and the floor balance. The floor's stiffness is a live
-gain: `controller.set` changes it while running and returns the energy that the change adds
-or removes.
+The fingertip stops where the spring of the goal and the floor balance each other, slightly past the
+floor. A stiffer floor makes this distance smaller. Its stiffness can change while the robot runs,
+with `controller.set`.
 
 ## Other surfaces
 
-`SphereDistance` gives the distance to a ball, for grasps and obstacles. `BoxDistance`,
-`CapsuleDistance`, `CylinderDistance` and `TorusDistance` do the same for a box with its sides
-along the axes (`width=` rounds its edges), a capsule (a segment with a radius), a cylinder and a
-ring. `SuperquadricDistance` takes the shapes between an ellipsoid and a rounded box; it measures
-along the ray from the center, so it is zero on the surface and approximate away from it. A body
-that can touch along its length, such as a soft arm, takes a contact on several of its points. Any
-other signed distance written with CasADi operations works through a `Custom` coordinate. Here is
-a pole of radius 2 cm along $z$, beside the soft arm's tip:
+The surface doesn't have to be a plane. For balls there is `SphereDistance`, and there are also
+`CylinderDistance`, `CapsuleDistance`, `TorusDistance` and `BoxDistance`. The sides of a box are
+along the axes, and `width=` rounds its edges. `SuperquadricDistance` describes the shapes between
+an ellipsoid and a rounded box. It is exact on the surface, and approximate away from it. For any
+other shape, write the distance with a `Custom` coordinate.
+
+A contact acts on one point. If a body can touch with its whole length, like a soft arm, put
+contacts on several points of it. Here is a pole with a radius of 2 cm near the tip of the soft arm:
 
 ```{code-cell} python
 from virtualmodelcontrol.robots import helyx
@@ -281,12 +288,13 @@ list(arm.components)  # the pole is now one of the arm's components
 
 ## Between two points
 
-A contact needs no fixed surface. Two points of the robot, or of two arms, meet when the distance
-between them falls under a width, and `ContactSpring(vmc.Norm(a - b) - width, k)` pushes them
-apart with the stiffness of whatever is between them. That is how the
-[two-arms example](../examples/two-arms.md) squeezes an object, and the same spring between two
-points of one arm is a self-contact. Here two masses of 0.5 kg are pulled together by a virtual
-spring and stop on an object 10 cm wide. The run logs the object's force with `record="robot"`:
+Two points of a robot can also touch each other, or hold something between them. If the object has a
+certain `width`, the contact starts when the distance between the points is smaller than the width.
+The object is then `ContactSpring(vmc.Norm(a - b) - width, k)`, where $k$ is its stiffness. The [two
+arms](../examples/two-arms.md) hold their object in this way.
+
+A simple example has two masses of 0.5 kg. A virtual spring pulls them together, and they stop on an
+object that is 10 cm wide:
 
 ```{code-cell} python
 pair = vmc.Mechanism("pair", model=vmc.models.JointSpace(2, unit="m"))
@@ -328,19 +336,22 @@ glue("squeeze_sink", float(1e3 * (0.10 - gap[-1])), display=False)
 glue("squeeze_gap", float(100 * gap[-1]), display=False)
 ```
 
-The masses stop {glue:text}`squeeze_sink:.1f` mm into the object, where its force,
-{glue:text}`squeeze_force:.2f` N, equals the virtual spring's pull: 50 N/m times the distance
-between the masses, {glue:text}`squeeze_gap:.2f` cm. An object with a mass of its own, or with several coordinates, is a part with its own joints
-in the robot, as in [Joints and bodies](joints.md); the contact is the same.
+The masses stop {glue:text}`squeeze_sink:.1f` mm inside the object. There, the force of the object
+is {glue:text}`squeeze_force:.2f` N, the same as the pull of the virtual spring (50 N/m times the
+distance of {glue:text}`squeeze_gap:.2f` cm).
+
+In this example the object has no mass. An object with a mass is added to the robot as a body with
+its own joints, as in [Joints and bodies](joints.md). The contacts are the same.
 
 ### Friction between two points
 
-Two points that touch can rub too, and the surface they rub on is a sphere around one of them.
-`vmc.SphereDistance(b - a, [0, 0, 0], width)` is the same distance as `Norm(b - a) - width`, so
-`ContactFriction` takes it, with the stiffness `Param` of the spring. It pushes the two points
-with equal and opposite forces: it takes energy out of their sliding and nothing out of their
-momentum. A mass of 1 kg hits one of 2 kg off center at 1 m/s, first without friction, then
-with a coefficient of 0.4:
+Two points that touch can also rub against each other. One of them can be seen as a small sphere,
+and the other as a point that slides on it. `vmc.SphereDistance(b - a, [0, 0, 0], width)` is the
+same distance as `Norm(b - a) - width`, but written in a form that `ContactFriction` accepts. The
+two points receive equal and opposite forces.
+
+In the test, a mass of 1 kg hits one of 2 kg at 1 m/s, not exactly in the center. It runs without
+friction, and then with a coefficient of 0.4:
 
 ```{code-cell} python
 def collide(mu):
@@ -387,15 +398,16 @@ glue("kept_slick", float(100 * energy(slick)[-1] / energy(slick)[0]), display=Fa
 glue("kept_grippy", float(100 * energy(grippy)[-1] / energy(grippy)[0]), display=False)
 ```
 
-The energy dips while the spring holds some of it, and the frictionless pair gets back
-{glue:text}`kept_slick:.0f` % of it (the rest is the integrator's). With friction the pair
-leaves with {glue:text}`kept_grippy:.0f` %. The momentum is the same in both.
+During the collision a part of the energy is in the contact spring, so the kinetic energy goes down
+for a moment. Without friction the masses get back {glue:text}`kept_slick:.0f` % of it, and the rest
+is lost in the integration. With friction they keep {glue:text}`kept_grippy:.0f` %. The momentum is
+the same in both cases, as it should be.
 
 ### A soft object
 
-A soft object is a part with coordinates and springs of its own. Here the object is 10 cm wide:
-each face is a point with a mass, the faces are joined by a spring, and each tip touches its
-face with a contact spring. The controller pulls the tips together with a spring of 50 N/m.
+To simulate a soft object, describe it with its own masses and springs. Here the object is 10 cm
+wide. Each of its two faces is a mass, and a spring connects them. Each fingertip touches its face
+with a contact spring, and the controller pulls the fingertips together with 50 N/m:
 
 ```{code-cell} python
 hold = vmc.Mechanism("hold", model=vmc.models.JointSpace(4, unit="m"))
@@ -430,25 +442,26 @@ glue("soft_force", float(50.0 * between), display=False)
 glue("soft_squeeze", float(1e3 * (0.10 - (q[2] - q[1]))), display=False)
 ```
 
-At rest the same force goes through the contact, the object and the other contact: three springs
-in series, of {glue:text}`soft_series:.0f` N/m together. The pull of 50 N/m balances them
-at a gap of {glue:text}`soft_gap:.2f` cm between the tips and a force of
-{glue:text}`soft_force:.2f` N, of which the object itself takes up
-{glue:text}`soft_squeeze:.1f` mm of squeeze.
+When everything is at rest, the same force passes through the first contact, the object and the
+second contact. They are three springs in series, and together they have a stiffness of
+{glue:text}`soft_series:.0f` N/m. The fingertips stop at a distance of {glue:text}`soft_gap:.2f` cm,
+with a force of {glue:text}`soft_force:.2f` N, and the object is squeezed by
+{glue:text}`soft_squeeze:.1f` mm.
 
 ## Choosing the numbers
 
-- Stiffness: the penetration at rest is $F / k$; 10³ to 10⁵ N/m model hard surfaces, and a soft
-  object is a lower $k$.
-- Time step: `ModelPlant`'s implicit steps stay stable at any stiffness. Resolving the impact
-  needs `max_step` well below the contact period $2\pi\sqrt{m/k}$. A few grams on 10⁴ N/m give
-  a few milliseconds, hence `max_step=1e-4` above.
-- Damping: the damping ratio is $D / (2\sqrt{k m})$; without a contact damper the tip bounces.
-- Smoothing: `ContactSpring(d, k, smoothing=w)` and `ContactDamper(d, D, smoothing=w)` round the
-  corner at the surface over a distance $w$ [m], which optimization needs.
-- Friction: a contact spring pushes along the normal only, so a pressing tip can slide. Add a
-  `ContactFriction` on the same surface, with the spring's stiffness `Param`; `speed` is the
-  sliding speed below which the force falls linearly, so a point at rest creeps.
+- **Stiffness.** With a force $F$, the point enters the surface by $F / k$. For hard surfaces use
+  between 10³ and 10⁵ N/m, and less for soft objects.
+- **Damping.** Without a contact damper the fingertip bounces. The damping ratio is
+  $D / (2\sqrt{k m})$.
+- **Time step.** The simulation stays stable with any stiffness, but to see an impact correctly the
+  steps have to be short. `max_step` should be much smaller than the period of the contact,
+  $2\pi\sqrt{m/k}$. For a few grams and 10⁴ N/m this is a few milliseconds, so the examples use
+  `max_step=1e-4`.
+- **Friction.** A contact spring pushes only perpendicularly to the surface, so without friction a
+  fingertip can slide away. Give `ContactFriction` the same stiffness `Param` as the spring.
+- **Smoothing.** For the optimization of a motion with contacts, the sudden start of the force is a
+  problem. With `smoothing=w`, the spring and the damper start gradually over a distance $w$ [m].
 
-To hold a chosen contact force without computing the depth of the goal, see
-[Track a contact force](force.md).
+In this tutorial the depth of the goal decided the force. To ask for a force and let the controller
+find the depth, continue with [Track a contact force](force.md).

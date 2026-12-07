@@ -6,9 +6,10 @@ kernelspec:
 
 # Transmission efficiency
 
-Tendons, pulleys and gears pass on less torque than a motor makes. A robot's efficiency maps
-the torque commanded to each motor to the torque the motor delivers. This page explains why it
-is 1 by default, when it matters, and how to model and identify it.
+When a motor pulls a tendon, or turns a pulley or a gear, part of its torque is lost on the way. The
+*efficiency* of a robot says how much arrives. It may seem that the controller has to correct for
+it, but in this library it doesn't, and the efficiency is 1 by default. This page explains why, when
+the real value matters, and how to measure it.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -17,46 +18,51 @@ import docs_setup
 
 ## Why the default is 1
 
-Identified from the commanded torques $u$, a robot's inertia, damping and stiffness already
-include its transmission:
+Suppose that a robot is identified by sending torques $u$ and watching how it moves. The result is
+the inertia, the damping and the stiffness that satisfy
 
 $$
 M \ddot q + D \dot q + K q = B u .
 $$
 
-The physical values are $\eta M$, $\eta D$ and $\eta K$, and the robot receives $\eta B u$.
-That is the same equation multiplied by $\eta$, so the motion is the same. The stiffness and
-damping of the library's robots were identified this way. So each of them has the efficiency 1:
-it receives each torque as the controller sends it. Controllers never divide their torques by
-the efficiency, on the real robot as in simulation.
+But the robot really received only $\eta B u$. So the physical values are $\eta M$, $\eta D$ and
+$\eta K$, and the identified ones are already divided by $\eta$. Multiplying the whole equation by
+$\eta$ changes nothing, and the motion is the same.
+
+This is how the stiffness and the damping of the robots in the library were identified. The losses
+are already inside them, and counting them again would be a mistake. So the efficiency is 1, both in
+simulation and on the real robot, and the controllers never divide their torques by it.
 
 ## When it matters: forces on the surroundings
 
-An external force $f$ is physical, so it does not scale with the transmission. In the same
-equation it enters divided by the efficiency:
+It is different when the robot touches something. A contact force $f$ is a real, physical force, and
+the transmission doesn't change it. In the equation above it has to be divided by the efficiency:
 
 $$
 M \ddot q + D \dot q + K q = B u + J^\top f / \eta .
 $$
 
-Estimating a contact force, or pressing with a chosen one, therefore needs $\eta$. A virtual
-spring of stiffness $K_v$ pressing on an object pushes with $\eta K_v$ times its stretch, less
-what holds the robot bent. The calibrated values are in the robots' modules, such as
-`helyx.EFFICIENCY` and `adapt.MOTOR_EFFICIENCY`, and are never the default.
+So $\eta$ is needed to estimate a contact force, or to press with a certain force. If a virtual
+spring with stiffness $K_v$ presses on an object, the object feels $\eta K_v$ times the stretch,
+minus what is needed to keep the robot bent.
+
+The measured values are in the modules of the robots, for example `helyx.EFFICIENCY` and
+`adapt.MOTOR_EFFICIENCY`. They are used only on request.
 
 ## A polynomial of the commanded torque
 
-A constant $\eta$ is the simplest model. `vmc.Efficiency(c1, c2, ...)` gives each motor's
-delivered torque as a polynomial of its commanded torque,
+The simplest model is a constant $\eta$. If it isn't accurate enough, `vmc.Efficiency(c1, c2, ...)`
+describes the delivered torque as a polynomial of the commanded one,
 
 $$
 \tau = c_1 u + c_2 u^2 + \dots + c_n u^n ,
 $$
 
-with each coefficient one value for every motor or one per motor. A number passed as
-`efficiency=` is the linear coefficient $c_1$. `vmc.Efficiency(1.0)` is the default. The
-friction of the motors is not modeled ([Friction compensation](../tutorials/friction.md)). The
-coefficients are Params, to change, tune or identify:
+where each coefficient can be the same for all the motors or different for each. A number passed as
+`efficiency=` is the first coefficient, $c_1$. The default is `vmc.Efficiency(1.0)`. The friction of
+the motors isn't included here, and has [its own page](../tutorials/friction.md).
+
+The coefficients are Params like all the others, so they can be changed, tuned or identified:
 
 ```{code-cell} python
 import numpy as np
@@ -68,18 +74,23 @@ arm = helyx.arm(efficiency=cubic)
 arm.params["efficiency.c3"]
 ```
 
-A robot with an efficiency other than 1 receives the delivered torques, so its stiffness,
-damping and masses must be the physical ones, referred to the delivered torque: the values
-identified from the commanded torques, times $\eta$, as above. In a
-simulator, `vmc.sim.ModelPlant(robot, runtime=["*efficiency*"])` keeps the coefficients live.
+:::{warning}
+With an efficiency different from 1, the stiffness, the damping and the masses of the robot have to
+be the physical ones. As explained above, these are the identified values times $\eta$.
+:::
+
+In a simulation, the coefficients can also change while it runs, with
+`vmc.sim.ModelPlant(robot, runtime=["*efficiency*"])`.
 
 ## Identify it from static measurements
 
-The efficiency is measured in static conditions: hold each command until the robot settles,
-and measure what the motors deliver, for example with a load cell. `plateaus` finds the
-settled end of every hold in a log. `fit_efficiency` fits the coefficients by least squares
-through the origin: no command, no torque. Here a motor delivers less and less of its torque
-as the torque grows, and a log holds ten steps of 20 s:
+To measure the efficiency, send a constant torque, wait until the robot stops moving, and measure
+what arrives, for example with a load cell. Then repeat with other torques. `plateaus` finds the
+parts of the log where everything has settled, and `fit_efficiency` finds the coefficients with
+least squares. Without a command there is no torque, so the curve always passes through zero.
+
+The example uses made-up data. The motor loses more and more as the torque grows, and the log
+contains ten steps of 20 s each:
 
 ```{code-cell} python
 from virtualmodelcontrol.identification import fit_efficiency, plateaus
@@ -131,12 +142,13 @@ glue("r2_cubic", float(r2(cubic_fit)), display=False)
 glue("c3", float(cubic_fit.params["c3"].value[0]), display=False)
 ```
 
-The linear fit gives a constant efficiency of {glue:text}`eta_linear:.3f` ($R^2$ =
-{glue:text}`r2_linear:.3f`) and misses the bend; the cubic one follows it ($R^2$ =
-{glue:text}`r2_cubic:.4f`, $c_3$ = {glue:text}`c3:.3f` against $-0.04$).
+The linear fit finds a constant efficiency of {glue:text}`eta_linear:.3f`. It isn't bad ($R^2$ =
+{glue:text}`r2_linear:.3f`), but it can't follow the curve. The cubic fit does ($R^2$ =
+{glue:text}`r2_cubic:.4f`), and it finds $c_3$ = {glue:text}`c3:.3f`, where the true value is
+$-0.04$.
 
-When one quantity is measured for several motors, such as a fingertip force along a
-direction, `fit_efficiency(commanded, force, weights=w)` takes the weights that map each
-motor's delivered torque to it. They can come, for example, from the robot's Jacobian. The
-finger's `adapt.MOTOR_EFFICIENCY` comes from such a fit. With `shared=True` all motors get one
-polynomial.
+Sometimes the motors can't be measured separately. On a finger, for example, the measurement is one
+force at the fingertip, and all the motors contribute to it. In this case use
+`fit_efficiency(commanded, force, weights=w)`, where the weights say how much the torque of each
+motor contributes. They can be computed from the Jacobian of the robot. `adapt.MOTOR_EFFICIENCY` was
+obtained in this way. With `shared=True`, all the motors have the same polynomial.

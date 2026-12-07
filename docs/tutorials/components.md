@@ -7,8 +7,9 @@ keywords: springs, dampers, masses, elements, library of components
 
 # Components
 
-In this tutorial we list the components of the library, try a damper that works one way, and
-compare how the springs push. A component acts on a [coordinate](coordinates.md).
+After choosing [where to attach](coordinates.md) an element, the next decision is which one. This
+page lists all the components of the library, and then looks more closely at some of them: a damper
+that works in one direction only, and six springs that push in different ways.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -17,19 +18,24 @@ import docs_setup
 
 ## The list
 
-A component acts on one coordinate $y$, and it is one of four kinds:
+Every component acts on one coordinate, called $y$ here. There are four kinds:
 
-- storage: an energy $V(y)$ and the force $f = -\partial V / \partial y$ (springs; gravity on
-  the robot);
-- dissipation: a force with $f \cdot \dot y \le 0$ (dampers);
-- inertance: a mass or inertia $M$, with kinetic energy $\tfrac12 \dot y^\top M \dot y$;
-- source: a force whose power $f \cdot \dot y$ is counted apart in the energy balance (force
-  sources, gravity compensation; see [Energy and passivity](energy.md)).
+- **Storage** components, such as springs, store an energy $V(y)$. Their force is
+  $f = -\partial V / \partial y$. Gravity on the robot is also of this kind.
+- **Dissipation** components, such as dampers, only remove energy, which means that
+  $f \cdot \dot y \le 0$.
+- **Inertance** components are masses and inertias $M$, with the kinetic energy
+  $\tfrac12 \dot y^\top M \dot y$.
+- **Source** components can add energy, like a constant force or gravity compensation. Their power
+  $f \cdot \dot y$ is counted separately, as explained in [Energy and passivity](energy.md).
 
-Each force reaches the robot through its coordinate's Jacobian: $\dot y = J v$ and
-$\tau = J^\top f$. The motors then receive the torques $u$ with $B(q)\,u = \tau$, where $B$
-comes from the robot's transmission. The [conventions](../concepts/conventions.md) give the
-signs. These are the components of the library:
+The force is defined on the coordinate, and the library works out what the motors have to do. If
+$\dot y = J v$, the force $f$ corresponds to the generalized force $\tau = J^\top f$ on the robot.
+The motor torques $u$ are then those that satisfy $B(q)\,u = \tau$, where $B$ describes the
+transmission. The signs are explained in the [conventions](../concepts/conventions.md).
+
+These are all the components. For a first controller, `LinearSpring`, `LinearDamper`, `TanhSpring`
+and `GravityCompensation` are the most useful ones.
 
 | Component | Kind | Force on its coordinate |
 | --- | --- | --- |
@@ -57,25 +63,27 @@ signs. These are the components of the library:
 | `SpeedRegulator(y, b, ω, T)` | source | $b\,(\omega r(t) - \dot y)$, the ramp $r$ rising from 0 to 1 in $T$ |
 | `Gated(component, gate)` | that of `component` | the force of another component times a live gate between 0 and 1 (not for an inertance) |
 
-The arguments are listed in the order the constructors take them, with the symbols of the
-formulas; the keyword names (`stiffness`, `damping`, `max_force`, ...) are in the
-[API reference](../api/index.md).
+The arguments are in the same order as in the code. To pass them by name (`stiffness`, `damping`,
+`max_force` and so on), look up the component in the [API reference](../api/index.md).
 
-An `Inertance` on a difference of two coordinates is an inerter: a mass between them, with a force
-$M\,(\ddot y_1 - \ddot y_2)$ that opposes their relative acceleration. A `LimitSpring` on a slice of
-the joints, with a lower and an upper bound per joint, gives all of them soft limits.
+Two combinations are often useful. An `Inertance` on the difference between two coordinates is an
+*inerter*, a mass between them that resists their relative acceleration with the force
+$M\,(\ddot y_1 - \ddot y_2)$. And a `LimitSpring` on several joints at once, with a lower and an
+upper bound for each of them, keeps all the joints within their range.
 
-For the sigmoid and polynomial springs, $d$ is the size of each axis of $y$, or its norm with
-`element_wise=False`. A new component only needs its energy or its force
-([Extend the library](extend.md)).
+In the sigmoid and polynomial springs, $d$ is the size of each component of $y$, or the norm of $y$
+with `element_wise=False`. A component that is not here can be written by giving only its energy or
+its force, as shown in [Extend the library](extend.md).
 
 ## A damper that works one way
 
-A `DiodeDamper(y, D, sign)` damps one direction of motion: the positive rates for `sign=1`, the
-negative ones for `sign=-1`, and never adds energy. A mass of 1 kg on a spring of 100 N/m, let
-go at 0.1 m, swings back and forth. Damped both ways it loses its swing at the same rate on each
-side (with 2 N·s/m). Damped on the way up only, with twice that, because it works on half of
-each swing, it still swings down almost as far as it started:
+A `DiodeDamper(y, D, sign)` resists the motion in one direction and lets it go freely in the other.
+With `sign=1` it damps the positive velocities, and with `sign=-1` the negative ones. Like any
+damper, it never adds energy.
+
+To see the effect, take a mass of 1 kg on a spring of 100 N/m, pulled up by 0.1 m and released. In
+the first case it is damped in both directions, with 2 N·s/m. In the second it is damped only on the
+way up, with twice as much, because now the damper works only half of the time:
 
 ```{code-cell} python
 import numpy as np
@@ -123,12 +131,15 @@ assert np.ptp(peaks[1:] / peaks[:-1]) < 0.01  # the same share on each half swin
 glue("lowest", float(one_way.min()), display=False)
 ```
 
-Its first swing down reaches {glue:text}`lowest:.3f` m.
+With the one-way damper, the first swing down is almost free. It reaches {glue:text}`lowest:.3f` m,
+nearly as far as where the mass started on the other side. The damper then takes energy away on the
+way up.
 
 ## The springs side by side
 
-We put six springs on six independent coordinates of a test mechanism, compile them, and read
-their forces over a range of deflections.
+The formulas in the table are easier to understand in a plot. The test mechanism below has six
+independent coordinates with a different spring on each, and the code computes the force over a
+range of deflections.
 
 ```{code-cell} python
 :tags: [hide-input]
@@ -179,8 +190,18 @@ corner = box.tau([1.0, 1.0, 0.0], np.zeros(3), np.zeros(0), box.live_values(), 0
 assert np.allclose(corner.full().ravel(), [-0.6, -0.6, 0.0], atol=1e-3)  # per axis
 ```
 
-The tanh spring saturates at its maximum force. The Gaussian spring pushes away only near
-$y = 0$, around an obstacle. The sigmoid and polynomial springs stiffen with distance. The limit
-spring stays at zero inside its range. On a 3D coordinate the tanh spring saturates each axis on
-its own, or along the stretch with `element_wise=False`. To bound the force along one direction,
-put it on a `Projection`.
+Each of them has its use:
+
+- The **linear** spring is the default choice.
+- The **tanh** spring is linear near zero, but never exceeds its maximum force. Use it to pull
+  towards a goal that may be far away, or when something could get in between.
+- The **Gaussian** spring pushes away from $y = 0$, and only at a short distance. Put it on an
+  obstacle.
+- The **sigmoid** and **polynomial** springs are soft near the goal and become stiffer with the
+  distance.
+- The **limit** spring does nothing inside its range and pushes back outside. Use it for the limits
+  of a joint.
+
+On a coordinate in space, the tanh spring limits the force along each axis separately. To limit the
+total force, pass `element_wise=False`. To limit it along one direction, put the spring on a
+`Projection`.

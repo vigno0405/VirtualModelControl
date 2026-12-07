@@ -12,9 +12,9 @@ hide-navigation: true
 :class-container: hero
 
 ::::{grid-item}
-`virtualmodelcontrol` is a Python library for Virtual Model Control. You build a controller by
-attaching virtual springs, dampers and masses to your robot, and the library turns them into
-motor torques at the control rate, in simulation and on the real robot.
+`virtualmodelcontrol` is a Python library to control robots with virtual springs and dampers. The
+controller is designed by choosing where to attach them and how stiff they are, and the library
+turns them into motor torques, in simulation and on the real robot.
 
 ```{raw} html
 <button type="button" class="hero-search">
@@ -27,8 +27,8 @@ motor torques at the control rate, in simulation and on the real robot.
 pip install virtualmodelcontrol
 ```
 
-New here? Read [how it works](tutorials/introduction.md), then write
-[your first controller](tutorials/first-controller.md).
+To start, read [how it works](tutorials/introduction.md) and then write [a first
+controller](tutorials/first-controller.md).
 ::::
 
 ::::{grid-item}
@@ -43,7 +43,7 @@ New here? Read [how it works](tutorials/introduction.md), then write
 import docs_setup
 ```
 
-## What do you want to do?
+## Topics
 
 ::::{grid} 1 2 3 3
 :gutter: 2
@@ -61,7 +61,7 @@ import docs_setup
 - [Change its values as it runs](tutorials/parameters.md)
 :::
 
-:::{grid-item-card} Use your own robot
+:::{grid-item-card} Add a new robot
 - [Describe it](tutorials/build-a-robot.md)
 - [Fit the model to a run](tutorials/fit.md)
 - [Run on the hardware](tutorials/real-time.md)
@@ -106,11 +106,10 @@ import docs_setup
 
 ## A controller in a few lines
 
-The robot and its controller are two separate mechanisms. The robot mechanism describes the
-hardware: its kinematics, its motors, its masses and, for simulation, its own stiffness and
-damping. The controller, a virtual mechanism, holds only the virtual elements we place on the
-robot. Here they are a spring from the tip to a goal and a damper on the tip; `compile` turns
-them into one fast function:
+There are always two mechanisms. The first one is the robot, with its joints, its motors and its
+masses. The second one is the controller, and it contains only the virtual elements attached to the
+robot. Here these are a spring from the tip to a goal, a damper on the tip, and the compensation of
+gravity:
 
 ```{code-cell} python
 import virtualmodelcontrol as vmc
@@ -128,8 +127,8 @@ system = vmc.VirtualMechanismSystem(arm, ctrl)
 controller = vmc.VMCController(vmc.compile(system))
 ```
 
-The same `controller` runs on the hardware. Here it runs on a simulation built from the robot's
-mechanism alone:
+The same `controller` would run on the real arm. Here the arm is simulated instead, which gives the
+video at the top of this page:
 
 ```{code-cell} python
 :tags: [remove-output]
@@ -139,14 +138,17 @@ vmc.viz.animate(arm, log, "index-hero.mp4", springs=[(1.0, goal)],
                 trace=1.0)
 ```
 
-[Your first controller](tutorials/first-controller.md) explains it line by line, and
-[where to type the code](installation.md#run-the-examples) says how to run the pages yourself.
+[A first controller](tutorials/first-controller.md) explains a similar example line by line. Every
+page of this documentation is made of code that can be run, as explained in [Run the
+examples](installation.md#run-the-examples).
 
 ## Authors
 
-`virtualmodelcontrol` is developed by Lorenzo Vignoli at the [CREATE Lab](https://www.epfl.ch/labs/create/) of EPFL (Prof.
-Josie Hughes), in a collaboration with the University of Cambridge (Prof. Fulvio Forni). To cite it, use the
-`CITATION.cff` file of the [repository](https://github.com/vigno0405/VirtualModelControl).
+This library is developed by Lorenzo Vignoli at the [CREATE Lab](https://www.epfl.ch/labs/create/)
+of EPFL, with Prof. Josie Hughes, in collaboration with Prof. Fulvio Forni at the University of
+Cambridge. To cite it, use the information in the `CITATION.cff` file of the
+[repository](https://github.com/vigno0405/VirtualModelControl). If something doesn't work or isn't
+clear, please [open an issue](https://github.com/vigno0405/VirtualModelControl/issues).
 
 ```{toctree}
 :hidden:

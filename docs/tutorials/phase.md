@@ -7,9 +7,10 @@ keywords: hand, close, open, grasp, tank
 
 # Phases
 
-In this tutorial we drive a grasp template's phase $z$ by hand instead of by the clock, schedule
-a Param over $z$, and swap one template for another while the hand holds the object. It
-continues [your first grasp](first-grasp.md).
+In [A first grasp](first-grasp.md) the hand closed by itself in 1.5 s. The progress of the grasp was
+a number $z$ that followed the clock. In this tutorial $z$ is set from outside, as an operator would
+do with a slider. Then the grip becomes firmer during the grasp, the tank limits the changes, and
+the hand changes from one grasp to another while it holds the ball.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -18,15 +19,15 @@ import docs_setup
 
 ## The setup
 
-The same hand, ball and tripod as in the first grasp, in a small function so that we can build
-it again:
+The hand, the ball and the three digits are the same as before. Everything is in a function, because
+it is needed twice:
 
 ```{code-cell} python
 import numpy as np
 import matplotlib.pyplot as plt
 import virtualmodelcontrol as vmc
 from virtualmodelcontrol.robots import adapt
-from delay import Delayed  # the docs' delay.py, see Your first grasp
+from delay import Delayed  # the docs' delay.py, see A first grasp
 
 ball = {"primitive": {"type": "sphere", "size": [0.02]}, "mass": 0.05}
 dt = 1 / 330  # [s]
@@ -52,9 +53,9 @@ compiled = vmc.compile(system)
 
 ## Drive z by hand
 
-With `duration=None`, the phase controller does not run a clock: $z$ is the live Param
-`z_live`, and whoever runs the loop sets it, from a slider, a pedal or a script. Here a script
-plays an operator who closes the hand halfway, waits, then closes it fully:
+With `duration=None`, the `PhaseController` doesn't use the clock. `z_live` is set by a slider, a
+pedal or a program. Here a small function plays the operator. It closes the hand halfway, waits, and
+then closes it completely:
 
 ```{code-cell} python
 controller = vmc.grasp.PhaseController(vmc.VMCController(compiled),
@@ -79,7 +80,7 @@ for _ in range(round(3.0 / dt)):
     plant.advance(dt)
 ```
 
-This is the loop `vmc.sim.run` runs for you, with one line more: the operator's $z$.
+This is the usual control loop, with one more line that sets $z$.
 
 ```{code-cell} python
 fig, ax = plt.subplots(figsize=(6.4, 3.6))
@@ -89,8 +90,8 @@ ax.set_xlabel("time [s]")
 ax.legend(fontsize=12);
 ```
 
-At $z$ = 0.5 the hand stops in the middle of the close phase: the contact springs are half on,
-and the shaping springs half off. The hand waits there for as long as the operator does.
+At $z$ = 0.5 the hand stops in the middle of the movement, with the contact springs only half
+switched on. It stays there as long as the operator wants.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -99,9 +100,9 @@ assert abs(contact[round(1.4 / dt)] - 0.5) < 1e-6 and abs(contact[-1] - 1.0) < 1
 
 ## Schedule a Param over z
 
-A family can move any of the template's Params along $z$. Here the squeeze grows from 1 to 1.5
-during the hold phase, so the hand grips harder once it is closed. We add a `schedules` entry to
-a copy of the family:
+Any parameter of a template can change together with $z$. Suppose that the hand should hold more
+firmly once it is closed. The family is taken as a dictionary, with a new schedule for the
+`squeeze`, from 1 at $z$ = 0.7 to 1.5 at the end:
 
 ```{code-cell} python
 family = vmc.grasp.family("precision_pad").to_dict()
@@ -112,15 +113,16 @@ firm = vmc.grasp.compile(family, hand, ball, vf2=["index", "middle"])
 [float(firm.targets(z)["squeeze"]) for z in (0.7, 0.85, 1.0)]
 ```
 
-The phase controller sets scheduled Params as it sets the gates: every step, through the tank.
+The `PhaseController` applies these values at every step, and pays for them from the tank.
 
 ## The tank
 
-Each change of a gate or a Param changes the energy stored in the template's springs. The phase
-controller asks an energy tank for each change, and the tank applies only what it can pay for.
-It starts with 1 J (`level`) and holds at most 2 J (`capacity`); the dampers refill it. An empty
-tank cannot turn the contact springs on while the fingers are far from the ball, since they would
-come on stretched:
+Why is there a tank? Switching on a spring that is already stretched adds energy. The tank is a
+budget for this. It starts with 1 J (`level`), can contain at most 2 J (`capacity`), and is refilled
+by the dampers. If it can't pay for a change, it applies only a part of it.
+
+To see the effect, start with an empty tank and ask for the contact springs while the hand is still
+open:
 
 ```{code-cell} python
 empty = vmc.grasp.PhaseController(vmc.VMCController(compiled), template,
@@ -131,9 +133,9 @@ gate = float(empty.template_values()["gate.contact"])
 print(f"contact gate: {gate:.2f}")
 ```
 
-Nothing happened: the tank had nothing to pay with. The shaping springs turn off while the
-contact springs turn on, and that releases some energy, but less than stretching the contact
-springs costs. So in a run the hand closes only as far as the tank pays for:
+Nothing happened, because the tank couldn't pay. The next test is a whole grasp with three different
+budgets. While the hand closes, the springs that shape it are switched off, and this gives some
+energy back. But it isn't enough to pay for the contact springs:
 
 ```{code-cell} python
 for level in (0.0, 0.1, 1.0):  # [J]
@@ -152,15 +154,16 @@ for level in (0.0, 0.1, 1.0):  # [J]
 assert rows["gate/contact"][-1, 0] == 1.0 and 0.6 < runner.tank.level < 0.8
 ```
 
-With an empty tank the hand stays shaped and open, and with 0.1 J it stops a quarter of the way.
-Closing this grasp costs about 0.3 J, which the default 1 J pays.
+With an empty tank the hand takes its shape but doesn't close. With 0.1 J it stops after about a
+quarter of the way. This grasp needs about 0.3 J, so the default of 1 J is enough.
 
 ## Swap templates
 
-To change the grasp while holding the object, for example to free the ring finger, compile a
-second template with the object where it is, and swap to it. A `ScheduledController` starts the
-swap at a given time, 2 s here; the new template starts at its hold phase ($z$ = 1), and the
-swap blends the two controllers' torques over 0.5 s:
+Suppose that the hand holds the ball with the thumb and three fingers, and the ring finger has to be
+freed. This takes a second template for the new grasp, with the ball where it already is (`pose`),
+and a swap to it. The second template starts at $z$ = 1, because the hand is already closed. A
+`ScheduledController` starts the [swap](swaps.md) after 2 s and blends the torques for half a
+second:
 
 ```{code-cell} python
 robot, hand, three = build(vf2=("index", "middle", "ring"))
@@ -207,9 +210,9 @@ ax.set_ylabel("contact force [N]")
 ax.legend(fontsize=12);
 ```
 
-In the grey band the swap blends the two templates. Before it, three fingers share the
-thumb's 0.98 N, 0.33 N each; after it, the ring finger lets go, and the index and the middle
-finger press with 0.49 N each (their lines overlap).
+The gray band is the swap. Before it, three fingers share the 0.98 N of the thumb, with 0.33 N each.
+After it the ring finger has let go, and the other two press with 0.49 N each. The force of the
+thumb is the same.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -223,11 +226,12 @@ assert all(abs(before[n] - f) < 0.06 * f for n, f in three.forces().items()), be
 
 ## What the logs hold
 
-Every run of a phase controller logs, at each step, `phase` ($z$), `gate/<group>` for each
-group of elements and `force/<site>`, the force each contact spring presses with at contact, so
-that a run can be checked afterwards as above.
+A run with a `PhaseController` records three more signals. `phase` is $z$, `gate/<group>` says how
+much each group of springs is switched on, and `force/<site>` is the force that each contact spring
+applies when its pad touches the object. They make it possible to check a run afterwards, as in this
+tutorial.
 
 ## Next
 
-[Slip](slip.md) adds the pulses that unstick the hand's motors, and
-[learn templates](learn-templates.md) fits a template to demonstrations.
+- [Slip](slip.md) explains how to keep the motors of a real hand from sticking.
+- [Learn templates](learn-templates.md) shows how to obtain a template from demonstrations.

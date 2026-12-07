@@ -7,9 +7,10 @@ keywords: simulate, simulation, plot, save, record, video
 
 # Run logs
 
-In this tutorial we record a run of the soft arm in detail, save it, load it back, replay its
-commands on a model that is slightly wrong, compare the two runs, and let a configuration file
-save every run it makes.
+A run usually leaves some questions. Which spring was pulling at that moment? Does the model behave
+like the real arm? What was the stiffness that day? A run log answers them. This tutorial records a
+run in detail, saves it and loads it again. Then it replays the run on another model to compare the
+two, and lets a configuration file save every run automatically.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -18,9 +19,9 @@ import docs_setup
 
 ## What a run records
 
-`vmc.sim.run` returns a `RunLog`: every signal it recorded, one row per control step. We run the
-controller of [your first controller](first-controller.md) and ask `record` for everything it
-can add:
+`vmc.sim.run` returns a `RunLog`, with one row per control step for every signal. The controller is
+the one of [A first controller](first-controller.md), and `record` asks for everything that can be
+recorded:
 
 ```{code-cell} python
 import numpy as np
@@ -45,29 +46,31 @@ rows = log.arrays()
 len(rows["t"])
 ```
 
-Without `record`, a log holds the signals down to `z` in this list. `record` adds the others,
-one group at a time: `"params"`, `"elements"`, `"energy"` and `"robot"`. The signals are:
+Without `record`, the log contains the basic signals:
 
-- `t`: the time of the step [s].
-- `motor_position`, `motor_velocity`: the measured motor angles [rad] and rates [rad/s].
-- `q`, `v`: the configuration and velocity, when the plant reports them (a simulator does).
-- `motor_torque`: the torques sent to the motors [N·m].
-- `law_torque`: the torques the controller's elements asked for, before the output stages
+- `t` is the time of the step [s].
+- `motor_position` and `motor_velocity` are the measured angles [rad] and speeds [rad/s] of the
+  motors.
+- `q` and `v` are the configuration and the velocity of the robot, if the plant knows them. A
+  simulator does.
+- `motor_torque` contains the torques sent to the motors [N·m].
+- `law_torque` contains the torques that the virtual elements asked for, before the output stages
   [N·m].
-- `z`: the controller's virtual states, when it has any.
-- `param/<name>`: a live Param, in its own shape (`"params"`).
-- `element/<mechanism>.<element>/y`, `ydot`, `force`: an element's coordinate, its rate and its
-  force, as in `element/ctrl.reach/force` (`"elements"`).
-- `element/<mechanism>.<element>/torque`: the element's share of the motor torques [N·m], before the
-  output stages (`"elements"`).
-- `energy/stored`, `energy/kinetic`: the controller's stored and kinetic energy [J]
-  (`"energy"`).
-- `power/port`, `power/dissipation`, `power/source`: the controller's powers [W]
-  (`"energy"`).
-- `robot/<component>/y`, `ydot`, `force`, `torque`: the same four for each spring, damper and
-  contact of the simulated robot itself, as it feels them (`"robot"`; a real robot reports none).
-- `phase`, `gate/<group>`, `force/<site>`: what the `PhaseController` of a grasp adds by itself
-  ([Phases](phase.md)).
+- `z` contains the virtual states of the controller, if it has any.
+
+`record` can add four more groups:
+
+- `"params"` adds the value of each live Param, as `param/<name>`.
+- `"elements"` adds what each virtual element does. For the element `reach`, the coordinate, its
+  rate of change and the force are in `element/ctrl.reach/y`, `ydot` and `force`.
+  `element/ctrl.reach/torque` is its part of the motor torques [N·m], before the output stages.
+- `"energy"` adds the energy stored in the controller and its kinetic energy, `energy/stored` and
+  `energy/kinetic` [J], and its powers, `power/port`, `power/dissipation` and `power/source` [W].
+- `"robot"` adds the same four signals for the springs, the dampers and the contacts of the
+  simulated robot itself, as `robot/<component>/y` and so on. A real robot can't report them.
+
+In a grasp, the `PhaseController` also adds `phase`, `gate/<group>` and `force/<site>`, which are
+explained in [Phases](phase.md).
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -84,9 +87,9 @@ robot = {f"robot/{c}/{k}" for c in ("stiffness", "damping", "gravity")
 assert set(rows) == named | elements | params | energy | robot, "out of date"
 ```
 
-The spring's force is minus its stiffness times its coordinate `y`, the deflection. The shares
-of the elements add up to the torque of the law. We follow the forces, and the torques on one
-motor:
+Since the log says what each element does, it is possible to look inside the controller. The plots
+show the forces of the spring and the damper, and then how the torque of one motor is divided among
+the elements:
 
 ```{code-cell} python
 t = rows["t"].ravel()
@@ -126,22 +129,27 @@ glue("gravity_end", -1000 * float(rows["element/ctrl.gravity/torque"][-1, 2]),
 glue("law_end", -1000 * float(rows["law_torque"][-1, 2]), display=False)
 ```
 
-The spring pulls with {glue:text}`spring_start:.0f` N at the start and settles at
-{glue:text}`spring_end:.1f` N: the arm's own stiffness holds the tip short of the goal. The
-damper brakes the first moves, with up to {glue:text}`damper_peak:.1f` N after
-{glue:text}`damper_at:.0f` ms. At the end, gravity compensation carries
-{glue:text}`gravity_end:.1f` of the {glue:text}`law_end:.1f` mN·m (in magnitude) that the law
-sends to motor 2. The shares add up to the law's torque within {glue:text}`add_up:.0e` N·m.
+At the beginning the spring pulls with {glue:text}`spring_start:.0f` N. Then it settles at
+{glue:text}`spring_end:.1f` N, because the stiffness of the arm keeps the tip a little away from the
+goal. The damper works mostly during the first movement, with up to {glue:text}`damper_peak:.1f` N
+after {glue:text}`damper_at:.0f` ms.
 
-A step on which the guard stops the controller (a measurement is missing or not a number) logs
-the zero torque it sent, and NaN for what the controller did not compute. A signal that
-exists for part of a run only, such as the elements of a controller that takes over midway,
-is NaN elsewhere. So every signal keeps one row per step. A loop of your own adds its steps
-the same way, with `log.step(t=..., q=...)`.
+In the lower plot, the three parts add up to the torque of the motor (within {glue:text}`add_up:.0e`
+N·m). At the end, {glue:text}`gravity_end:.1f` of the {glue:text}`law_end:.1f` mN·m are there only
+to carry the weight of the arm.
+
+:::{note}
+Every signal always has one row per step. If a signal doesn't exist for part of the run, for example
+because its controller took over later, those rows contain NaN. The same happens when the
+[guard](first-controller.md#the-loop) stops the controller. In that case the log contains the zero
+torque that was sent.
+:::
+
+A custom control loop can fill a log with `log.step(t=..., q=...)`.
 
 ## Save and load
 
-`save` writes the log as one compressed NumPy file, and `RunLog.load` reads it back:
+`save` writes the log to a compressed NumPy file, and `RunLog.load` reads it again:
 
 ```{code-cell} python
 path = log.save("reach.npz", overwrite=True)  # runs again without error
@@ -156,20 +164,23 @@ for name, values in rows.items():
 assert again.meta == log.meta and list(again.meta) == ["library", "start", "params"]
 ```
 
-The file holds the signals and `meta`, which says what the run was: the library's version, the
-start time, and the value every Param had at the start (the controller's own, if `set` had
-changed it). A plant that has a hardware profile as `plant.profile` adds it. A real-time run
-also fills `info` with its statistics (steps, rate, overruns). `save` writes a temporary file
-and renames it, so an interrupted save never leaves half a log. It refuses a name that is
-taken, unless you pass `overwrite=True`, as the cell above does.
+Besides the signals, the file contains `meta`, which describes the run. It contains the version of
+the library, the time when the run started, and the values of all the Params at that moment. So it
+is always possible to go back and see which stiffness was used, as above. If the plant has a
+hardware profile in `plant.profile`, it is saved too. For a run in real time there is also `info`,
+with the number of steps, the rate and the delays.
 
-A saved log is a plain NumPy archive, so `np.load("reach.npz")["q"]` reads a signal without the
-library.
+`save` doesn't overwrite an existing file, except with `overwrite=True` as here. And if it is
+interrupted, it never leaves half a file.
+
+A log can be read without the library. It is a normal NumPy archive, so `np.load("reach.npz")["q"]`
+works anywhere.
 
 ## Export to CSV
 
-`to_csv` writes one line per step and one column per entry, named `name_i` for the entries of
-a vector and `name_i_j` for those of a matrix, with all the digits of each number:
+To open the run in a spreadsheet or in another program, use `to_csv`. It writes one line per step
+and one column per number. The columns of a vector are called `name_0`, `name_1` and so on, and
+those of a matrix `name_0_0`, `name_0_1` and so on.
 
 ```{code-cell} python
 log.to_csv("reach.csv")
@@ -177,14 +188,15 @@ header = open("reach.csv").readline().strip().split(",")
 header[:3], len(header)
 ```
 
-The CSV holds the steps only; `meta` and `info` stay in the `.npz`.
+The CSV contains only the signals. `meta` and `info` are in the `.npz` file.
 
 ## Replay and compare
 
-A log of the real arm holds the commands it received and what its motors measured. `replay`
-sends the same commands to a simulator, each held for as long as it was in the run, and returns
-what the simulator did. `compare` says how far apart the two runs are. Replayed on the model that
-made the log, the commands give the run back:
+How good is the model of a robot? One way to find out is to take the torques that were sent to the
+real robot, send them to the simulator, and see whether it moves in the same way. `replay` does
+this, and `compare` measures the difference.
+
+First a check. A replay on the same model that produced the run should give the same run:
 
 ```{code-cell} python
 same = vmc.sim.replay(log, vmc.sim.ModelPlant(arm))
@@ -192,8 +204,8 @@ check = vmc.sim.compare(log, same, names=["motor_position", "q"])
 max(entry["max"] for entry in check.values())
 ```
 
-Now the model is wrong: its joints are 30 % stiffer than the arm's. We treat the log as the real
-arm's:
+Now suppose that the log comes from the real arm, and that the model is wrong. Its joints are 30 %
+stiffer than the real ones:
 
 ```{code-cell} python
 stiff = helyx.add_dynamics(helyx.arm("145-145-145"),
@@ -202,10 +214,10 @@ replayed = vmc.sim.replay(log, vmc.sim.ModelPlant(stiff))
 vmc.sim.compare(log, replayed, names=["motor_position"])
 ```
 
-`compare` gives the largest (`max`) and the root-mean-square (`rms`) difference of each signal
-the two logs hold (`names` picks some), reading the second log at the first log's times. A
-log of a real arm has no `q` and `v`; `replay` then starts the simulator from the first motor
-reading, through the transmission's exact inverse.
+For each signal, `compare` gives the largest difference (`max`) and the root mean square (`rms`).
+This comparison is only about the angles of the motors. A log of a real arm doesn't contain `q` and
+`v`, and in that case `replay` computes the starting configuration from the first angles of the
+motors.
 
 ```{code-cell} python
 fig, (top, bottom) = plt.subplots(2, 1, figsize=(6.4, 6.4), sharex=True)
@@ -231,28 +243,30 @@ assert check["q"]["max"] < 1e-9 and gap["max"] > 1e3 * check["q"]["max"]
 assert np.abs(model).max() < np.abs(angle).max()  # the model turns less
 ```
 
-On the true model the largest difference is {glue:text}`true_gap:.0e`. On the wrong one the
-stiffer joints hold the arm back. Under the same torques its motors turn up to
-{glue:text}`gap_max:.2f` rad less than the arm's ({glue:text}`gap_rms:.2f` rad RMS), against a
-travel of {glue:text}`travel:.1f` rad. The differences say what to correct in the model: the
-[hanging arm](../examples/hanging-arm.md) fits its stiffness and damping from logged runs.
+With the correct model the largest difference was {glue:text}`true_gap:.0e`. With the wrong one the
+arm is held back by its stiffer joints, and the motors turn up to {glue:text}`gap_max:.2f` rad less
+({glue:text}`gap_rms:.2f` rad RMS), on a movement of {glue:text}`travel:.1f` rad. A difference like
+this shows what to correct. [The hanging arm](../examples/hanging-arm.md) shows how to find the
+stiffness and the damping from recorded runs.
 
 ## Runs from a configuration file
 
-A configuration ([Experiments in files](configurations.md)) saves each of its runs when its
-`experiment` section has `run` settings:
+Experiments described in [configuration files](configurations.md) can save every run automatically.
+Add these lines to the section `experiment`:
 
 ```{literalinclude} run-settings.yaml
 :language: yaml
 ```
 
-`name` is the file name (by default the start time of the run), `folder` is relative to the
-configuration file, and `record` lists what to add to the log. Download
+`name` is the name of the log, and without it the starting time is used. `folder` is relative to the
+configuration file. `record` lists the groups of signals to add.
+
+To try it, download
 [reach.yaml](https://github.com/vigno0405/VirtualModelControl/blob/main/docs/tutorials/reach.yaml)
-and [run-settings.yaml](https://github.com/vigno0405/VirtualModelControl/blob/main/docs/tutorials/run-settings.yaml)
-into the folder where you run the code. The cell adds these lines, indented by two spaces as in
-the file, at the end of `reach.yaml`, where its `experiment` section ends, and runs the result.
-Run it once: a second run is refused, as explained below it.
+and
+[run-settings.yaml](https://github.com/vigno0405/VirtualModelControl/blob/main/docs/tutorials/run-settings.yaml)
+into the folder where the code runs. The next piece of code adds these lines to the end of
+`reach.yaml`, and runs the result:
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -271,12 +285,12 @@ walk = experiment.run()
 sorted(path.name for path in Path("logs").iterdir())
 ```
 
-The run starts only if its name is free. A second `run` with the same `name` raises a
-`FileExistsError` before anything moves, so a finished log is never replaced by mistake. With
-`overwrite: true` in the settings, it replaces the file instead.
+A second run gives a `FileExistsError`, and nothing moves. This is on purpose, because otherwise a
+finished run could be lost by mistake. To replace the old file, write `overwrite: true` in the
+settings.
 
-The log holds the configuration it started from, as YAML text in `meta`. Writing it to a file
-brings the experiment back as it began, whatever has changed in the original file since:
+The log also contains the configuration it started from. If the file has changed since then, the
+original experiment can still be recovered:
 
 ```{code-cell} python
 Path("again.yaml").write_text(walk.meta["configuration"])
@@ -288,9 +302,8 @@ before = vmc.config.load("again.yaml")  # the experiment of the log
 assert before.to_dict() == experiment.to_dict()
 ```
 
-This experiment moves its goal on a schedule and swaps to a gentler controller at 4 s, which
-takes over within a second. The log records the goal Param as it walked, and the elements of
-each controller, with NaN where a controller was not the one running:
+In this experiment the goal moves, and at 4 s a gentler controller starts to take over, which takes
+one second. Both are in the log:
 
 ```{code-cell} python
 saved = vmc.sim.RunLog.load("logs/walk.npz")
@@ -319,6 +332,6 @@ glue("peak", float(np.linalg.norm(walked["element/ctrl.reach/force"][first],
                                   axis=1).max()), display=False)
 ```
 
-The log holds the first controller's goal and elements until {glue:text}`handover:.1f` s, when
-the swap is done, and the gentle controller's from then on. Before the handover the first
-spring pulls with up to {glue:text}`peak:.0f` N.
+The log follows the first controller until {glue:text}`handover:.1f` s, when the change is complete,
+and the gentle one from then on. The first spring pulls with up to {glue:text}`peak:.0f` N, while
+the gentle one always stays small.

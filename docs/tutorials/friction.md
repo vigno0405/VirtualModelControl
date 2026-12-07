@@ -7,12 +7,14 @@ keywords: motors, breakaway, stiction
 
 # Friction compensation
 
-A motor's friction holds it until the command passes a breakaway torque, and then takes part of
-the torque while it moves. A virtual spring that pulls with less than that does not move the joint,
-and the robot stops short of its goal. The library has no model of this friction. On the robot an
-output stage compensates it: it adds a torque in the direction of the command while the motor is
-at rest. This tutorial shows the stage, says why there is no model, and how to choose its numbers.
-Nothing here is on unless we ask for it.
+A real motor doesn't move until the torque is large enough to overcome its static friction. This is
+called the breakaway torque. If a virtual spring pulls with less than that, the joint stays where it
+is, and the robot stops before it reaches its goal.
+
+To correct this, an output stage can add a small torque in the direction of the command while the
+motor is at rest. The library does it with an output stage called `FrictionCompensation`. This
+tutorial shows what the stage does, how to choose its numbers, and why there is no model of friction
+in the library. The stage has to be turned on explicitly, because it adds energy to the robot.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -22,15 +24,17 @@ from myst_nb import glue
 
 ## The stage
 
-`FrictionCompensation(max_torque, velocity, width=0)` turns the command $u$ of each motor into
+`FrictionCompensation(max_torque, velocity, width=0)` takes the command $u$ of each motor and sends
+instead
 
 $$
 u + \hat F \, e^{-(\dot\theta / v)^2} \, \sigma(u),
 $$
 
-with $\hat F$ the `max_torque` [N·m], $\dot\theta$ the motor's speed and $v$ the `velocity`
-[rad/s] past which the stage fades. $\sigma$ is the sign of $u$, or with a `width` $w$ [N·m] the
-smooth sign $u / \sqrt{u^2 + w^2}$. Here is what it sends for each command, at rest and moving:
+Here $\hat F$ is `max_torque`, in N·m, and it is the added torque. $\dot\theta$ is the speed of the
+motor, and $v$ is the `velocity`, in rad/s, above which the compensation disappears. $\sigma(u)$ is
+the sign of the command. With a `width` $w$, in N·m, it becomes the smooth sign
+$u / \sqrt{u^2 + w^2}$. A plot makes this clearer:
 
 ```{code-cell} python
 import numpy as np
@@ -70,23 +74,26 @@ glue("w", w, display=False)
 glue("left", left, display=False)
 ```
 
-At rest the sign adds all of $\hat F$ = {glue:text}`F_hat:.2f` N·m to any command, however small:
-the output jumps at $u = 0$. The smooth sign adds only part of it to commands smaller than
-$w$ = {glue:text}`w:.2f` N·m, so a command that changes sign near a goal does not flip the
-motor between $\pm\hat F$. Once the motor turns at three times $v$, the stage adds less than
-{glue:text}`left:.0e` N·m: it helps a motor break away and leaves a moving one alone. It is an
-output stage, a correction that `VMCController(output=...)` applies to the command after the
-controller's law ([the loop](first-controller.md#the-loop)). It adds energy, so nothing turns it
-on but us.
+Look first at the solid line. At rest, the stage adds the whole $\hat F$ = {glue:text}`F_hat:.2f`
+N·m to any command, however small. So there is a jump at $u = 0$, and near the goal, where the
+command keeps changing sign, the motor would be pushed back and forth. The smooth sign solves this.
+It adds only a part of $\hat F$ to the commands smaller than $w$ = {glue:text}`w:.2f` N·m.
+
+The dotted line is a motor that is already moving, at three times $v$. Here the stage adds less than
+{glue:text}`left:.0e` N·m. It helps the motor to start, and then leaves it alone.
+
+The stage is passed to the controller with `VMCController(output=...)`, and it is applied after the
+torques of the virtual elements have been computed (see [The loop](first-controller.md#the-loop)).
 
 ## Why there is no friction model
 
-In a robot's runs friction and damping look alike: both take torque against the motion. A fit
-tells them apart only with runs over many speeds, slow ones and the start of a motion, and the
-runs of an identification rarely have them. So the library models neither apart: what the robot
-loses to friction ends up in the damping and the stiffness identified from its runs
-([Fit Params to a run](fit.md)), and a simulation or a plan has no friction. Nor does a plan
-take the compensation, which would push against a friction the plan does not have:
+In the recorded motion of a robot, friction and damping look almost the same, because both resist
+the motion. Telling them apart takes runs at many different speeds, including very slow ones. The
+runs that people record to identify a robot rarely contain them.
+
+So the library doesn't try. In a [fit of the parameters of a robot](fit.md), the damping and the
+stiffness include the effect of friction. Simulations and plans have no friction at all. For the
+same reason, a plan refuses the compensation, which would push against a friction that isn't there:
 
 ```{code-cell} python
 from virtualmodelcontrol import optimization as opt
@@ -114,22 +121,27 @@ except ValueError as error:
     assert "FrictionCompensation has no symbolic form" in str(error)
 ```
 
-Friction only takes energy, so a controller that is passive on the model stays passive on the
-robot. What we give up is a simulation that stops short of the goal as the robot does.
+This choice is safe, because friction only removes energy. If a controller is passive on the model,
+it is also passive on the robot. The price is that a simulated robot reaches its goal where the real
+one might stop a little before.
 
 ## Choosing the numbers
 
-- **$\hat F$, under the breakaway torque.** Measure the breakaway $F_b$ of each motor on the
-  robot: from rest, raise its command slowly and note the torque at the first motion of the
-  encoder, both ways, and keep the smaller; do it at a pose with little static load. Start with
-  $\hat F = 0.6\,F_b$. With more than $F_b$ a motor jitters around its goal: the speed it reads
-  is coarse and late, so the stage keeps pushing a motor that has already broken away. If the
-  robot still stops short and does not jitter, raise it toward $0.8\,F_b$.
-- **$v$, from the speed reading:** one or two of its steps, so that a motor at rest reads as at
-  rest. A Dynamixel reads speed in steps of 0.229 rpm, which is {glue:text}`step:.3f` rad/s.
-- **$w$, from the error we accept:** about the stiffness $K$ of the virtual spring at the motor
-  times the position error we accept. A spring of 0.6 N·m/rad and 1° give
-  {glue:text}`w_example:.3f` N·m. A larger width jitters less and leaves a slightly larger error.
+**The torque $\hat F$** should be smaller than the breakaway torque $F_b$, which has to be measured.
+Put the robot in a pose where the motor carries little load. Starting from rest, raise the command
+slowly and write down the torque at which the encoder first moves. Do it in both directions and keep
+the smaller value. Then start with $\hat F = 0.6\,F_b$. If the robot still stops too early and
+doesn't vibrate, it can go up to $0.8\,F_b$. Above $F_b$ the motor vibrates around its goal, because
+the measured speed arrives a little late and the stage keeps pushing a motor that has already
+started.
+
+**The velocity $v$** depends on how well the speed is measured. Use one or two steps of the sensor,
+so that a motor at rest is recognized as such. A Dynamixel measures the speed in steps of 0.229 rpm,
+which is {glue:text}`step:.3f` rad/s.
+
+**The width $w$** depends on the acceptable error. Multiply it by the stiffness of the virtual
+spring at the motor. For example, 0.6 N·m/rad and 1° give {glue:text}`w_example:.3f` N·m. With a
+larger width the motor vibrates less, but it stops a little farther from the goal.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -143,15 +155,16 @@ assert abs(power.max() - bound) < 1e-9
 glue("power_mW", float(1e3 * bound), display=False)
 ```
 
-The energy it adds is small: at most $\hat F v / \sqrt{2e}$ per motor, the most of
-$\hat F |\dot\theta| e^{-(\dot\theta/v)^2}$ over the speed, which is {glue:text}`power_mW:.2f` mW
-with the numbers above.
+How much energy does this add? Very little. The power for each motor is at most
+$\hat F v / \sqrt{2e}$, which is the maximum of $\hat F |\dot\theta| e^{-(\dot\theta/v)^2}$. With
+the numbers above, this is {glue:text}`power_mW:.2f` mW.
 
 ## On the robot
 
-The finger and the hand have the stage in their output stages, `adapt.output_stage()` and
-`adapt.hand_output_stage()`, with their values in `adapt.COMPENSATION` and
-`adapt.HAND_COMPENSATION`; a torque clip follows it. A controller takes them with `output=`:
+For the ADAPT finger and hand the stage is ready, in `adapt.output_stage()` and
+`adapt.hand_output_stage()`. Both are followed by a limit on the torque. Their numbers are in
+`adapt.COMPENSATION` and `adapt.HAND_COMPENSATION`. They are passed to the controller with
+`output=`:
 
 ```{code-cell} python
 from virtualmodelcontrol.robots import adapt
@@ -180,25 +193,28 @@ glue("F_finger", float(F_finger), display=False)
 glue("F_hand", float(adapt.HAND_COMPENSATION[0]), display=False)
 ```
 
-At rest each motor gets {glue:text}`F_finger:.2f` N·m more than the law asks, in the direction
-of the law. The hand's stage adds {glue:text}`F_hand:.1f` N·m. On a robot, read `motor_torque`
-and send it to the motors.
+The first array is what the virtual elements ask for, and the second is what is sent to the motors.
+Since the finger is at rest, each motor receives {glue:text}`F_finger:.2f` N·m more. The stage of
+the hand adds {glue:text}`F_hand:.1f` N·m.
 
 ## While holding an object
 
-The compensation adds $\hat F$ in the direction of the command, so a finger that holds an object
-at rest presses harder by $\hat F$ over its lever arm. For grasps, the `Slip` output stage
-replaces it: short pulses above the breakaway torque, with zero mean, that keep the motors from
-sticking without changing the grip on average. [Slip](slip.md) explains it.
+Be careful when the robot holds something. A finger that presses on an object is at rest, so the
+stage adds its torque, and the finger presses harder than requested. For grasps there is another
+stage, `Slip`. It sends short pulses in both directions, strong enough to keep the motors from
+sticking but with an average of zero, so the grip doesn't change on average. It is explained in
+[Slip](slip.md).
 
 ## Before 2.0.0
 
-Up to 1.6.0 the library had a model of the motors' static friction, a function of the command
-alone: `StaticFriction`, in `Efficiency(friction=)`, with `fit_efficiency(..., friction=True)`,
-`StaticFrictionCompensation`, `adapt.finger_friction()` and `adapt.hand_friction()`, and a
-Coulomb column in `fit_stiffness_damping(..., friction=True)`. Version 1.6.0 deprecated them
-with a warning and 2.0.0 removed them; `adapt.FRICTION` and `adapt.HAND_FRICTION` are now
-`adapt.COMPENSATION` and `adapt.HAND_COMPENSATION`, and the finger compensates less than the lab
-did, under its motors' breakaway. To move over, drop the friction model, fit the
-damping without it, and compensate on the robot with `FrictionCompensation`; a
-`StaticFrictionCompensation` becomes a `FrictionCompensation` with a `width`.
+Up to version 1.6.0 the library did have a model of static friction. It was removed in 2.0.0, for
+the reasons above. Code written for an earlier version is updated like this:
+
+- Remove `StaticFriction`, `Efficiency(friction=)`, `adapt.finger_friction()` and
+  `adapt.hand_friction()`.
+- Fit the efficiency and the damping without `friction=True`, in `fit_efficiency` and
+  `fit_stiffness_damping`.
+- Replace `StaticFrictionCompensation` with a `FrictionCompensation` that has a `width`.
+- Rename `adapt.FRICTION` to `adapt.COMPENSATION`, and `adapt.HAND_FRICTION` to
+  `adapt.HAND_COMPENSATION`. The finger now compensates less than before, so that it stays below the
+  breakaway torque of its motors.

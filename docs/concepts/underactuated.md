@@ -6,10 +6,13 @@ kernelspec:
 
 # Fewer motors than joints: the theory
 
-Some joints have no motor: a finger's last joint follows a spring, a soft arm bends in ways its
-tendons do not pull. The motors cannot give every torque a virtual mechanism asks for. This page
-explains what they give, the two controllers that follow, and why one of them cannot gain energy.
-[Robots with fewer motors than joints](../tutorials/underactuated.md) runs all of it.
+Some robots have joints without a motor. The last joint of a finger may be moved only by a spring,
+and a soft arm bends in ways that its tendons can't control. The motors then can't produce every
+torque that the virtual springs ask for.
+
+This page explains what the motors can do, and two controllers that follow from it. Then it shows
+why one of them can never add energy to the robot. The tutorial [Robots with fewer motors than
+joints](../tutorials/underactuated.md) tries everything in simulation.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -18,159 +21,176 @@ import docs_setup
 
 ## What the motors give
 
-The motors deliver $\tau = B u$: $u$ are the motor torques and $B$ the matrix that maps them to the
-joints. With fewer motors than joints no $u$ solves $B u = \tau$ for every wanted torque $\tau$.
-The best the motors do is the least-squares answer
+The motors produce the torque $\tau = B u$, where $u$ are their own torques and the matrix $B$ says
+how they act on the joints. If there are fewer motors than joints, not every $\tau$ is possible. The
+best approximation is the least-squares solution
 
 $$
 u = B^+ \tau , \qquad B^+ = (B^\top B)^{-1} B^\top ,
 $$
 
-which is the closest torque $B u$ to $\tau$. What is left, $E\tau$ with $E = I - B B^+$, is the
-torque defect. $E$ projects on the passive directions, the ones no motor reaches.
+for which $B u$ is as close as possible to $\tau$. The part that is missing is $E\tau$, with
+$E = I - B B^+$. It is called the *torque defect*. The matrix $E$ projects on the *passive
+directions*, those that no motor can reach.
 
 ## Two controllers
 
-Both controllers render the same virtual mechanism: its springs, dampers and sources give a wanted
-torque $\tau$ at some configuration of the robot. They differ in the configuration they evaluate it
-at.
+Both controllers start from the same virtual springs, dampers and sources, which give a torque
+$\tau$ for a certain configuration of the robot. The difference is which configuration they use.
 
-- **Naive.** It evaluates $\tau$ at the measured state $(q, v)$, passive joints included, and sends
-  $u = B^+\tau(q, v)$. It is the best projection in torque space and the easiest to use, but it
-  needs the passive joints' state. Its torque is not the gradient of anything: moving a passive
-  joint changes the torque with nobody paying for it. No energy argument covers it. The
-  [passive and tank corrections](../tutorials/underactuated.md) repair that.
-- **Frozen.** It ignores the passive joints. The motors give the actuated part of the
-  configuration; the passive part is set to a *rest* $\bar q$. It evaluates $\tau$ at that frozen
-  configuration $\pi(\theta)$, so it needs the motor angles $\theta$ only. It is passive, as
-  shown below.
+- **The naive controller** uses the measured state $(q, v)$, including the passive joints, and sends
+  $u = B^+\tau(q, v)$. This is the simplest choice, and the closest to the desired torque. But the
+  passive joints have to be measured. And there is a more subtle problem. When a passive joint
+  moves, the torques of the motors change, and nobody pays for it, because this torque isn't the
+  gradient of an energy. So there is no proof that the controller is passive. The [passive and tank
+  corrections](../tutorials/underactuated.md) solve this.
+- **The frozen controller** doesn't look at the passive joints. It knows only the angles of the
+  motors $\theta$, and assumes that the passive joints are in a certain position $\bar q$, called
+  the *rest*. It computes $\tau$ for this frozen configuration $\pi(\theta)$. This controller is
+  passive, as shown below.
 
-The frozen controller has two options for the rest, and only that changes:
+For the frozen controller there are two ways to choose the rest:
 
-| rest | the passive joints are taken at | needs |
+| Rest | Where the passive joints are assumed to be | What it needs |
 |---|---|---|
-| constant | a fixed $\bar q$: the `q_rest` Param, or the balance at the motor angles `at` | nothing else |
-| moving | their static balance at the current motor angles | the robot's model |
+| Constant | At a fixed $\bar q$. It is the Param `q_rest`, or the equilibrium for the motor angles `at`. | Nothing else |
+| Moving | At their equilibrium for the current motor angles | The model of the robot |
 
 ## Why the frozen controller is passive
 
-Write $\pi(\theta)$ for the frozen configuration and $P = \partial\pi/\partial\theta$ for how it
-moves with the motors. The motors' velocity makes the frozen configuration move at $P\dot\theta$. The
-controller evaluates the virtual mechanism there and pulls the torque back through $P$:
+Here $\pi(\theta)$ is the frozen configuration, and $P = \partial\pi/\partial\theta$ is how it
+changes when the motors turn. If the motors turn at $\dot\theta$, the frozen configuration moves at
+$P\dot\theta$. The controller computes the torque there and transforms it into torques of the
+motors:
 
 $$
 u = P^\top \tau\big(\pi(\theta),\, P\dot\theta\big) .
 $$
 
-This is the principle of virtual work: a motion of the motors moves the frozen configuration by
-$P\,\mathrm{d}\theta$, so the work of $\tau$ is $\tau^\top P\,\mathrm{d}\theta$ and the motor
-torque is $P^\top\tau$. Two facts follow.
+This is the principle of virtual work. If the motors turn by $\mathrm{d}\theta$, the frozen
+configuration moves by $P\,\mathrm{d}\theta$. The work is then $\tau^\top P\,\mathrm{d}\theta$, so
+the torque of the motors has to be $P^\top\tau$. This has two consequences.
 
-1. **Springs.** The spring part of $\tau$ is $-\nabla V(\pi)$, with $V$ the virtual potential.
-   Then
+1. **The springs only store energy.** Their torque is $-\nabla V(\pi)$, where $V$ is the virtual
+   potential. So the torque of the motors is
 
    $$
    u = -P^\top\nabla V(\pi) = -\nabla_\theta\, V(\pi(\theta)) ,
    $$
 
-   the gradient of a function of the motor angles alone. The motors only store and give back the
-   energy $V(\pi(\theta))$. They cannot gain energy by going around a loop.
-2. **Dampers.** A damper has a dissipation function $R$, the
-   [Rayleigh function](passivity.md#dampers-and-the-rayleigh-function). Here
-   $R = \tfrac12\,\dot d^\top C\,\dot d$, with $\dot d = J_\pi P\dot\theta$ the task velocity of the
-   frozen configuration and $C$ the damping. The pulled-back damper is
+   which is the gradient of a function that depends only on the angles of the motors. The springs
+   store the energy $V(\pi(\theta))$ and give it back. If the motors go around a loop and return to
+   where they were, no energy is gained.
+2. **The dampers only take energy away.** A damper has a [Rayleigh
+   function](passivity.md#dampers-and-the-rayleigh-function) $R$. Here it is
+   $R = \tfrac12\,\dot d^\top C\,\dot d$, where $C$ is the damping and $\dot d = J_\pi P\dot\theta$
+   the velocity of the frozen configuration in the task. The torque of the motors is
 
    $$
    u_d = -\frac{\partial R}{\partial\dot\theta} = -P^\top J_\pi^\top C J_\pi P\dot\theta ,
    $$
 
-   so the power the motors give it is $\dot\theta^\top u_d = -\dot d^\top C\,\dot d \le 0$.
+   and its power is $\dot\theta^\top u_d = -\dot d^\top C\,\dot d \le 0$.
 
-Together, the controller stores a function of $\theta$ and dissipates. With a robot that is passive
-too, the total energy never rises. None of this uses what $\pi$ is, only that it is a smooth
-function of $\theta$. So it holds for a constant rest, for a moving one, and when the model that
-places the rest is wrong.
+So the controller stores energy and takes it away, but never creates it. If the robot is passive
+too, the total energy can't increase.
+
+This argument never uses what $\pi$ is. It only has to be a smooth function of $\theta$. So the
+result is true for a constant rest and for a moving one, and even when the model used to find the
+rest is wrong.
 
 ## The constant rest
 
-If the rest $\bar q$ is a constant, the frozen configuration is the motors' part plus a fixed
-offset, so $P = (B^+)^\top$ and $P^\top\tau = B^+\tau$. The frozen controller is the naive formula
-at $\pi(\theta)$: the same least-squares torque, evaluated at a configuration the motors fix. This
-is the simplest passive controller, and it needs no model.
+If $\bar q$ is constant, the frozen configuration is the part that the motors decide plus a fixed
+offset. In this case $P = (B^+)^\top$, and the torque is $P^\top\tau = B^+\tau$. This is the same
+formula as for the naive controller, only computed at $\pi(\theta)$. It is the simplest passive
+controller, and it doesn't need a model.
 
-Its price is that the passive joints are held at $\bar q$ while the real ones are wherever the
-robot lets them be, a weight or a spring pushes them away. At an equilibrium the two differ by
-$E(q - \bar q)$, and the controller's equilibrium differs from the naive one by a term
-proportional to that gap. At the configuration where the passive joints really sit at $\bar q$
-the two controllers agree. Choose $\bar q$ well and the gap vanishes where you work:
+What is the price? The controller believes that the passive joints are at $\bar q$, while in reality
+a weight or a spring has moved them. The difference is $E(q - \bar q)$. Because of it the robot
+stops in a slightly different place than with the naive controller, and the error is proportional to
+this difference. Where the passive joints really are at $\bar q$, the two controllers agree. So
+$\bar q$ should be chosen well for the region where the robot works. There are two ways:
 
-- **Balance it.** The passive joints at rest satisfy $E\nabla V_r = 0$, with $V_r$ the springs and
-  gravity of the robot. `at=` solves that once at the motor angles of a pose and keeps it as the
-  rest.
-- **Optimize it.** `q_rest` is a Param, so a plan can free it and find the rest that puts the
-  arm's equilibrium on the goal.
+- **Compute the equilibrium.** When the passive joints are at rest, $E\nabla V_r = 0$, where $V_r$
+  is the energy of the robot's own springs and of gravity. `at=` takes the motor angles of a typical
+  pose. The library solves this equation once, and keeps the solution as the rest.
+- **Optimize it.** `q_rest` is a Param. In the plan of a motion it can be left free, and the plan
+  finds the rest for which the robot stops at the goal.
 
 ## The moving rest
 
-Let the rest follow the motors instead: the passive joints sit at their static balance
-$E\nabla V_r(\pi(\theta)) = 0$ for the current $\theta$. There is then no pose to choose, and the
-frozen configuration is the one the real robot takes at rest. The balance depends on $\theta$, so
-$P$ gets a second term from the chain rule (the implicit function theorem):
+The rest can also follow the motors. For each $\theta$, the library computes where the passive
+joints are in equilibrium, $E\nabla V_r(\pi(\theta)) = 0$. Then there is no pose to choose, and the
+frozen configuration is the one that the real robot has when it stops. Now the rest depends on
+$\theta$, so $P$ has one more term, which comes from the implicit function theorem:
 
 $$
 P = (B^+)^\top - e\,(e^\top H e)^{-1} e^\top H\,(B^+)^\top ,
 $$
 
-with $e$ a basis of the passive directions and $H = \nabla^2 V_r$ the stiffness of the robot. The
-library solves the balance with Newton steps written in CasADi, so it can differentiate it and a
-plan can include it: eight steps from the constant rest, each at most 0.5 rad long, which is
-plenty for the passive joints of the robot templates. `ua.Moving(actuation, dynamics,
-iterations=, step=)` builds the read with other values, for a `StateController(compiled,
-read=...)`; a plan and a rollout use the default ones. The balance makes every step of a plan heavier: a
-shooting plan of the three-link arm takes about twice the memory and time to build with the
-moving rest, one of the five-link arm (three passive joints) about three times. The passivity above holds for any number of steps and any error in
-$V_r$; a good model only makes the reach more exact. Everything the robot's model holds at rest
-is in $V_r$: its springs, its weight, and any constant load it carries, a payload or a pretension
-for instance. A load that is not in the model, or one that changes with time (which acts like a
-parameter changed while running, and wants a [tank](../tutorials/energy.md)), is not.
+where $e$ is a basis of the passive directions, and $H = \nabla^2 V_r$ is the stiffness of the
+robot.
+
+**How it is solved.** The library uses Newton's method, written in CasADi, so that it can be
+differentiated and used in a plan. It does eight steps from the constant rest, each of at most 0.5
+rad. For the passive joints of the robots in the library this is more than enough. For other values,
+`ua.Moving(actuation, dynamics, iterations=, step=)` creates an object for
+`StateController(compiled, read=...)`. Plans and rollouts always use the default values.
+
+**What it costs.** A plan becomes heavier. With shooting, the plan of the arm with three links takes
+about twice as much time and memory to build. With five links, three of them passive, it is about
+three times as much.
+
+**What the model has to contain.** The controller is passive with any number of steps, and even if
+$V_r$ is wrong. A good model only makes the robot arrive more precisely. $V_r$ includes everything
+that acts on the robot at rest, which means its springs, its weight, and any constant load such as a
+payload or a pretension. It doesn't include a load that isn't in the model, or one that changes with
+time. The second is like a parameter that changes while the robot runs, and needs a
+[tank](../tutorials/energy.md).
 
 ## Gravity
 
-Weight compensation is a source: it pushes each mass with $-mg$, so its torque is $\nabla V_g$,
-the gradient of the gravitational potential.
+Gravity compensation is a source that pushes each mass with $-mg$. Its torque is $\nabla V_g$, the
+gradient of the potential energy of gravity. What happens to it in the frozen controller depends on
+the rest.
 
-- With a **constant rest**,
+- With a **constant rest**, the torque is
 
   $$
   B^+\nabla V_g(\pi(\theta)) = \nabla_\theta\,V_g(\pi(\theta)) :
   $$
 
-  the gradient of the gravitational potential *projected* on the frozen configuration. It is as passive
-  as a spring, and it cancels the weight on the motors exactly when the passive joints really are
-  at $\bar q$.
-- With a **moving rest**, the compensation is rendered at the balance with $B^+$, without the pull-back.
-  There
+  the gradient of the energy of gravity, computed on the frozen configuration. So it is passive,
+  like a spring. It cancels the weight on the motors exactly when the passive joints are at
+  $\bar q$.
+- With a **moving rest**, the compensation is computed at the equilibrium and uses $B^+$ directly,
+  without $P$. There
 
   $$
   B^+\nabla V_g(\pi) = B^+\nabla V_r(\pi) = \nabla_\theta V_r(\pi(\theta))
   $$
 
-  is the gradient of the robot's own potential on its balance manifold, so it cancels the load on the motors at every
-  pose, the passive joint's spring included. Pulling it back through $P$ as well would leave the
-  passive spring's own pull uncompensated, and the tip would end a few millimeters short. Sources
-  are the one part of a virtual mechanism not covered by the passivity argument, as for any
-  controller; this one is the tame one that cancels what the robot carries.
+  is the gradient of the robot's own energy along its equilibria. So it cancels the whole load on
+  the motors in every pose, including the springs of the passive joints. If it used $P$ too, the
+  pull of these springs would remain, and the tip would stop a few millimeters before the goal. The
+  proof of passivity doesn't cover sources, as for any other controller. But this one is harmless,
+  because it only cancels what the robot carries.
 
 ## Which to take
 
-| | reads | needs the passive joints' state | passive | a pose to choose |
+| Controller | What it reads | Are the passive joints measured? | Is it passive? | Is there a pose to choose? |
 |---|---|---|---|---|
-| naive | $q$, $v$ | yes | no, repair it with a correction | no |
-| frozen, constant rest | motors | no | yes | the rest $\bar q$ (or let a plan find it) |
-| frozen, moving rest | motors and the robot's model | no | yes | no |
+| Naive | $q$ and $v$ | Yes | No, it needs a correction | No |
+| Frozen, constant rest | The motors | No | Yes | Yes, the rest $\bar q$ (or a plan finds it) |
+| Frozen, moving rest | The motors, and the model of the robot | No | Yes | No |
 
-Take the **naive** controller when the passive joints are measured, or an estimator provides them,
-and a correction is acceptable. Take the **frozen** one when only the motors are known, or when a
-guarantee matters. Of its two rests, the constant one needs no model; the moving one reaches the goal wherever the robot can, and costs the model and a few
-Newton steps. All three are available in a plan, `Problem(system, reads="state")`,
-`Problem(system)` and `Problem(system, rest="moving")`, with every other option of the library.
+Use the **naive** controller if the passive joints can be measured or estimated, and if a correction
+is acceptable. Use the **frozen** one if only the motors are known, or if a guarantee is needed.
+Start with the constant rest, which doesn't need a model. If the robot doesn't arrive precisely
+enough, use the moving rest. It reaches the goal wherever the robot can, but it needs the model and
+a few Newton steps.
+
+All three can be used in a plan, and combined with everything else in the library. Write
+`Problem(system, reads="state")` for the naive controller, `Problem(system)` for the constant rest,
+and `Problem(system, rest="moving")` for the moving one.

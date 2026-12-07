@@ -7,8 +7,9 @@ keywords: ADAPT
 
 # Finger: fingertip stiffness and joint limits
 
-In this example we give the ADAPT finger a stiff fingertip with a virtual spring, and keep its
-joints inside their ranges with joint-limit springs.
+The ADAPT finger is a good robot to start with, because it has only two motors. In this example a
+virtual spring pulls the fingertip, other springs keep the joints within their limits, and then the
+finger presses on a table with a chosen force.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -17,9 +18,9 @@ import docs_setup
 
 ## The robot
 
-The ADAPT finger has three phalanges and two motors: motor 0 turns the first joint (MCP)
-through a pulley, and motor 1 turns the other two (PIP and DIP) together through a cable. Its
-configuration is the two motor angles $q_0, q_1$.
+The finger has three phalanges and two motors. Motor 0 turns the first joint (MCP) through a pulley.
+Motor 1 turns the other two joints (PIP and DIP) together, through a cable. The configuration
+consists of the two motor angles, $q_0$ and $q_1$.
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -27,9 +28,9 @@ from schematics import finger as schematic
 schematic.figure();
 ```
 
-The drawing shows the finger straight, as mounted: its $z$ axis points down, along gravity, and
-a positive joint angle bends the finger down. The wedges are the ranges of the joints. These are
-the Params of the finger, read from the template:
+In the drawing the finger is straight and mounted as in the lab. The $z$ axis points down, like
+gravity, and the finger bends down when the joint angles are positive. The wedges show how far each
+joint can turn. These are the main parameters:
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -56,23 +57,23 @@ params.table(adapt.finger(), {
 })
 ```
 
-On the real finger, `adapt.output_stage()` adds a friction feed-forward of
-{glue:text}`friction:.2f` N·m in the direction of each command, which fades out once the motor
-turns faster than about {glue:text}`speed:.2f` rad/s, then clips the commands to
-±{glue:text}`limit:.1f` N·m. The simulations below leave it out.
+The real finger also needs `adapt.output_stage()`, which is left out in the simulation. It
+compensates friction with {glue:text}`friction:.2f` N·m in the direction of the command, less and
+less once the motor turns faster than about {glue:text}`speed:.2f` rad/s. Then it limits the torques
+to ±{glue:text}`limit:.1f` N·m.
 
-The motors pass on only part of their torque: {glue:text}`eta_mcp:.0f` % at the MCP and
-{glue:text}`eta_pip:.0f` % at the PIP (`adapt.MOTOR_EFFICIENCY`), fitted to measured fingertip
-forces. The template's efficiency is 1, the default of every template, so the simulations below
-deliver the full torque. With a different efficiency on each of two motors that one virtual
-spring couples, the force the finger receives no longer derives from the spring's energy, and a
-simulated finger can start to vibrate. `adapt.finger(efficiency=adapt.MOTOR_EFFICIENCY)`
-includes the efficiencies.
+Part of the torque of the motors is lost. Measurements of the fingertip force show that
+{glue:text}`eta_mcp:.0f` % arrives at the MCP and {glue:text}`eta_pip:.0f` % at the PIP
+(`adapt.MOTOR_EFFICIENCY`). In the model the efficiency is 1, so nothing is lost.
 
-The template takes its geometry and transmission as arguments. A longer finger with a larger
-pulley on the MCP joint, for example, has a new first coupling ratio: the MCP joint turns by the
-pulley's radius over the motor pulley's per motor angle, $3 / 5 = 0.6$ in place of the default
-2.23 / 5 = 0.446:
+`adapt.finger(efficiency=adapt.MOTOR_EFFICIENCY)` includes the losses, but it needs some care. If
+one virtual spring uses two motors and they have different efficiencies, the force on the finger is
+no longer the force of a spring. A simulated finger can then start to vibrate.
+
+The dimensions of the finger can be given as arguments. This one is longer, with a larger pulley on
+the MCP joint. This also changes how much the joint turns for each turn of the motor. The ratio is
+the radius of the joint's pulley divided by that of the motor pulley, so it becomes $3 / 5 = 0.6$
+instead of 2.23 / 5 = 0.446:
 
 ```{code-cell} python
 import numpy as np
@@ -85,10 +86,9 @@ default = adapt.finger().params["coupling"].value.round(3)
 default, longer.params["coupling"].value.round(3)  # before and after
 ```
 
-A new pulley comes with a new ratio, which a sweep measures: set the MCP joint to known angles,
-read the motor's, and `fit_transmission` gives the joint angle per motor angle, the first entry
-of the coupling. Here is the finger's own sweep (the motor angles that went with joints at 0° to
-75° in steps of 15°):
+It is better to measure this ratio than to trust the drawings. Move the MCP joint to some known
+angles, read the angles of the motor, and give both to `fit_transmission`. These are the
+measurements of a real finger, with the joint from 0° to 75° in steps of 15°:
 
 ```{code-cell} python
 from virtualmodelcontrol.identification import fit_transmission
@@ -102,9 +102,9 @@ f"ratio {ratio:.4f}, pulley radius {radius:.2f} mm"
 
 ## A stiff fingertip
 
-A spring pulls the fingertip to a goal, a damper on the tip slows it down, and gravity
-compensation cancels the weight of the phalanges. `adapt.add_dynamics` gives the simulated
-finger its gravity and a viscous damping on the motors, whose value here is only illustrative.
+The controller is simple. A spring pulls the fingertip to a goal, a damper slows it down, and
+gravity compensation cancels the weight of the phalanges. For the simulation, `adapt.add_dynamics`
+adds gravity and some damping in the motors. The value of this damping is only an example.
 
 ```{code-cell} python
 finger = adapt.add_dynamics(adapt.finger(), damping=0.001)  # [N·m·s/rad]
@@ -131,15 +131,16 @@ kin = vmc.Kinematics(finger)
 kin.position(q, "tip").round(4), np.degrees(adapt.COUPLING @ q).round(1)
 ```
 
-The fingertip settles on the goal, and the joint angles (MCP, PIP, DIP, in degrees) stay inside
-their ranges, with PIP and DIP turning together.
+The fingertip arrives at the goal. The second line shows the angles of the three joints in degrees.
+They are all within their limits, and PIP and DIP turn together, as they should.
 
 ## Joint limits
 
-A goal above the finger asks it to bend back at the MCP, out of its range.
-`adapt.joint_limit_spring` adds springs on the three joint angles. They do nothing inside the
-ranges and push a joint back once it leaves its range. We start from where the finger stopped,
-without and with them, and plot the joint angles against their ranges (shaded):
+What happens if the goal is in a bad place? If it is above the finger, the MCP joint has to bend
+backwards, which the real finger can't do. `adapt.joint_limit_spring` adds a spring for each joint.
+It does nothing while the joint is within its limits, and pushes it back when it goes beyond them.
+The plot starts from the previous position and compares the two cases. The shaded areas are the
+allowed angles:
 
 ```{code-cell} python
 import matplotlib.pyplot as plt
@@ -162,7 +163,7 @@ axes[1].set_xlabel("time [s]")
 axes[0].legend();
 ```
 
-The paths of the fingertip, with the finger where each run ends:
+And this is how the fingertip moves in the two cases:
 
 ```{code-cell} python
 fig, ax = plt.subplots(figsize=(4.8, 4.8))
@@ -185,21 +186,25 @@ glue("held", float(np.degrees(adapt.COUPLING @ held)[0]), display=False)
 glue("gap", 1000 * float(np.linalg.norm(kin.position(held, "tip") - above)), display=False)
 ```
 
-Without limit springs the MCP bends back to {glue:text}`free:.0f`° and the fingertip reaches
-the goal. With them, the joints stop just past the ends of their ranges (MCP at
-{glue:text}`held:.0f`°), where the limit springs balance the fingertip spring, and the tip stays
-{glue:text}`gap:.0f` mm short of the goal. A stiffer limit spring (its `stiffness` argument)
-keeps the joints closer to their ranges.
+Without the limits, the fingertip reaches the goal, but the MCP joint is at {glue:text}`free:.0f`°.
+With them, the MCP stops at {glue:text}`held:.0f`°, just beyond its limit, where the two springs are
+in equilibrium. The fingertip remains {glue:text}`gap:.0f` mm away from the goal, as it should. To
+keep the joints closer to their limits, increase the `stiffness` of the limit springs.
 
 ## Press with a chosen force
 
-The lab tracks a fingertip force on a load cell with two laws that both descend the force error
-at a fixed learning rate: at every control step a Param moves by the learning rate times its
-gradient ([the force tracking tutorial](../tutorials/force.md) explains the law). One law changes
-the joint-space stiffness, which changes the slope of the force against the displacement. The
-other moves the joint reference and leaves the stiffness alone. Here the load cell is a table,
-{glue:text}`table_cm:.1f` cm below the finger's base, that the fingertip touches at joint angles
-of 30°. A joint-space spring holds the finger 12° beyond that, which presses on it.
+Now the finger should press on something with a chosen force. In the lab this is done on a load
+cell. Every step looks at the error of the force, and changes one parameter of the controller a
+little, in the direction that makes the error smaller. [Track a contact
+force](../tutorials/force.md) explains how it works.
+
+Which parameter should change? There are two possibilities. It can be the stiffness of the joints,
+or the stiffness can stay as it is while the angles that the spring pulls to move. The example tries
+both.
+
+In the simulation the load cell is a table, {glue:text}`table_cm:.1f` cm below the base of the
+finger. The fingertip touches it when the joints are at 30°. A spring pulls the joints 12° further,
+so the finger presses on the table.
 
 ```{code-cell} python
 from virtualmodelcontrol.adaptation import ForceTracking
@@ -232,9 +237,9 @@ from myst_nb import glue
 glue("table_cm", float(100 * table_z), display=False)
 ```
 
-The wanted force steps from 0.5 N to 0.8 N after 10 s. The loop reads the table's force, as the
-load cell does, and starts the law after a second. The learning rates, 1e-4 for the stiffness
-and 5e-5 for the reference, are the lab's for this finger at 900 Hz:
+The desired force is 0.5 N, and after 10 s it is 0.8 N. The loop reads the force of the table, as
+the load cell would, and the adaptation starts after one second. The learning rates are 1e-4 for the
+stiffness and 5e-5 for the angles. These are the values used in the lab for this finger, at 900 Hz:
 
 ```{code-cell} python
 levels = (0.5, 0.8)  # [N]
@@ -290,19 +295,22 @@ for i, value in enumerate(np.degrees(reference["ctrl.hold.theta_ref"])):
     glue(f"ref_end{i}", float(value), display=False)
 ```
 
-The finger lands on the table (the spike at the start, cut off in the plot) and holds
-{glue:text}`preload:.2f` N until the laws start. Both laws then reach each level, and they get
-there differently. The stiffness law ends with the diagonal of its stiffness at
-{glue:text}`k_end0:.3f`, {glue:text}`k_end1:.3f` and {glue:text}`k_end2:.3f` N·m/rad, from
-{glue:text}`k_start:.1f` each, and leaves the reference at 42°. The reference law ends with the
-joint targets at {glue:text}`ref_end0:.1f`°, {glue:text}`ref_end1:.1f`° and
-{glue:text}`ref_end2:.1f`°, and leaves the stiffness alone. A different finger, sensor or rate
-needs learning rates of its own.
+At the beginning the finger hits the table (this peak is cut off in the plot), and then presses with
+{glue:text}`preload:.2f` N until the adaptation starts. Both methods reach the two forces, but in
+different ways:
+
+- The first changes the stiffness of the three joints from {glue:text}`k_start:.1f` N·m/rad to
+  {glue:text}`k_end0:.3f`, {glue:text}`k_end1:.3f` and {glue:text}`k_end2:.3f` N·m/rad, while the
+  angles of the spring stay at 42°.
+- The second changes these angles to {glue:text}`ref_end0:.1f`°, {glue:text}`ref_end1:.1f`° and
+  {glue:text}`ref_end2:.1f`°, while the stiffness stays the same.
+
+Another finger, another sensor or another control rate needs other learning rates.
 
 ## Animate
 
-`plane="yz"` shows the finger from the side and `invert=True` turns $z$ down, as mounted.
-`speed=0.25` slows the run down four times.
+`plane="yz"` shows the finger from the side, and with `invert=True` $z$ points down, as in reality.
+The motion is fast, so `speed=0.25` shows it four times slower.
 
 ```{code-cell} python
 :tags: [remove-output]

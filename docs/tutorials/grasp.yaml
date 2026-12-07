@@ -1,4 +1,4 @@
-# The ball of "Your first grasp", held between the thumb and two fingers of ADAPT.
+# The ball of "A first grasp", held between the thumb and two fingers of ADAPT.
 robot: {template: adapt.hand}
 grasp:
   family: precision_pad

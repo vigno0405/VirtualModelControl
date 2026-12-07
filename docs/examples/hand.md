@@ -7,7 +7,9 @@ keywords: ADAPT, fingers, object
 
 # Hand: grasp, and the hand on a UR5
 
-In this example we simulate the ADAPT hand grasping a ball, then mount the hand on a UR5 arm.
+In this example the ADAPT hand holds a ball with three fingertips, using one virtual spring for
+each. Then the hand is mounted on a UR5 arm, and the controller computes the torques that hold its
+weight in any pose of the arm.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -16,9 +18,10 @@ import docs_setup
 
 ## The robot
 
-The ADAPT hand has a thumb and four fingers, driven through tendons by 13 motors: four for the
-thumb's joints, one that spreads the fingers, and two per finger, for its first joint (MCP) and
-for its last two joints together (PIP and DIP). $q$ holds the motor angles [rad], in this order:
+The ADAPT hand has a thumb and four fingers, moved by tendons with 13 motors. Four motors are for
+the thumb, and one spreads the fingers. Each finger then has two more, one for its first joint (MCP)
+and one for its last two joints (PIP and DIP), which move together. $q$ contains the angles of the
+motors in radians, in this order:
 
 ```{code-cell} python
 import numpy as np
@@ -36,9 +39,11 @@ from schematics import hand as schematic
 schematic.figure();
 ```
 
-The figure shows the hand from the front at $q = 0$, with $z$ up. Beside each joint is the index
-of the motor that turns it. The spread motor turns the index, ring and pinky fingers (dashed).
-The middle finger stays in place. Every number of the template is a `Param`, for example:
+Here is the hand from the front at $q = 0$, with $z$ pointing up. Next to each joint is the index of
+its motor. The motor that spreads the fingers turns the index, the ring and the pinky (dashed),
+while the middle finger stays where it is.
+
+Every number of the model is a `Param`, for example:
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -55,8 +60,8 @@ params.table(adapt.hand(), {
 })
 ```
 
-`adapt.hand` takes the module's tables as keyword arguments and replaces only the entries
-given, here a longer thumb tip, in its last joint frame:
+For a slightly different hand, give only the values that change, and `adapt.hand` keeps the others.
+This gives the thumb a different tip, whose position is written in the frame of its last joint:
 
 ```{code-cell} python
 custom = adapt.hand(tip_offsets={"thumb": (-0.030, 0.0, 0.0)})  # [m]
@@ -64,23 +69,26 @@ for robot in (adapt.hand(), custom):
     print(vmc.Kinematics(robot).position(np.zeros(13), "thumb/tip"))
 ```
 
-On the real hand, `adapt.hand_output_stage()` adds a friction feed-forward of
-{glue:text}`friction:.1f` N·m that fades out above about {glue:text}`fade:.2f` rad/s, then
-clips each command to ±{glue:text}`limit:.1f` N·m. The simulation below leaves it out. The real
-hand's tendons only pull. The model lets every motor turn both ways.
+The real hand also needs `adapt.hand_output_stage()`, which is left out in the simulation. It
+compensates friction with {glue:text}`friction:.1f` N·m, less and less above about
+{glue:text}`fade:.2f` rad/s, and limits the torques to ±{glue:text}`limit:.1f` N·m. Also remember
+that the tendons of the real hand can only pull, while in the model every motor turns in both
+directions.
 
-`adapt.HAND_MOTOR_EFFICIENCY` holds the measured motor efficiencies: the finger's two values on
-the MCP and PIP motors of each finger and on the thumb's MCP and IP motors, and 1 elsewhere.
-The simulation leaves them out, for the reason given in the [finger example](finger.md).
-`adapt.hand(efficiency=adapt.HAND_MOTOR_EFFICIENCY)` includes them.
+Part of the torque of the motors is lost. The efficiencies are in `adapt.HAND_MOTOR_EFFICIENCY`. The
+MCP and PIP motors of the fingers, and the MCP and IP motors of the thumb, have the two values
+measured on a finger. The others have 1. The simulation doesn't include them, for the reason
+explained in the [finger example](finger.md). To include them, write
+`adapt.hand(efficiency=adapt.HAND_MOTOR_EFFICIENCY)`.
 
 ## Grasp a ball
 
-A ball sits in front of the palm, in the robot mechanism. The simulator feels it, while the
-controller, compiled from its own components only, does not know it is there (see
-[contact](../tutorials/contact.md)). Springs pull three fingertips to the ball's center.
+A ball is in front of the palm. It belongs to the robot and not to the controller, so the simulator
+feels it, but the controller doesn't know that it is there (see [Contact](../tutorials/contact.md)).
+The controller only has springs that pull three fingertips towards the center of the ball. The
+fingertips can't get there, because the surface stops them, and so they press.
 
-The motor damping and the ball's stiffness are illustrative.
+The damping of the motors and the stiffness of the ball are only examples.
 
 ```{code-cell} python
 center, radius = np.array([-0.02, 0.08, 0.035]), 0.03  # [m]
@@ -127,10 +135,13 @@ glue("force", float(np.mean([f[-1] for f in force])), display=False)
 glue("pull", float(ctrl.params["grasp_index.stiffness"].value) * radius, display=False)
 ```
 
-The ball pushes a fingertip back once the tip enters it. The thumb reaches it first, after
-{glue:text}`thumb:.0f` ms, and the index and middle fingertips within {glue:text}`fingers:.0f`
-ms. Each then presses with {glue:text}`force:.2f` N: the pull of its spring at the surface,
-stiffness times radius ({glue:text}`pull:.1f` N), a little less as the ball gives.
+The thumb touches the ball first, after {glue:text}`thumb:.0f` ms, and the index and the middle
+finger have arrived after {glue:text}`fingers:.0f` ms. Each of them then presses with
+{glue:text}`force:.2f` N.
+
+This number can be predicted. At the surface, each spring is stretched by the radius of the ball, so
+it pulls with its stiffness times the radius, which is {glue:text}`pull:.1f` N. The real value is
+slightly smaller, because the ball gives way a little.
 
 ```{code-cell} python
 :tags: [remove-output]
@@ -146,14 +157,15 @@ viz.animate(hand, log, "hand-grasp.mp4", plane="yz", draw=draw,
 :caption: The hand seen from the side: springs (green) pull three fingertips to the center of the ball (red), whose surface stops them.
 ```
 
-Here we chose the springs by hand. A [grasp template](../tutorials/first-grasp.md) chooses them
-from the object's shape and mass, and works out where the object goes and how hard each finger
-presses.
+In this example the springs were chosen by hand. For a real object, a [grasp
+template](../tutorials/first-grasp.md) can do it. It starts from the shape and the mass of the
+object, and computes where the object should be and how hard each finger has to press.
 
 ## The hand on a UR5
 
-The hand sits on the flange of a UR5. The UR5's six revolute joints come from its
-Denavit-Hartenberg table (`ur5.arm(d=..., a=..., alpha=...)` takes another one):
+Now the hand is mounted on the flange of a UR5. The arm has six joints, described by its
+Denavit-Hartenberg table. For a different arm, pass another table with
+`ur5.arm(d=..., a=..., alpha=...)`.
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -163,11 +175,14 @@ plt.show()
 arm_schematic.dh_table()
 ```
 
-`ur5.with_hand` builds both as one robot: $q$ holds the six arm joints, then the hand's motors.
-The hand sits at `mounting_position` [m] on the flange, turned by `mounting_angle` [rad] about
-its $z$ axis. Gravity stays in the arm's base frame, so the hand's weight follows the arm's pose.
-The UR5 is position-controlled and has no masses in the template, so there is nothing to
-simulate. Its joint angles are only measured, and only the hand's torques are sent.
+`ur5.with_hand` puts the arm and the hand together in one robot. $q$ contains first the six joints
+of the arm and then the motors of the hand. `mounting_position` (in meters) and `mounting_angle` (in
+radians, around the $z$ axis of the flange) say how the hand is mounted.
+
+Why is the arm in the model? Because when the arm turns the hand, the weight of the fingers acts in
+another direction, and the compensation has to follow. The arm isn't controlled with torques. It has
+its own position controller, and only its joint angles are read. For this reason the model has no
+masses for the arm, and there is nothing to simulate here. This computes the torques for one pose:
 
 ```{code-cell} python
 from virtualmodelcontrol.robots import ur5
@@ -185,10 +200,10 @@ u = controller.step(0.0, meas)["motor_torque"]
 u[6:].round(4)  # the hand's 13 motor torques [N·m], sent to the hand
 ```
 
-They are a few mN·m each: the torques that hold up the weight of the fingers, the only thing this
-controller does.
+The torques are a few mN·m each. This is what it takes to hold the weight of the fingers, and the
+controller doesn't do anything else.
 
-The figure draws this pose:
+This is the pose:
 
 ```{code-cell} python
 fig, ax = plt.subplots(figsize=(6.4, 5.0))
@@ -199,8 +214,7 @@ for digit in lines[1:]:  # the palm: from the flange to each digit
 viz.label_axes(ax);
 ```
 
-The flange faces down, so the arm holds the hand upside down.
+The flange points down, so the hand is upside down.
 
-The hand is mounted on the flange as a part of an `Assembly`:
-[Soft arms and assemblies](../tutorials/soft-and-assemblies.md) shows how parts are mounted on
-each other.
+Other robots can be mounted on each other in the same way, as shown in [Soft arms and
+assemblies](../tutorials/soft-and-assemblies.md).

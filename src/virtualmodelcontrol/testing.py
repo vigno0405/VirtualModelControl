@@ -1,4 +1,4 @@
-"""Checks of the library's model contract, to call from your own model's tests."""
+"""Checks of the library's model contract, to call from the tests of a new model."""
 
 from __future__ import annotations
 

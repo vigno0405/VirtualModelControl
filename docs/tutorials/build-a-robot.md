@@ -5,12 +5,15 @@ kernelspec:
 keywords: new robot, model, DH, masses, gravity, simulate
 ---
 
-# Build your own robot
+# Build a robot
 
-In this tutorial we describe a two-link arm from scratch, give it masses and simulate it. Then we
-pack it as a template whose geometry is a set of arguments, test it, and take its controller to
-a robot. [Joints and bodies](joints.md) and [Soft arms and assemblies](soft-and-assemblies.md)
-go on with the other kinds of joints and models.
+A robot that is not among those of the library can be described with a few lines. This tutorial does
+it for a simple arm with two links. It writes the geometry, adds the masses and simulates the arm.
+Then it turns the code into a function that can build arms of any size, tests that the model is
+correct, and shows what is needed to control the real one.
+
+For other kinds of robots, continue with [Joints and bodies](joints.md) and [Soft arms and
+assemblies](soft-and-assemblies.md).
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -19,9 +22,9 @@ import docs_setup
 
 ## A rigid arm from its DH table
 
-`SerialChain.from_dh` takes a standard Denavit-Hartenberg table and returns the chain, with
-the last frame as the site `tool`. Here two links of 0.30 m and 0.25 m turn about $z$, so the
-arm moves in the $x$-$y$ plane:
+With the Denavit-Hartenberg table of the robot, this is the quickest way. `SerialChain.from_dh`
+takes the table in the standard convention, and calls the last frame `tool`. The two links are 0.30
+m and 0.25 m long, and both joints turn about $z$, so the arm moves in the $x$-$y$ plane:
 
 ```{code-cell} python
 import numpy as np
@@ -36,10 +39,13 @@ dh.sites
 
 ## The same arm by product of exponentials
 
-The library stores every chain as a product of exponentials: an axis and a point per joint, and
-named sites that move with the joint they follow. A site is the number of the last joint it follows
-(counting from 1) and its position when every joint is at 0. Writing the arm this way lets us
-name the elbow and the tip:
+Without a table, the arm can be described directly. Put all the joints at zero, and for each one
+write the direction of its axis and a point that the axis passes through. This is called the product
+of exponentials, and the library uses it internally for every chain.
+
+Then the points of interest get a name, and are called sites. Each site needs the last joint that
+moves it, counting from 1, and its position when all the joints are at zero. This way both the elbow
+and the tip have a name:
 
 ```{code-cell} python
 chain = SerialChain(
@@ -56,13 +62,13 @@ np.abs(a - b).max()  # [m], the two descriptions agree
 
 ## Masses, gravity, simulation
 
-A robot is a mechanism around its model. Its physical components are point masses at sites,
-gravity, and here a little damping in the joints. `Gravity` and `GravityCompensation`
-read the robot's `gravity` Param, the vector $g$ in the base frame, so we add it first. The
-simulator needs all of these components; the controller needs only the point masses and the
-`gravity` Param, for `GravityCompensation`. The library has no model of the motors' friction:
-identified damping and stiffness take it in, and on the robot an output stage compensates it
-([friction compensation](friction.md)).
+So far there is only the geometry. A robot is a `Mechanism` that contains this geometry and its
+physical components. Here they are two point masses, gravity, and a little damping in the joints.
+Gravity needs to know its direction, which depends on how the arm is mounted, so the first step is a
+Param called `gravity`.
+
+The controller is built as in [A first controller](first-controller.md), and then everything is
+simulated.
 
 ```{code-cell} python
 arm = vmc.Mechanism("arm", model=chain)
@@ -97,8 +103,9 @@ viz.animate(arm, log, "build-a-robot.mp4", plane="xy",
 
 ## A template
 
-A template is a function that returns the robot with its geometry as arguments, so the same code
-builds every variant. Each number also becomes a `Param` that can be changed or optimized.
+For arms of different sizes, the code should not be written again each time. A template is simply a
+function that takes the geometry as arguments and returns the robot. Every number also becomes a
+`Param`, so it can be changed later or chosen by an optimization.
 
 ```{code-cell} python
 def two_link(lengths=(0.30, 0.25), masses=(1.0, 0.8),
@@ -121,16 +128,27 @@ long = two_link(lengths=(0.4, 0.3))
 vmc.Kinematics(long).position([0.0, 0.0], "tip")  # [m]
 ```
 
-The templates in `virtualmodelcontrol.robots` follow the same pattern, with a separate
-`add_dynamics` for what only the simulator needs.
+The robots in `virtualmodelcontrol.robots` are written in the same way. They have a separate
+function, `add_dynamics`, for what only the simulator needs. The controller needs only the point
+masses and the `gravity` Param, to compensate the weight.
+
+:::{note}
+The library has no model of the friction in the motors. A [fit of the stiffness and the
+damping](fit.md) of the robot includes its effect. On the real robot an output stage can compensate
+friction, as explained in [Friction compensation](friction.md).
+:::
 
 ## The tests a new robot needs
 
-A model is right when its derivatives match finite differences, its rotations are rotations, it
-stays finite at the poses where it is singular, it comes back from `to_dict` as it was and,
-without friction or control, it keeps its energy. `check_model` makes these checks in one call
-and raises an `AssertionError` that lists the ones that fail. Call it from your model's own
-tests. It returns the worst error of each check:
+A new model should be tested before it is trusted. A sign that is wrong in the geometry is hard to
+see in a plot, and it can be dangerous on the hardware. `check_model` does the most important checks
+in one call:
+
+- the derivatives agree with finite differences;
+- the rotations are really rotations;
+- nothing becomes infinite in the singular poses;
+- the model is still the same after saving it with `to_dict` and loading it again;
+- without friction and control, the energy stays constant.
 
 ```{code-cell} python
 from virtualmodelcontrol.testing import check_model
@@ -141,19 +159,21 @@ worst = check_model(free)
 {name: f"{error:.0e}" for name, error in worst.items()}
 ```
 
-Each name is a check and each number its worst error over the poses; a check that goes over its
-limit raises instead, so all of these passed. The checks run at the neutral pose, where soft and
-rigid arms are often singular, and at a few random ones, for every site (`at=` picks some, and `s=` the points of a continuous body, whose
-positions must not jump). The `energy` check runs the simulator twice, the second time with a
-step four times smaller. The drift of its implicit steps must fall with the step, and a force
-that does work would not let it fall: the number is 0 when it falls.
+The output is the worst error of each check. If one of them were too large, `check_model` would stop
+with an `AssertionError` that lists what failed, so here everything is fine. It is a good idea to
+call it in the tests of the project that uses the model.
+
+The checks are done at the neutral pose, where arms are often singular, and at a few random ones,
+for every site. The sites can be chosen with `at=`. For a soft body, `s=` chooses the points along
+it, and their positions must not jump. The energy needs a more careful check, because the simulator
+itself loses a little energy at every step. The simulation runs twice, the second time with steps
+four times smaller, and the loss must become smaller too. If it does, the printed number is 0.
 
 ## Take it to the robot
 
-A robot you describe is controlled like any other, and the controller needs nothing from
-`vmc.sim`. The `controller` of the section on simulation above can drive a real two-link arm. One
-control period of your control loop is a `step` with the motors' reading: the joint angles and
-rates, since this arm has no transmission:
+The controller built above can drive a real arm. It doesn't need anything from the simulator. At
+every period of the control loop, read the motors and call `step`. This arm has no transmission, so
+the motors directly give the angles and the speeds of the joints:
 
 ```{code-cell} python
 reading = vmc.Signals(0.0, motor_position=np.array([-1.2, 0.3]),  # [rad]
@@ -162,6 +182,9 @@ controller.reset(0.0, reading)  # start from the first reading
 controller.step(0.0, reading)["motor_torque"]  # [N·m], what the loop writes
 ```
 
-A robot with a transmission, such as a tendon-driven arm, reads and commands its motors instead:
-see [Soft arms and assemblies](soft-and-assemblies.md#take-the-soft-arm-to-the-robot). To run a
-model without CasADi, as numpy or PyTorch code, see [Use a model outside CasADi](outside.md).
+With tendons or gears between the motors and the joints, the measurements and the commands are those
+of the motors, and the library does the conversion. [Soft arms and
+assemblies](soft-and-assemblies.md#take-the-soft-arm-to-the-robot) shows how. Before trying it on
+the hardware, read [Real-time runs](real-time.md). If the computer of the robot can't have CasADi,
+the model can be exported as numpy or PyTorch code, as explained in [Use a model outside
+CasADi](outside.md).

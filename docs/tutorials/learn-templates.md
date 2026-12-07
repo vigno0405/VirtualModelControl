@@ -7,9 +7,10 @@ keywords: hand, demonstrations, imitation, ProMP, fit, grasp
 
 # Learn templates
 
-In this tutorial we learn the parts of a grasp template from data: the object's primitive from
-points of its surface, the forces and postures from a recording of the hand holding it, and the
-approach motion from a few demonstrations, as a probabilistic movement primitive.
+A template needs some information that may be missing: the shape of the object, the forces of the
+fingers, and how the hand should approach. This tutorial obtains them from data. The shape of an
+object comes from points measured by a camera, the forces and the postures from a recording of the
+hand, and the approach from a few demonstrations.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -18,9 +19,9 @@ import docs_setup
 
 ## The object from points
 
-A camera or a probe gives points on the object's surface. `fit_primitive` finds the sphere,
-cylinder or box that fits them best, and its pose in the points' frame. Here 80 noisy points of
-a can, 25 mm in radius and 100 mm long, lying on its side:
+A depth camera measures many points on the surface of the object. `fit_primitive` finds the sphere,
+the cylinder or the box that fits them best, and where it is. The example has 80 points on a can
+with a radius of 25 mm and a length of 100 mm that lies on its side, with some noise:
 
 ```{code-cell} python
 import numpy as np
@@ -38,19 +39,24 @@ primitive, pose = vmc.grasp.fit_primitive(points, type="cylinder")
 print(np.round(primitive.size, 4), np.round(pose[:3, 3], 4))
 ```
 
-The size and the center come back within a fraction of a millimeter. The pose's $z$ axis is
-the can's axis. Points from one side are enough, as a camera gives them, but the primitive ends
-where they end: a can that shows only its lid comes back as a thin disk. With a mass, `vmc.grasp.Object(primitive, mass=0.1)` is an object that `compile`
-takes.
+The size and the center are right within a fraction of a millimeter. The $z$ axis of the pose is the
+axis of the can.
+
+The camera doesn't have to see the whole object. Points from one side are enough. But the shape ends
+where the points end, so if the camera sees only the lid of a can, the result is a thin disk.
+
+With the mass, `vmc.grasp.Object(primitive, mass=0.1)` is an object that `compile` accepts.
 
 ## Forces and postures from a recording
 
-A recording of the hand holding an object gives its configuration, the torques its motors
-applied and which sites touched the object. `vmc.grasp.fit` finds the contact forces and the
-posture targets of a template that would apply the same torques. Each motor at rest can be off
-by up to its breakaway torque without moving, so the fit only asks the torques to agree within
-that band, and among the templates that do, it takes the one with the smallest posture
-corrections and forces. It is a linear program:
+Now suppose that the hand was moved to a good grasp by hand, and recorded: the configuration, the
+torques of the motors, and which parts of the hand touched the object. `vmc.grasp.fit` looks for a
+template that would give the same torques.
+
+There is a difficulty. Because of friction, a motor at rest can have a torque that is wrong by up to
+its breakaway torque $F_b$, and it still doesn't move. So the torques have to agree only within this
+band. Among all the templates for which this is true, the fit chooses the one with the smallest
+forces and the smallest corrections of the posture:
 
 $$
 \min \sum_j (w_j^+ + w_j^-) + \gamma \sum_s p_s
@@ -58,11 +64,14 @@ $$
 \left|\tau_\mathrm{meas} - \tau_\mathrm{template}(w, p)\right| \le F_b ,
 $$
 
-where $w_j^+ - w_j^-$ corrects the posture target of joint $j$, $p_s$ is the force at site $s$, at
-least $\varepsilon$ = 0.01 N where the site touches and zero elsewhere, $\gamma$ weighs the forces
-against the corrections, and $F_b$ are the breakaway torques. We make a recording from a template
-whose forces we know, a tripod holding a ball, and add noise within the band. We try two bands:
-the hand's, and one ten times narrower.
+In this formula $w_j^+ - w_j^-$ is the correction of the posture of joint $j$, and $p_s$ is the
+force at the contact $s$. The force is at least 0.01 N where there is a contact, and zero elsewhere.
+$\gamma$ says how important the forces are compared with the corrections. This is a linear program,
+so it is solved quickly.
+
+A test needs a recording for which the answer is known. This one comes from a template that holds a
+ball with three digits, with its torques and some noise. The fit runs with the breakaway torque of
+the hand, and then with one that is ten times smaller:
 
 ```{code-cell} python
 hand = adapt.hand_map()
@@ -99,12 +108,13 @@ print(f"true: {true} N")
 hand.breakaway.value = np.full(13, 0.045)
 ```
 
-With the hand's band, 0.045 N·m, the fit returns the smallest forces the band allows, far below
-the true ones: 0.045 N·m on a lever arm of about 5 cm is about 1 N, as much as the forces
-themselves. A recording can only fix the forces to within its band, which is a property of the
-hand, not of the fit. With a band ten times narrower, the forces come back within about
-0.1 N, still a little low. So record with the motors kept moving, for example by [Slip](slip.md),
-and take the fitted forces as low estimates otherwise.
+With the breakaway torque of the hand, the fitted forces are much too small. This isn't a mistake of
+the fit. A torque of 0.045 N·m, at a distance of about 5 cm, corresponds to about 1 N, which is as
+much as the forces themselves. So the recording simply doesn't contain the information. When
+friction is ten times smaller, the forces are right within about 0.1 N, still a little low.
+
+The practical advice is to keep the motors moving during the recording, for example with
+[Slip](slip.md). Otherwise, the fitted forces are probably too low.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -112,9 +122,9 @@ for s in known.sites:
     assert abs(result.forces[s] - known.forces()[s]) < 0.15, (s, result.forces[s])
 ```
 
-The result holds a family file in the hand-agnostic syntax (the digits, the split of the
-force) and a table with the hand's own numbers (the forces, the posture targets in joint
-angles):
+The result has two parts. The `family` contains what doesn't depend on the hand: which fingers
+press, and how they share the force. The `table` contains the numbers of this hand, which are the
+forces and the angles of the posture:
 
 ```{code-cell} python
 print("VF2:", result.family["vf2"]["default"])
@@ -122,19 +132,23 @@ print("split [N]:", np.round(result.family["allocation"]["split"], 2))
 print("table:", ", ".join(result.table))
 ```
 
-To use them, add the postures to the hand map, `hand.postures.update(result.table["postures"])`,
-and give `result.family` to `compile` in place of a family's name. The template keeps the split of
-the recording, and its $\lambda$ comes from the object's mass, as for every template.
+To use them, add the postures to the hand map with `hand.postures.update(result.table["postures"])`,
+and give `result.family` to `compile` instead of the name of a family. The fingers will share the
+force as in the recording. The total force is computed from the mass of the object, as for any other
+template.
 
 ## The approach from demonstrations
 
-A grasp starts before the template closes the hand: the hand moves to the object. A
-probabilistic movement primitive (ProMP) learns that motion from a few demonstrations, three to
-five, and generalizes to new objects. Record the motion in the object's frame, so that it does
-not depend on where the object stands, and over the same phase $z$ from 0 to 1.
+Before the hand closes, it has to reach the object. This motion can be learned from a few
+demonstrations with a *probabilistic movement primitive* (ProMP). Three to five are enough. From
+them it learns both the average motion and how much the motions differ, and it can adapt to a new
+object.
 
-Here are four demonstrations of the hand's approach to cans of four sizes: its distance from the
-can's axis and its height, over $z$. A bigger can is approached from further away:
+In the demonstrations, record the position of the hand relative to the object, so that it doesn't
+matter where the object is. And use the same phase $z$, from 0 at the beginning to 1 at the end.
+
+The example has four demonstrations with cans of different sizes. Each contains the distance of the
+hand from the axis of the can, and its height. The larger the can, the farther away the hand starts:
 
 ```{code-cell} python
 from virtualmodelcontrol.learning import ProMP
@@ -155,8 +169,9 @@ demos = [(z, demonstration(s)) for s in sizes]
 promp = ProMP(2).fit(demos, contexts=sizes)
 ```
 
-`condition_on_context` gives the primitive for a new can, 45 mm across, and `condition` makes it
-end exactly at the can's surface:
+Now there is a new can, with a diameter of 45 mm, that was never demonstrated.
+`condition_on_context` gives the motion for this size. `condition` also requires that it ends
+exactly at the surface of the can:
 
 ```{code-cell} python
 new = promp.condition_on_context(0.045)
@@ -173,10 +188,9 @@ ax.set_xlabel("phase $z$")
 ax.set_ylabel("distance from the axis [mm]");
 ```
 
-The grey lines are the demonstrations, the colored line the new motion. It lies between the
-demonstrations for 40 and 50 mm and ends at the can's surface. The standard deviation tells how
-far apart motions to a can of this size are. It is small here, since these demonstrations differ only
-by the can's size and by the noise.
+The gray lines are the demonstrations, and the colored one is the new motion. It lies between those
+for 40 and 50 mm, as expected. The standard deviation says how much the motions for this size differ
+from each other. Here it is small, because the demonstrations were almost perfect.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -187,5 +201,6 @@ assert between[:50].all()
 
 ## Next
 
-[Grasp families on ADAPT](../examples/grasp-families.md) shows what each family can hold, and the
-[grasp explorer](../grasp-explorer.md) shows the templates for every object and size.
+- [Grasp families on ADAPT](../examples/grasp-families.md) shows what the hand can hold with each
+  family.
+- The [grasp explorer](../grasp-explorer.md) shows the templates for many objects and sizes.

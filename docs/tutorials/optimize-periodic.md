@@ -7,9 +7,12 @@ keywords: gait, cycle, trajectory
 
 # Plan periodic motions and virtual states
 
-In this tutorial the optimizer plans motions that repeat, with a period it finds itself, and
-motions of a controller that has states of its own. A mass on a spring has a known answer to
-compare with.
+Walking, swimming and swinging are motions that repeat. This tutorial plans such a motion, and the
+optimizer finds not only its shape but also how long one cycle takes. The second part plans the
+motion of a controller that has moving parts of its own.
+
+The robot is a mass on a spring. It is very simple on purpose, because the solution is known and the
+result can be checked.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -25,14 +28,13 @@ from virtualmodelcontrol import optimization as opt
 
 ## A periodic motion with a free period
 
-A gait, a swing or a stroke repeats, so we plan one cycle and ask that it closes on itself.
-`Collocation(periodic=True)` makes the last node equal to the first (q and v) and leaves the
-first node free: `q0` is only the solver's starting guess. With `free_time=(lower, upper)` the
-horizon is an unknown too, within these bounds, and `horizon` is where the solver starts: the
-period is found, not given.
+If a motion repeats, it is enough to plan one cycle and to require that it ends where it started.
+This is what `Collocation(periodic=True)` does. The starting configuration isn't fixed any more, and
+`q0` is only a first guess. With `free_time=(lower, upper)`, the optimizer also chooses the duration
+of the cycle, between these two values.
 
-The simplest case has a known answer. A mass on a spring, with nothing driving it, swings with
-the period $2\pi\sqrt{m/k}$. We pin the amplitude and ask for the orbit:
+A mass on a spring, with nothing that drives it, swings with the period $2\pi\sqrt{m/k}$. The size
+of the swing is fixed, and the optimizer finds the motion:
 
 ```{code-cell} python
 mass, stiff = 1.0, 4.0  # [kg], [N/m]
@@ -51,14 +53,16 @@ swing.add(opt.Bound(pos, amp, amp, t_from=0.0, t_to=0.0, name="start"))
 swing.add(opt.Cost(pos, name="small"));
 ```
 
-`Bound` reaches the first node here, since a periodic motion has no fixed start. A window such
-as `t_from=0.0, t_to=0.0` picks its nodes by their times at the starting horizon, and keeps them
-when the horizon changes.
+`Bound` fixes the position of the first node, with `t_from=0.0, t_to=0.0`. This is possible because
+in a periodic motion the start is free. The nodes are chosen according to the initial duration, and
+they stay the same if the duration changes.
 
-The amplitude is pinned at the first node, but a swing that is wider and passes through the
-pin also repeats. The small `Cost` on the position chooses the narrowest orbit, the one that
-turns at the pin. A periodic orbit is also hard to find from a robot at rest, so we start the
-solver from a guess of it, a cosine of the wrong period:
+There is also a small `Cost` on the position. Why? Because a wider swing that passes through the
+given point would repeat as well. The cost makes the optimizer choose the smallest swing, the one
+that turns around exactly at that point.
+
+It is difficult for the solver to discover a swing if it starts from a robot at rest. So it gets a
+first guess, a cosine with the wrong period:
 
 ```{code-cell} python
 start = 3.0  # [s]
@@ -95,11 +99,11 @@ for side in (amp, None):  # an equality at a fixed horizon, or one side
     assert kept.converged == (side is None), (side, kept.status)
 ```
 
-The solver ended with {glue:text}`p_status` after {glue:text}`p_iter` iterations, from a
-horizon of {glue:text}`p_start:.1f` s. It found a period of {glue:text}`p_found:.4f` s, where
-$2\pi\sqrt{m/k}$ is {glue:text}`p_exact:.4f` s: they differ by {glue:text}`p_err:.1e` of
-the period, the error of Hermite-Simpson with {glue:text}`p_nodes` nodes. `orbit.horizon` is the
-horizon it found, and `orbit.t` the nodes' times on it.
+After {glue:text}`p_iter` iterations the solver ended with {glue:text}`p_status`. It started from
+{glue:text}`p_start:.1f` s and found a period of {glue:text}`p_found:.4f` s. The exact value is
+{glue:text}`p_exact:.4f` s, so the relative error is {glue:text}`p_err:.1e`, with
+{glue:text}`p_nodes` nodes. The period is in `orbit.horizon`, and the times of the nodes are in
+`orbit.t`.
 
 ```{code-cell} python
 tt = np.linspace(0.0, spring_period, 200)
@@ -113,18 +117,18 @@ ax.set_ylabel("position [m]")
 ax.legend(loc="lower left", fontsize=18);
 ```
 
-The orbit closes at the period of the spring, and the dotted guess, which closes at 3 s, does
-not.
+The plan lies on the exact solution. The dotted line is the first guess, which was quite far.
 
 ### A controller that keeps time
 
-A controller can repeat too. Its reference is a function of time, `vmc.Time()`, with the period
-in a `Param`. The orbit repeats if the horizon is that period, and `opt.Period(name)` ties the
-two: it holds the horizon equal to the Param, which can be free like any other. Here a spring
-pulls the swinging mass towards a goal that moves as $a\cos\omega t + b\sin\omega t$, with
-$a$, $b$ and the period free. Their `scope="episode"` says that they change between runs, not
-during one ([Parameters](parameters.md)). We ask for the orbit through the amplitude $0.3$ m
-that costs the least effort:
+With some friction the mass would stop by itself, and a controller has to keep it moving. The
+controller is a spring whose goal moves back and forth as $a\cos\omega t + b\sin\omega t$. The goal
+is the motion that needs the least effort, with a swing of 0.3 m.
+
+The optimizer can choose $a$, $b$ and the period of the goal. Of course the motion can repeat only
+if the goal repeats with the same period. `opt.Period(name)` guarantees this, by keeping the
+duration of the plan equal to the Param of the period. These Params have `scope="episode"`, because
+they change [between runs](parameters.md#scopes) and not during one:
 
 ```{code-cell} python
 import casadi as ca
@@ -165,10 +169,10 @@ best = least.solve()
 print(best.status, best.horizon, best.params["pull.spring.period"])
 ```
 
-The force the controller must give is $m\ddot x + c\dot x + kx$. For $x = a\cos\omega t$ the
-effort over a period is $\frac{T}{2}a^2\left((k - m\omega^2)^2 + c^2\omega^2\right)$ with
-$T = 2\pi/\omega$, and its minimum in $T$ is at the positive root $s$ of
-$3m^2s^2 + (c^2 - 2km)s - k^2 = 0$, with $s = \omega^2$:
+Here too the solution can be computed by hand. The controller must give the force
+$m\ddot x + c\dot x + kx$. For $x = a\cos\omega t$, the effort in one period is
+$\frac{T}{2}a^2\left((k - m\omega^2)^2 + c^2\omega^2\right)$, with $T = 2\pi/\omega$. Its minimum is
+at the positive root $s = \omega^2$ of $3m^2s^2 + (c^2 - 2km)s - k^2 = 0$:
 
 ```{code-cell} python
 m, c, k = mass, rub, stiff
@@ -205,36 +209,36 @@ glue("b_spring", float(spring_period), display=False)
 glue("b_iter", best.iterations, display=False)
 ```
 
-The solver found a period of {glue:text}`b_found:.3f` s and an effort of {glue:text}`b_cost:.4f`
-N$^2$ s in {glue:text}`b_iter` iterations; the closed form says {glue:text}`b_exact:.3f` s. It
-is not the period of the spring alone ({glue:text}`b_spring:.3f` s, the dotted line): friction
-moves it. `best.params` holds the goal's $a$ and $b$ and the period, and `apply` puts them into
-a controller like any other result.
+The optimizer found a period of {glue:text}`b_found:.3f` s, with an effort of
+{glue:text}`b_cost:.4f` N$^2$ s, in {glue:text}`b_iter` iterations. The formula says
+{glue:text}`b_exact:.3f` s. Without friction, the natural period of the spring would be
+{glue:text}`b_spring:.3f` s (the dotted line). So with friction it is better to move at a slightly
+different rhythm.
 
-Good to know about periodic problems and a free horizon:
+The values of $a$, $b$ and the period are in `best.params`, and `apply` writes them to a controller
+as usual.
 
-- **A guess of the orbit.** From a robot at rest the solver may not find a swing, on a coarse
-  grid especially. Give `solve` a `warm_start` with the orbit's `q` (and `v`, `a`) and the
-  `horizon`.
-- **Windows.** `Cost` and `Bound` choose their nodes by the times of the starting horizon and
-  keep those nodes whatever the horizon becomes. `Effort` and `Cost` integrate with the horizon
-  that is found. To write your own term, use `trajectory.dt`, `trajectory.times` and
-  `trajectory.horizon`: they are numbers for a fixed horizon and expressions of the free one
-  otherwise (a cost on the time itself is `weight * trajectory.horizon`).
-- **Equations and unknowns.** The solver needs no more equations than unknowns. A swing with a
-  fixed horizon that pins its start by an equality has one too many: pin it from one side
-  (`Bound(pos, amp, None, ...)`) and let the cost close the bound, or free the horizon.
-- **Not together.** `initial` and `transition` blend two controllers by the nodes' times, which
-  must be numbers: they go with neither `periodic` nor `free_time`. (The swap and the
-  transition are in [Optimizing a virtual mechanism](optimize.md).)
+Here is some advice for problems of this kind:
+
+- **Give a good first guess.** Pass the `q` of the motion (and `v` and `a`, if available) and its
+  `horizon` as `warm_start`. From a robot at rest, the solver may not find any swing.
+- **Don't fix too much.** If both the duration and the starting position are fixed, there may be
+  more equations than unknowns, and the solver complains. Use a limit on one side only,
+  `Bound(pos, amp, None, ...)`, or let the duration be free.
+- **No swaps.** `initial` and `transition`, which plan a [swap](optimize.md), can't be used together
+  with `periodic` or `free_time`.
+- **New terms.** If the duration is free, `trajectory.dt`, `trajectory.times` and
+  `trajectory.horizon` are expressions and not numbers. To make the time itself a cost, use
+  `weight * trajectory.horizon`.
 
 ## A controller with virtual states
 
-A controller can have states of its own, such as a virtual mass that the robot is tied to, or the
-flywheel of a gait. The plan then has them as unknowns too, with the controller's own dynamics,
-and nothing changes in the problem: `Collocation`, `Equilibrium` and `Shooting` find the states
-in the controller. As an example, a mass is held by a spring to a virtual mass $z$, and $z$ is
-pulled by a spring to a goal. We free the goal, and ask for the mass to be at 1 m after 2 s:
+A controller can have [moving parts of its own](coordinates.md#virtual-states), for example a
+virtual mass that pulls the robot. Their motion can be planned too, without anything special. The
+optimizer recognizes the virtual states and adds them to the unknowns.
+
+In this example a mass is tied to a virtual mass $z$ by a spring, and another spring pulls $z$ to a
+goal. Where should the goal be, for the real mass to be at 1 m after 2 s?
 
 ```{code-cell} python
 line = vmc.Mechanism("line", model=vmc.models.JointSpace(1, unit="m"))
@@ -260,10 +264,11 @@ tied_plan = reach.solve()
 print(tied_plan.status, tied_plan.params, tied_plan.z.shape)
 ```
 
-`plan.z` holds the virtual state at every node, the position of $z$ and then its velocity, like
-`q` and `v` for the robot. The state starts where the controller starts, which is the `initial=` of
-`add_state` (0 here), at rest; `Collocation(z0=...)` starts it elsewhere. We check the plan by applying
-the goal and running the closed loop on a simulation with a finer step:
+`plan.z` contains the virtual state at every node, first the position of $z$ and then its velocity.
+It starts from the `initial=` of `add_state`, which here is 0. To start from somewhere else, use
+`Collocation(z0=...)`.
+
+As always, a simulation checks the plan:
 
 ```{code-cell} python
 tied_plan.apply(tied)
@@ -294,14 +299,16 @@ glue("v_goal", float(tied_plan.params["follower.anchor.goal"]), display=False)
 glue("v_error", float(1e3 * error), display=False)
 ```
 
-The goal that does it is {glue:text}`v_goal:.3f` m: the mass passes 1 m at 2 s and overshoots
-the goal. The plan agrees with the simulation to {glue:text}`v_error:.1f` mm. A controller
-advances its virtual states as a step of the simulator does, so a plan from `Shooting` is the
-closed loop of that simulation to rounding error.
+The goal has to be at {glue:text}`v_goal:.3f` m. The mass passes 1 m exactly after 2 s, and goes
+past the goal before it settles. The plan and the simulation agree within {glue:text}`v_error:.1f`
+mm. With `Shooting` instead of `Collocation`, they would agree exactly, because it uses the same
+steps as the simulator.
 
-- **A controller in place with states.** `initial` may have virtual states, as a system (it
-  starts with the plan) or as a running controller, whose state is where it is now.
-- **A periodic motion** repeats the virtual states too. A state that only grows, such as the
-  angle of a flywheel, has no periodic orbit.
-- **At rest.** `Equilibrium` puts the states at rest too, with their accelerations at zero, so
-  a controller with a drive has none.
+Some things to remember about virtual states:
+
+- For a swap from a controller that has virtual states, pass the running controller as `initial`.
+  The plan then starts from its current state.
+- In a periodic motion, the virtual states have to repeat too. This isn't possible for a state that
+  only grows, such as the angle of a flywheel.
+- `Equilibrium` also puts the virtual states at rest. A controller that drives something
+  continuously has no equilibrium.

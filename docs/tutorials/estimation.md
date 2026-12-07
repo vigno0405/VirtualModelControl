@@ -7,29 +7,36 @@ keywords: sensors, Kalman, state, camera, IMU
 
 # Estimate the state of a soft arm
 
-A controller needs the arm's configuration and velocity. The encoders of the tendon motors give
-them through the transmission, but the tendons slacken and stretch, so the encoders drift away
-from the arm. In this tutorial we simulate a soft arm with three sensors, encoders, motion
-capture and IMUs, and fuse them with a Kalman filter that predicts with the arm's own dynamics.
+The controller of a soft arm needs to know its shape, and how fast it is changing. The simplest way
+is to compute them from the angles of the motors. But tendons become slack and stretch, so what the
+motors say is not exactly what the arm does. More sensors give a better result, if they are combined
+in the right way.
+
+This tutorial simulates a soft arm with three kinds of sensors. A Kalman filter combines them, and
+also uses the dynamics of the arm to predict how it will move. Then the tutorial shows what happens
+when a sensor is wrong, or stops working.
 
 ```{code-cell} python
 :tags: [remove-cell]
 import docs_setup
 ```
 
-| Sensor | It sees | How the library turns it into a measurement |
-| --- | --- | --- |
-| encoders | all of $q$ and $v$, through the tendons | `kf.encoder(theta, theta_dot, ...)` |
-| motion capture | markers on the arm: its shape, not its speed | `Inversion` gives $q$, `VelocityFilter` gives $v$ |
-| IMUs | how each section bends, $D_x$ and $D_y$, not its length $D_l$ | `ImuFilter` gives both |
+These are the three sensors:
 
-$(D_x, D_y, D_l)$ are the three coordinates of one section of the soft arm: see
-[soft-arm kinematics](../concepts/pcc.md).
+| Sensor | What it sees | How to use it |
+| --- | --- | --- |
+| Encoders | The whole configuration and its velocity, but through the tendons | `kf.encoder(theta, theta_dot, ...)` |
+| Motion capture | The position of some markers on the arm, but not their speed | `Inversion` computes $q$, and `VelocityFilter` computes $v$ |
+| IMUs | How much each segment bends ($D_x$ and $D_y$), but not its length ($D_l$) | `ImuFilter` computes both the bend and its rate |
+
+The coordinates $(D_x, D_y, D_l)$ of a segment are explained in [Soft-arm
+kinematics](../concepts/pcc.md).
 
 ## The arm and its run
 
-The arm points up. A spring pulls its tip to a goal that stays still for 0.3 s and then goes
-around a circle of 10 cm. We run it and keep the true $q$ and $v$ to compare the estimates with.
+The robot is the arm that points up. A spring pulls its tip to a goal that waits for 0.3 s and then
+moves on a circle with a radius of 10 cm. The simulation gives the true $q$ and $v$, which are kept
+to check the estimates later:
 
 ```{code-cell} python
 import casadi as ca
@@ -65,13 +72,14 @@ u = rows["motor_torque"]  # what the motors were told at each step
 
 ## What the sensors read
 
-The sensors read the true motion with noise, and the library has them: `Encoders`, `Markers`,
-`Imus` and `LoadCell` take the true state and give a noisy reading, in the form the
-estimators take. The encoders read the motors, whose angles are off by a few tenths of a radian
-because the tendons are slack: a fraction of a millimeter of $q$, measured below. The three
-markers sit at the ends of the sections,
-and an IMU on the base and on each section end reads its angular velocity and the direction of
-gravity in its own axes, with a bias on the gyros.
+The next step is what the sensors would have measured during this motion. `Encoders`, `Markers` and
+`Imus` take the true state and return a reading with noise. There is also a `LoadCell`, which isn't
+needed here. The sensors are made realistic:
+
+- The encoders have an error of a few tenths of a radian, because of the slack in the tendons.
+- There are three markers, one at the end of each segment.
+- There is an IMU on the base and one at the end of each segment. They measure the angular velocity
+  and the direction of gravity, and their gyroscopes have a bias.
 
 ```{code-cell} python
 from virtualmodelcontrol.estimation import Encoders, Imus, Markers
@@ -94,21 +102,24 @@ gyro, acc = (np.array(x) for x in
 
 ## The filter
 
-`KalmanFilter` holds the state $(q, v)$ and its covariance. At every control step it
-`predict`s with the torques the motors were given, then `update`s with the measurements that
-came in. A `Measurement(q, v, Rq, Rv, name=...)` is some of the coordinates $q$ and rates $v$ with their
-covariances (variances: the square of a standard deviation), and a name. The encoders come ready: `kf.encoder` takes the motor angles and rates through
-the transmission. The markers go through `Inversion`, which finds the $q$ that puts the arm's
-points on them, and the markers' $v$ comes from `VelocityFilter`, a low-passed difference of
-consecutive $q$. The IMUs' $(D_x, D_y)$ and their rates come from `ImuFilter`, which is
-`observed` on those coordinates only. The markers and the IMUs run at a third of the control
-rate, as real ones do. In `kf.encoder(theta, theta_dot, 1.5e-3**2, 1e-2**2)` the last two numbers
-are the variances of the $q$ and the $v$ that the readings give: 1.5 mm and 1 cm/s. `kf.reset(q0)`
-starts the filter at rest at the configuration `q0`, here the one that the first encoder reading
-gives (the `y` of that measurement is its values). A sensor that sees combinations of the coordinates, such as tendon
-lengths or the motors of a robot with fewer motors than joints, gives its `matrix` ($m \times n$)
-instead: it reads `matrix @ q` and `matrix @ v`, and `kf.encoder` does this by itself for such
-a robot (see [Robots with fewer motors than joints](underactuated.md)).
+A `KalmanFilter` keeps an estimate of $q$ and $v$, and of how uncertain it is. Every control step
+has two parts. `predict` takes the torques that were sent, and computes where the arm should be now.
+`update` takes the measurements that have arrived, and corrects the estimate.
+
+A measurement is written as `Measurement(q, v, Rq, Rv, name=...)`, where `Rq` and `Rv` are the
+variances of its values. The smaller the variance, the more the filter trusts it. Each sensor is
+treated as follows:
+
+- **Encoders.** `kf.encoder(theta, theta_dot, 1.5e-3**2, 1e-2**2)` does the conversion through the
+  tendons. The last two numbers mean that $q$ is trusted to 1.5 mm and $v$ to 1 cm/s.
+- **Markers.** `Inversion` finds the configuration that puts the points of the arm on the markers.
+  `VelocityFilter` computes the velocity from one frame to the next, and smooths it.
+- **IMUs.** `ImuFilter` gives the bending of each segment and its rate. `observed` says that these
+  are only some of the coordinates.
+
+The markers and the IMUs arrive once every three control steps, as they would in reality. The filter
+starts at rest, with `kf.reset(q0)`, from the configuration given by the first reading of the
+encoders.
 
 ```{code-cell} python
 from virtualmodelcontrol.estimation import (
@@ -151,19 +162,24 @@ def estimate(sensors, markers=markers, gate=40.0, lost=()):
     return np.array(out), kf.rejected_total, missing
 ```
 
-The filter's model is the simulated arm itself, so `Q` can be small. On a real arm, `Q` is where
-the model's errors go. `P0` is the covariance of the starting state. The covariances of the
-measurements are the noise we gave the sensors, with the slack counted in for the encoders:
-1.5 mm.
+There are two more numbers to choose. `P0` is how uncertain the starting state is. `Q` is the
+uncertainty of the model. Here the model is perfect, so `Q` can be small. On a real arm it has to
+account for everything that the model doesn't know. The variances of the measurements are the noise
+of the sensors, and those of the encoders include the slack.
 
-`predict` linearizes the arm's dynamics at the estimate. That is exact for a linear robot and
-close for an arm whose state is known to a few millimeters. For a state that is much less certain,
-build the filter with `KalmanFilter(system, dt, unscented=True)`. Its `predict` sends sigma
-points of the estimate, $\sqrt 3$ (about 1.7) standard deviations out, through `substeps` steps
-of the arm's own integrator, and takes the mean and the covariance of where they land, so both
-follow the arm's nonlinearity. It sends $4n + 1$ points for $n$ coordinates, and a step took
-{glue:text}`unscented_cost:.0f` times as long as the linearized one here. The sensors are fused as
-before, since they are linear in $q$ and $v$.
+:::{note}
+Some sensors see a combination of the coordinates, for example the length of a tendon. In that case,
+give the measurement a `matrix`, and the filter will compare it with `matrix @ q` and `matrix @ v`.
+For [robots with fewer motors than joints](underactuated.md), `kf.encoder` does this by itself.
+:::
+
+:::{note}
+`predict` approximates the dynamics with a linear model around the estimate. This is fine if the
+state is known within a few millimeters. If it is much more uncertain, use
+`KalmanFilter(system, dt, unscented=True)`. This filter takes $4n + 1$ points around the estimate,
+for $n$ coordinates, and simulates where each of them goes. Here it took
+{glue:text}`unscented_cost:.0f` times as long.
+:::
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -190,8 +206,8 @@ glue("unscented_cost", float(cost[1] / cost[0]), display=False)
 
 ## One estimate, three sensors
 
-We run the filter with each combination of sensors and compare with the true state, after the
-first second.
+Which sensors are really worth having? The filter runs with different combinations, and the table
+compares the estimate with the true state after the first second:
 
 ```{code-cell} python
 truth = np.hstack([q, v])
@@ -241,22 +257,27 @@ ax.set_ylabel("error of $q$ [mm]")
 ax.legend();
 ```
 
-The encoders alone are off by {glue:text}`enc_error:.2f` mm: they read the slack. The markers
-anchor the estimate to the arm: with them the error is {glue:text}`mocap_error:.2f` mm,
-{glue:text}`ratio:.1f` times smaller, and the velocity improves too, {glue:text}`vratio:.1f`
-times. The IMUs help less. They see how the sections bend and not how long they are, and the markers see all of it. On an arm
-with no markers they still cut the error of the encoders.
+With the encoders alone the error is {glue:text}`enc_error:.2f` mm, because they can't see the
+slack. The markers make the largest difference. With them the error becomes
+{glue:text}`mocap_error:.2f` mm, {glue:text}`ratio:.1f` times smaller, and the velocity is
+{glue:text}`vratio:.1f` times better too.
+
+The IMUs help less, since they see how the segments bend but not how long they are. They are still
+useful on an arm without markers, where they reduce the error of the encoders.
 
 ## Outliers and dropouts
 
-Markers jump when a camera swaps two of them, and frames get lost when one is hidden. The
-filter takes both. Each measurement has to pass the *gate* before it is used: its innovation,
-how far it is from what the filter expected, measured in the measurement's own standard
-deviations, must stay below a limit. The default limit is $d^2 = 40$, about the 99.8 % bound of a
-chi-squared distribution with the 18 values of a reading of $q$ and $v$, so at most about two
-good readings in a thousand are turned away. In this run, with nothing wrong, the gate turned
-away {glue:text}`rejected_clean` of the {glue:text}`frames` readings. A real outlier is far outside the limit. We move all three markers by 10 cm along each axis for two
-frames, and run the filter with the gate and without it:
+Real sensors sometimes give wrong values. A motion capture system can exchange two markers, for
+example, and for a moment the arm seems to be somewhere else.
+
+The filter protects itself with a *gate*. Before using a measurement, it compares it with what it
+expected, and if the difference is too large the measurement is rejected. The difference is measured
+in standard deviations, and the limit is $d^2 = 40$. For a reading with 18 values this means that
+about two good readings in a thousand are lost. In the run above, where nothing was wrong, it
+rejected {glue:text}`rejected_clean` of {glue:text}`frames` readings.
+
+This can be tested. All the markers are moved by 10 cm along each axis, for two frames, and the
+filter runs with and without the gate:
 
 ```{code-cell} python
 bad = markers.copy()
@@ -293,16 +314,19 @@ ax.set_ylabel("error of $q$ [mm]")
 ax.legend();
 ```
 
-With the gate the worst error is {glue:text}`worst_gate:.2f` mm, without it
-{glue:text}`worst_free:.2f` mm. The gate turned {glue:text}`rejected_bad` frames away: the two
-that were wrong, and {glue:text}`rejected_same` good ones, as in the run without the outlier. After a rejected or missing frame, `estimate` resets the velocity filter, which
-has no previous frame to differ from, and the inversion, which starts from the estimate:
-neither keeps the jump.
+Without the gate the error reaches {glue:text}`worst_free:.2f` mm, and with it only
+{glue:text}`worst_gate:.2f` mm. The gate rejected {glue:text}`rejected_bad` frames. Two of them were
+the wrong ones, and the other {glue:text}`rejected_same` were rejected also in the run without
+errors.
 
-A lost frame is not a rejected one. `update(..., expected=[...])` names the sensors that
-should have come: those that did not are in `kf.missing`, and those the gate turned away are in
-`kf.rejected`. With no frame of the markers for a third of a second the filter keeps going on
-the encoders and the model:
+One thing needs attention after a rejected frame. The velocity is computed from the previous frame,
+which is no longer valid. This is why the function `estimate` resets the velocity filter, and lets
+the next inversion start from the current estimate.
+
+It can also happen that a frame doesn't arrive at all, because a marker is hidden.
+`update(..., expected=[...])` tells the filter which sensors should have answered. Those that didn't
+are listed in `kf.missing`, and those that were rejected in `kf.rejected`. Here the markers
+disappear for a third of a second:
 
 ```{code-cell} python
 dropout = estimate(both, lost=set(range(600, 700)))
@@ -317,20 +341,16 @@ assert dropout[2] > 30 and dropped < err["encoders"]
 glue("dropped", float(dropped), display=False)
 ```
 
-The error with the frames lost is {glue:text}`dropped:.2f` mm. With every frame it was
-{glue:text}`mocap_error:.2f` mm, and with the encoders alone {glue:text}`enc_error:.2f` mm: the
-encoders and the model carry the filter through the gap, and it takes the markers up again when
-they come back.
+The error is {glue:text}`dropped:.2f` mm. With all the frames it was {glue:text}`mocap_error:.2f`
+mm, and with the encoders alone {glue:text}`enc_error:.2f` mm. During the gap the filter continues
+with the encoders and the model, and when the markers come back it uses them again.
 
 ## A window of readings
 
-The filter keeps one state and its covariance and forgets the readings once it has used them.
-`MovingHorizon` keeps the last few steps instead. At every step it finds the states of the
-window that agree best with all the readings in it, with the arm's own dynamics (up to the
-process noise `Q`) and with the estimate the window started from, each weighted by its
-covariance. When the window slides on, the state before it goes one step of an extended Kalman
-filter, so that what the window forgets is not lost. It takes the same `Measurement`s as the
-filter, and `encoder` the same way:
+A Kalman filter uses each reading once and then forgets it. `MovingHorizon` keeps the readings of
+the last few steps instead. At every step it looks for the motion that agrees best with all of them,
+with the dynamics of the arm, and with the estimate from before the window. It is used in almost the
+same way:
 
 ```{code-cell} python
 from virtualmodelcontrol.optimization import MovingHorizon
@@ -360,34 +380,39 @@ glue("window_error", float(e_window), display=False)
 glue("filter_error", float(e_filter), display=False)
 ```
 
-With the encoders and the markers, from half a second to one second, the window's error in $q$
-is {glue:text}`window_error:.2f` mm and the filter's {glue:text}`filter_error:.2f` mm. They are
-close, as they must be: this arm stays near one pose, and for a linear robot the window is the
-filter. The window pays off where the arm is not near a pose, or the readings are not Gaussian,
-and a longer window follows them better. It costs more, since each step solves a least squares of
-every state in the window, and that grows with the window. It is for offline fits, for slow robots
-and for checking a filter. `iterations` bounds the solver,
-and `cost` and `P` tell how well the last window fits and how sure the estimate is.
+In the second half of this run the error of the window is {glue:text}`window_error:.2f` mm, and that
+of the filter {glue:text}`filter_error:.2f` mm. So here there is no real advantage. The arm stays
+close to one pose, where its dynamics are almost linear, and for a linear robot the two methods are
+the same.
+
+The window is better when the arm moves a lot, or when the errors of the sensors are not Gaussian.
+But it is slower, and it becomes slower still with a longer window. Use it to analyze recorded data,
+for slow robots, or to check a filter. `iterations` limits its iterations. After each step, `cost`
+says how well the window fits the readings, and `P` how uncertain the estimate is.
 
 ## On a real arm
 
-The numbers here come from sensors we simulated. For a real arm, take the noise of each sensor
-from a recording of the arm held still, set `Q` by trying values until the estimate is smooth
-and still follows a quick move, and look at `kf.rejected_total`: a gate that turns away many
-frames means the covariances are too small, or a sensor is wrong.
+In this tutorial the noise of each sensor was known, because it was simulated. On a real arm it has
+to be measured. The recommended procedure is this:
 
-The markers' positions must be in the arm's base frame: `Inversion` takes `positions` as rows
-of $(x, y, z)$ in that frame, so a motion-capture system that reports them in the room needs
-one change of frame first, $R^\top (p - b)$ with the base's rotation $R$ and position $b$. From the neutral
-configuration `Inversion` finds the soft arm up to 0.6 rad of bend in each section, and it
-keeps its last result as the start of the next fit; after a long gap, give it `q0`.
+1. Hold the arm still, record the sensors, and compute the variance of each one.
+2. Choose `Q` by trying. The estimate should be smooth, but it should still follow a quick movement.
+3. Look at `kf.rejected_total`. If the gate rejects many readings, the variances are too small, or a
+   sensor is wrong.
+
+The markers have to be in the base frame of the arm. If the motion capture system gives them in the
+frame of the room, convert them first with $R^\top (p - b)$, where $R$ and $b$ are the rotation and
+the position of the base.
+
+`Inversion` starts each fit from the previous result. The first time it starts from the straight
+arm, and it works if no segment is bent by more than 0.6 rad. After a long interruption, give it a
+starting configuration with `q0`.
 
 ## Take it to the robot
 
-On the robot the filter sits in the loop that reads the sensors, with nothing from `vmc.sim`.
-At each control period it predicts with the torques last sent, then fuses what came in, and the
-controller reads $q$ and $v$ from it. Here is that period for the encoders alone, with the
-readings of the recorded run standing in for the robot's:
+On the robot, the filter goes in the loop that reads the sensors. At every period, predict with the
+last torques sent, and update with what has arrived. The controller then uses `kf.q` and `kf.v`.
+This is one period with the encoders only, using the readings recorded above:
 
 ```{code-cell} python
 kf = KalmanFilter(system, dt, Q=Q, P0=1e-4)

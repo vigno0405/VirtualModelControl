@@ -7,34 +7,41 @@ keywords: custom, plugin, register, own component
 
 # Extend the library
 
-In this tutorial we add a new spring, a new coordinate, a new kind of model and a new plant,
-and register them so that other projects can use them by name.
+Some projects need an element that the library doesn't have. This tutorial shows how to add a new
+spring, coordinate, kind of robot and plant, without changing the library. At the end they are
+registered, so that other projects and configuration files can use them by name.
+
+This table shows what can be added, and what has to be written for it:
 
 ```{code-cell} python
 :tags: [remove-cell]
 import docs_setup
 ```
 
-| To add | Write | Register as |
+| What to add | What to write | Registered as |
 |---|---|---|
-| a spring, damper or source | a `Component` subclass | `"component"` |
-| a quantity to act on | a `Custom` coordinate, or a `Coordinate` subclass | `"coordinate"` |
-| a kind of robot | a class with `space`, `params`, `sites`, `q_unit` and `frame` | `"model"` |
-| the dynamics of a robot | `Equations`, a residual (and an energy) for a `FunctionModel` | not registered: a function cannot be written to a file |
-| a transmission | the `Actuation` protocol, below | `"actuation"` |
-| a simulator or hardware | `t`, `read()` and `write(cmd)` (a simulated one also `advance(dt)`; `close()` is yours to call when a run ends) | not registered: pass it to `run` |
+| A spring, a damper or a source | A subclass of `Component` | `"component"` |
+| A quantity to act on | A `Custom` coordinate, or a subclass of `Coordinate` | `"coordinate"` |
+| A kind of robot | A class with `space`, `params`, `sites`, `q_unit` and `frame` | `"model"` |
+| The dynamics of a robot | `Equations`, with a residual and optionally an energy, for a `FunctionModel` | Not registered, because a function can't be written to a file |
+| A transmission | A class that follows the protocol `vmc.models.Actuation` | `"actuation"` |
+| A simulator or some hardware | `t`, `read()` and `write(cmd)`. A simulator also needs `advance(dt)`. A `close()` is optional, and has to be called explicitly at the end. | Not registered, it is passed to `run` |
 
-A transmission implements `vmc.models.Actuation`: `params`, `motor_sizes`, `motor_angles`,
-`motor_rates`, `generalized_force` ($\tau = B(q)\,u$), `allocate` (the $u$ for a $\tau$),
-`config_from_motors` and `velocity_from_motors`; `vmc.models.Direct` is the simplest example.
+The next sections go through the most common ones. For a transmission, start from
+`vmc.models.Direct`, which is the simplest example. The methods to write are `params`,
+`motor_sizes`, `motor_angles`, `motor_rates`, `generalized_force` (which computes $\tau = B(q)\,u$),
+`allocate` (which finds the $u$ for a given $\tau$), `config_from_motors` and
+`velocity_from_motors`.
 
 ## A new component
 
-A storage component defines its energy $V(y)$. Automatic differentiation gives the force
-$f = -\partial V / \partial y$. Its numbers are Params, created with
-`self._param(name, value, unit=..., scope=...)`: once the component is in a mechanism they are
-named `<component>.<name>`. `ctx` is what `compile` hands to the method, and `ctx.param(p)` is
-the value of a Param inside the energy.
+The first example is a spring that is very soft near the goal and very stiff far from it. A storage
+component needs only its energy $V(y)$, and the library computes the force
+$f = -\partial V / \partial y$ by differentiating it.
+
+The numbers of the component should be Params, so that they can be changed and optimized. They are
+created with `self._param(...)`. Inside the energy, `ctx.param(...)` reads their value, where `ctx`
+is an argument passed by `compile`.
 
 ```{code-cell} python
 import casadi as ca
@@ -58,9 +65,11 @@ class QuarticSpring(Component):
         return 0.25 * ctx.param(self.stiffness) * ca.sumsqr(y) ** 2
 ```
 
-Run the cell again, in a notebook or after an edit, and the new class replaces the old one
-under the name. Another class under a taken name is refused. It acts on any coordinate, and
-`compile` treats it like the built-in springs:
+If the cell that defines the class runs a second time, the new version replaces the old one. A
+different class with a name that is already taken is refused, so a component can't be overwritten by
+accident.
+
+It works like any other spring:
 
 ```{code-cell} python
 from virtualmodelcontrol.robots import helyx
@@ -76,9 +85,9 @@ meas = vmc.Signals(0.0, motor_position=np.zeros(9),
 controller.step(0.0, meas)["motor_torque"].round(4)  # [N·m]
 ```
 
-Registered, it is also a name in a configuration file ([Experiments in files](configurations.md)):
-`type: quartic_spring`, with the other arguments of its constructor as keys. This is the same
-controller, as the dictionary that the file would hold:
+Since it is registered, it can also be used in a [configuration file](configurations.md). Its type
+is `quartic_spring`, and the other arguments have the same names as in Python. Here is the same
+controller, written as the dictionary that the file would contain:
 
 ```{code-cell} python
 experiment = vmc.config.load({
@@ -98,16 +107,17 @@ by_name = experiment.controller.step(0.0, meas)["motor_torque"]
 assert np.array_equal(by_name, controller.step(0.0, meas)["motor_torque"])
 ```
 
-A dissipation component defines `force(ctx, y, yd)` with $f \cdot \dot y \le 0$, and that is all
-that passivity needs. The shipped dampers also have a symmetric Jacobian $\partial f/\partial \dot y$:
-the force is the gradient of a [Rayleigh function](../concepts/passivity.md#dampers-and-the-rayleigh-function),
-which a damper of your own has too unless it couples its axes with a skew part. A source
-defines `force`, and its power is metered.
+A damper has `force(ctx, y, yd)` instead of the energy. The only rule is that it must never add
+energy, so $f \cdot \dot y \le 0$. The dampers of the library have one more property. Their force is
+the gradient of a [Rayleigh function](../concepts/passivity.md#dampers-and-the-rayleigh-function),
+and this is true for a new one as well unless it mixes its axes in an unusual way (with a skew
+part). A source also has `force`, and the library keeps track of the power that it adds.
 
 ## A new coordinate
 
-`Custom` turns a CasADi expression of other coordinates into a coordinate. Here, the height of
-the tip above the middle of the arm, held by a spring:
+To act on a new quantity, the quickest way is `Custom`. It takes a function of other coordinates,
+written with CasADi operations. Here it is the height of the tip above the middle of the arm, and a
+spring holds it at a certain value:
 
 ```{code-cell} python
 height = vmc.Custom(lambda tip, mid: tip[2] - mid[2],
@@ -117,17 +127,17 @@ ctrl.add("height", vmc.LinearSpring(height - [0.36], 50.0))
 vmc.compile(vmc.VirtualMechanismSystem(arm, ctrl)).live  # its live Params
 ```
 
-A reusable coordinate subclasses `Coordinate`: it states its `dim` and `unit`, computes
-`value(ctx)` with CasADi operations, and returns its Params from `params()` and its inputs
-from `children()`.
+For a coordinate that is needed in many places, write a subclass of `Coordinate`. It says its `dim`
+and its `unit`, computes its `value(ctx)` with CasADi operations, and returns its Params from
+`params()` and the coordinates it depends on from `children()`.
 
 ## A new kind of model
 
-A model gives a configuration space, its Params, its named sites, the unit of its
-configuration `q_unit` and a function `frame(q, at, p)`. This returns the rotation and position
-of a site, written with CasADi operations, with `p` the model's Params by name. Everything else
-(coordinates, components, compile, simulation) then works unchanged. A pendulum swinging about
-$z$:
+For a new kind of robot, the essential part is a function `frame(q, at, p)`. It returns the rotation
+and the position of a site, for a configuration `q` and the Params `p`. It also needs the
+configuration space, the Params, the names of the sites and the unit of `q`. Everything else works
+without changes: coordinates, components, controllers, simulation. As an example, here is a pendulum
+that swings about $z$:
 
 ```{code-cell} python
 @vmc.register("model", "pendulum")
@@ -161,10 +171,8 @@ robot = vmc.Mechanism("pendulum", model=Pendulum(0.5))
 vmc.Kinematics(robot).jacobian([0.0], "bob")  # [m/rad]
 ```
 
-A function does as well, when the model needs no class of its own. `FunctionModel` takes the
-function, the configuration space (here one joint), the Params and the sites. The function may
-return lists of CasADi values. A function cannot be written to a file, so a `FunctionModel` has
-no `to_dict`, and a robot built on one cannot be saved:
+If the robot doesn't have to be saved to a file, the function alone is enough, without the class.
+`FunctionModel` takes it together with the number of joints, the Params and the sites:
 
 ```{code-cell} python
 def bob_frame(q, at, p):
@@ -177,9 +185,10 @@ bob = vmc.models.FunctionModel(bob_frame, 1, [length], sites=("bob",))
 vmc.Kinematics(bob).position([0.3], "bob")  # [m]
 ```
 
-Keep `frame` smooth: no numpy and no Python `if` on symbols (use `casadi.if_else`), and
-regularize singular poses. A new model must then pass `check_model`, which checks this and the
-rest of the contract ([Build your own robot](build-a-robot.md)):
+CasADi has to differentiate `frame`, and this limits how it can be written. Use CasADi operations
+and not numpy, use `casadi.if_else` and not a Python `if`, and pay attention to the poses where
+something is divided by zero. Then let `check_model` look for mistakes, as in [Build a
+robot](build-a-robot.md):
 
 ```{code-cell} python
 from virtualmodelcontrol.testing import check_model
@@ -190,21 +199,22 @@ worst = check_model(bob)
 
 ### Dynamics from a function
 
-A robot's dynamics are the sum of its parts: masses, springs, dampers. A model that is not
-built from parts (a rigid-body library, a learned model, equations derived by hand) gives its
-equations of motion as a function instead, and `FunctionModel` takes them as `equations=`.
-`Equations(residual, energy)` holds the function
+Normally the dynamics of a robot come from its parts: masses, springs, dampers. But the equations of
+motion may come from somewhere else, for example from a rigid-body library, from a learned model, or
+from a derivation by hand. In that case, give them to the `FunctionModel` as
+`equations=Equations(residual, energy)`. The residual is the function
 
 $$
 r(q, v, a, \tau, f) = M(q)\,a + h(q, v) - \tau - f ,
 $$
 
-which is zero along a motion. The function takes `(q, v, a, tau, f, p)`, with `p` the
-model's Params by name, as for `frame`. It must be affine in the acceleration $a$. $\tau$ is the
-generalized force of the motors, through the robot's actuation, and $f$ that of the robot's
-own components, which can still be added to it: springs, dampers and contact. The masses and the weight are in the equations, so the
-robot has no `Inertance` and no `Gravity`. Here the arm is one link of mass $m$ and length
-$L$ on a joint, with its angle taken from the horizontal, so that it hangs at $q = \pi/2$:
+which is zero when the robot moves according to its dynamics. It takes `(q, v, a, tau, f, p)`, and
+it must be linear in the acceleration $a$, apart from a constant. $\tau$ is what the motors do. $f$
+is the force of any component added later, such as a spring, a damper or a contact. The masses and
+the weight are already in the equations, so don't add them again.
+
+The example is a single link of mass $m$ and length $L$. Its angle starts from the horizontal, so
+the link hangs down at $q = \pi/2$:
 
 ```{code-cell} python
 L, mass, g = 0.5, 1.2, 9.81  # [m], [kg], [m/s²]
@@ -232,9 +242,10 @@ def black_box(energy=stored):
     return robot
 ```
 
-The same link built from parts, a point mass and gravity, is the reference. The two simulate
-alike, with the same controller, a spring to a goal. `vmc.sim.rollout(system, q0, T, dt)` runs
-the closed loop from `q0` for `T` seconds, with the controller acting every `dt`:
+For comparison, the same link is built from its parts, with a point mass and gravity. Both get the
+same controller, a spring to a goal, and are simulated. `vmc.sim.rollout(system, q0, T, dt)` is a
+quick way to do this. It starts from `q0` and runs for `T` seconds, with one control step every
+`dt`:
 
 ```{code-cell} python
 import matplotlib.pyplot as plt
@@ -276,12 +287,12 @@ assert gap < 1e-9 and swung > 0.2, (gap, swung)
 glue("eq_swing", float(swung), display=False)
 ```
 
-The link swings {glue:text}`eq_swing:.2f` rad, and the two runs agree to better than a
-nanoradian. (With several joints they differ a little. The simulator's step is linearly implicit: for the
-black box it linearizes the whole acceleration, for a robot of parts only the forces of its
-springs and dampers.)
-`check_model` takes the robot as it takes any model, and checks the mass matrix (symmetric,
-positive) and, when there is an energy, that a simulation never gains any:
+The link swings by {glue:text}`eq_swing:.2f` rad, and the two runs differ by less than a nanoradian.
+With several joints the difference would be slightly larger, because the simulator linearizes the
+whole acceleration in the first case, and only the springs and the dampers in the second.
+
+`check_model` works here too. It checks that the mass matrix is symmetric and positive and, if there
+is an energy, that the simulation never gains any:
 
 ```{code-cell} python
 worst = check_model(black_box())
@@ -289,10 +300,10 @@ worst = check_model(black_box())
  if name in ("mass_symmetric", "mass_positive", "energy_growth")}
 ```
 
-The energy is optional. Without it the robot still simulates, plans and is controlled, but
-what needs the energy of the robot refuses, because the equations alone do not say what the
-robot dissipates: the energy of a simulation, and the passivity correction of an
-underactuated controller.
+The energy is optional. Without it the robot can still be simulated, planned and controlled. But two
+things need to know how much energy the robot dissipates, and they refuse to work: the energy of a
+simulation, and the passivity correction for [robots with fewer motors than
+joints](underactuated.md).
 
 ```{code-cell} python
 plant = vmc.sim.ModelPlant(black_box(energy=None), q0=[1.2])
@@ -311,9 +322,12 @@ assert "needs the energy" in refusal
 
 ## A new plant
 
-A plant is anything with `read`, `write` and `close`. A simulated one also has a time `t` and
-`advance(dt)`, and `vmc.sim.run` drives it. This wrapper applies each command one control
-period late, as a real loop with its communication delay does:
+A plant is what the controller controls. For the hardware it is an object with `read` and `write`.
+For a simulation it also has the time `t` and a method `advance(dt)`, and then `vmc.sim.run` can use
+it.
+
+An existing plant can also be wrapped to change its behavior. On a real robot, for example, every
+command arrives a little late. This wrapper applies each command one control period later:
 
 ```{code-cell} python
 class Late:
@@ -363,41 +377,44 @@ viz.animate(arm, log, "extend.mp4", springs=[(1.0, goal)], trace=1.0)
 :caption: The arm driven through the late plant: each torque arrives one control period late.
 ```
 
-[Tuning](tuning.md) uses the same idea to show how the delay limits damping.
+[Tuning](tuning.md) uses the same idea to show that the delay limits the damping.
 
 ## Register from another project
 
-A project registers its own components, models or transmissions without changing the library,
-through an entry point in its `pyproject.toml`:
+Suppose that some components are in a separate package, and a configuration file should use their
+names without importing them every time. Add an entry point to the `pyproject.toml` of that package:
 
 ```toml
 [project.entry-points."virtualmodelcontrol.plugins"]
 my_project = "my_project.vmc_plugins"
 ```
 
-Importing `my_project.vmc_plugins` must run its `register(...)` decorators. The library loads the
-plugins the first time a name is looked up and not found. A plugin that fails to import does not
-keep the others from loading: its error is raised, and a name that is not there says that a plugin
-is broken. So configuration files can use the plugins' names ([Experiments in
-files](configurations.md)). Register a robot template as `"robot"`, a simulation's dynamics as
-`"dynamics"`, an output stage as `"output"`, a controller template as `"controller"`, a component
-as `"component"` and the hand map of a grasp as `"hand"`, a function that takes the robot.
-Register a coordinate kind as `"coordinate"`: a function `(args, scope, path)` that builds the
-coordinate. Register a model as `"model"` and a transmission as `"actuation"`, each with `to_dict`
-and `from_dict`, so that `vmc.models.from_dict` can rebuild it from a saved description.
+The library imports `my_project.vmc_plugins` the first time it doesn't find a name, and the
+`register(...)` decorators run. If one of the plugins can't be imported, the others are still
+loaded, and the error names the broken one.
 
-An output stage is a callable `stage(u, meas)` that returns the corrected motor torques. If it
-keeps a state, as `Slip` keeps its clock, give it a `reset()`, which the controller's `reset`
-calls. Give it a `symbolic(u)` method, the same map on CasADi expressions, and a plan
-(`Problem(output=...)`) and a rollout (`vmc.sim.rollout(output=...)`) can use it. A stage whose
-correction depends on the robot, as the passive correction of [robots with fewer motors than
-joints](underactuated.md) does, sets `needs_plant = True` and takes a second argument,
-`symbolic(u, plant)`: `plant.rates` are the motor rates [rad/s] and `plant.dissipation` the power
-[W] that the robot's own dampers take, both at the state of the plan.
+Besides those in the first table, it is possible to register a robot template as `"robot"`, the
+dynamics of a simulation as `"dynamics"`, an output stage as `"output"`, a controller template as
+`"controller"`, and the hand map of a grasp as `"hand"` (a function that takes the robot). A
+`"coordinate"` is a function `(args, scope, path)` that builds the coordinate. A `"model"` and an
+`"actuation"` need the methods `to_dict` and `from_dict`, so that they can be saved and loaded
+again.
 
-A `StateController` takes a `read(meas)` that returns the (q, v) the law is evaluated at; the
-default reads the measurement's `q` and `v`. A read of your own can also give `pullback(meas)`,
-which returns (q, v, P) with $P = \partial q/\partial\theta$, and `law` and `torque`, to pull the
-springs and dampers back through $P$ as the moving rest of [robots with fewer
-motors than joints](underactuated.md) does (`control.underactuated.Moving` is the model). A plan
-and a rollout have `rest="moving"` for that one.
+## Output stages and state readers
+
+Two more things can be replaced, but this is needed less often.
+
+**An output stage** is a function `stage(u, meas)` that returns the corrected torques of the motors.
+If it remembers something from one step to the next, as `Slip` does, give it a `reset()`. To use it
+in a plan or in a rollout, add a method `symbolic(u)` that does the same with CasADi expressions. A
+stage whose correction depends on the robot sets `needs_plant = True`, and its method becomes
+`symbolic(u, plant)`. There `plant.rates` contains the speeds of the motors [rad/s], and
+`plant.dissipation` the power that the robot's own dampers take away [W]. The passive correction for
+[robots with fewer motors than joints](underactuated.md) is written in this way.
+
+**A reader** tells a `StateController` which configuration and velocity to use. It is a function
+`read(meas)`, and the default one takes `q` and `v` from the measurement. A reader that computes the
+configuration from the angles of the motors can also have a method `pullback(meas)` that returns
+$(q, v, P)$ with $P = \partial q/\partial\theta$, together with `law` and `torque`. The springs and
+the dampers are then transformed correctly through $P$. An example is
+`control.underactuated.Moving`, which plans and rollouts use with `rest="moving"`.

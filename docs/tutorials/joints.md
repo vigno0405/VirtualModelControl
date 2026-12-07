@@ -7,9 +7,10 @@ keywords: rail, rotary, prismatic, coupling, mass
 
 # Joints and bodies
 
-In this tutorial we use the other joints of a `SerialChain`, the rigid-body model of
-[Build your own robot](build-a-robot.md): joints with several coordinates, and the rail. We toss a
-free brick, spin a floating one, give a body its inertia, and slide a bead along a rail.
+[Build a robot](build-a-robot.md) used only joints that turn. A `SerialChain` can have other kinds
+too, which describe things that don't look like a robot arm: an object that flies, a ball joint, a
+cart on a rail. This tutorial throws a brick in the air and slides a bead along a wire. In both
+cases the correct motion is known from physics, so the result can be checked.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -25,20 +26,23 @@ from virtualmodelcontrol.models import SerialChain
 
 ## Joints with more coordinates
 
-A joint of a `SerialChain` is one of seven kinds. Its coordinates take the next entries of $q$:
+There are seven kinds of joints. Each takes one or more entries of the configuration $q$:
 
-| joint | coordinates | motion |
+| Joint | Coordinates | Motion |
 |---|---|---|
-| `"revolute"` | 1 | a turn about its axis |
-| `"prismatic"` | 1 | a slide along its axis |
-| `("helical", pitch)` | 1 | a turn that also slides by `pitch` [m/rad] |
-| `"spherical"` | 3 | a rotation vector, about the joint's point |
-| `"free"` | 6 | a translation, then a rotation vector: a floating base |
-| `"floating"` | 7 | a translation, then a unit quaternion: a floating base that turns any number of times |
-| `("rail", waypoints)` | 1 | a slide along the spline through the waypoints |
+| `"revolute"` | 1 | It turns about its axis |
+| `"prismatic"` | 1 | It slides along its axis |
+| `("helical", pitch)` | 1 | It turns and slides together, like a screw, by `pitch` [m/rad] |
+| `"spherical"` | 3 | It turns in any direction about a point (a rotation vector) |
+| `"free"` | 6 | It moves and turns freely (a translation, then a rotation vector) |
+| `"floating"` | 7 | The same, but it can turn any number of times (a translation, then a unit quaternion) |
+| `("rail", waypoints)` | 1 | It slides along a smooth curve through the waypoints |
 
-A spherical, a free, a floating and a rail joint have no axis: give `None`. We toss a brick on a free joint. It
-is four point masses at its corners, and it spins as it flies:
+The last four have no axis, so `None` takes its place.
+
+The first example throws a brick. It is connected to the ground by a `"free"` joint, which means
+that it isn't connected at all. The brick is described with four point masses at its corners, and
+thrown up with some spin:
 
 ```{code-cell} python
 corners = {"a": [0.2, 0.0, 0.0], "b": [0.0, 0.1, 0.0],
@@ -88,12 +92,15 @@ ax.set_ylabel("z [m]")
 ax.legend();
 ```
 
-The center of mass follows the parabola of a stone to {glue:text}`error:.2f` mm while the corner
-winds around it: nothing but gravity acts, so the spin does not change it. The orientation of a
-free joint is a rotation vector, which is smooth until the body has turned once. A body that
-keeps spinning takes a `"floating"` joint: its orientation is a unit quaternion, so $q$ has
-seven entries and the velocity six, the translation's and the body's own angular velocity.
-The same brick, thrown with a spin of 15 rad/s, turns more than twice in a second:
+The corner goes around in a complicated way, but the center of mass follows a simple parabola, like
+a stone. The difference from the exact parabola is only {glue:text}`error:.2f` mm. This is the
+expected result, because the only force is gravity, and the spin doesn't change how the center of
+mass falls.
+
+A `"free"` joint describes the orientation with a rotation vector, and this works until the body has
+made a full turn. If it keeps spinning, use a `"floating"` joint, which uses a quaternion. Note that
+$q$ then has seven entries while the velocity has six, three for the translation and three for the
+angular velocity in the axes of the body. Here is the same brick with a spin of 15 rad/s:
 
 ```{code-cell} python
 spinner = vmc.Mechanism("spinner", model=SerialChain(
@@ -117,12 +124,15 @@ assert turns > 2 and abs(np.linalg.norm(plant.q[3:]) - 1) < 1e-12
 glue("turns", float(turns), display=False)
 ```
 
-It turned {glue:text}`turns:.1f` times, and its quaternion is still a unit.
+In one second it turned {glue:text}`turns:.1f` times, and its quaternion still has length one.
 
-A body does not need its point masses. A `PointMass` at its center gives its mass, and a
-`RotationalInertia` on the `FrameRotation` of its frame gives the inertia about that point:
-a 3 by 3 matrix in the frame's axes, or its three principal moments. We replace the brick's four
-corners by their total mass and the inertia about their center, and give both the same spin:
+Four masses at the corners are a simple way to describe a brick, but for a real object the known
+quantities are usually the mass and the inertia. In this case use a `PointMass` at the center of
+mass, and a `RotationalInertia` on the `FrameRotation` of the body. The inertia can be a 3 by 3
+matrix in the axes of the body, or its three principal moments.
+
+To see that it is the same thing, compute the inertia of the four corners, build a second brick with
+it, and give both the same spin:
 
 ```{code-cell} python
 names = list(corners)
@@ -178,18 +188,23 @@ ax.set_ylabel("angular velocity [rad/s]")
 ax.legend();
 ```
 
-The brick of four corners (lines) and the one body (dots) turn alike, to
-{glue:text}`rigid_error:.0e` rad/s: they have the same mass and the same inertia.
+The lines are the brick with four corners and the dots the one with mass and inertia. They turn in
+the same way, with a difference of {glue:text}`rigid_error:.0e` rad/s.
 
 ## A rail along a path
 
-A rail carries a body along a curve. Its coordinate $s$ is the parameter of the natural cubic
-spline through the waypoints: 0 at the first waypoint and 1 at the last, with the same step
-of $s$ between neighbors, so give waypoints about equally far apart. The waypoints are
-`design` Params ([Parameters](parameters.md)) in the frame of the joint before the rail; the body starts where its site is
-at $q = 0$, so put the site at the first waypoint to draw the path as given. A bead on a
-circular wire swings as a pendulum. The wire runs well past the swing, because a spline
-ends flat:
+A rail makes a body slide along a curve. The curve is given by some points along it, the waypoints,
+and the library passes a smooth line through them (a natural cubic spline). The coordinate $s$ says
+where the body is, from 0 at the first waypoint to 1 at the last. The waypoints are in the frame of
+the joint before the rail, and they are `design` [Params](parameters.md), so the shape of the curve
+can be optimized.
+
+There are two things to pay attention to. The coordinate advances by the same amount from each
+waypoint to the next, so put them at about the same distance from each other. And the body starts
+where its site is at $q = 0$, so put the site at the first waypoint.
+
+The example is a bead on a circular wire. It should swing exactly like a pendulum. The wire is
+longer than the bead needs, because near its ends the spline becomes straight:
 
 ```{code-cell} python
 radius = 0.5  # [m]
@@ -214,8 +229,7 @@ for t in times:
     angle.append(np.arctan2(x, radius - z))
 ```
 
-Its angle should be the pendulum's, $\ddot\varphi = -(g/R) \sin\varphi$, which we integrate on
-the side:
+The comparison is with the equation of a pendulum, $\ddot\varphi = -(g/R) \sin\varphi$:
 
 ```{code-cell} python
 from scipy.integrate import solve_ivp
@@ -243,5 +257,8 @@ ax.set_ylabel("angle from the bottom [rad]")
 ax.legend();
 ```
 
-The bead follows the pendulum to {glue:text}`rail_error:.1f` mrad over two seconds. A joint
-placed after the rail rides on it: a revolute joint gives a pendulum hung from a cart.
+After two seconds the bead and the pendulum still agree within {glue:text}`rail_error:.1f` mrad.
+
+The chain can continue after a rail, and the next joint rides on it. A revolute joint, for example,
+gives a pendulum hanging from a cart. For a rail that pulls a robot along a path, see [A cart on a
+rail](coordinates.md#a-cart-on-a-rail).

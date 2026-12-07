@@ -7,9 +7,10 @@ keywords: points, distances, positions, orientation
 
 # Coordinates
 
-In this tutorial we build coordinates on the soft arm: points, joints, differences, projections,
-virtual states of the controller, and a cart on a rail. [Components](components.md) says what
-to attach to them.
+A virtual spring needs two things: a place to be attached, and a stiffness. This tutorial is about
+the first. It starts with simple points of a soft arm, combines them into new quantities, and ends
+with a cart that runs along a rail and pulls the arm behind it. [Components](components.md) then
+shows what can be attached.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -18,8 +19,8 @@ import docs_setup
 
 ## Points and joints
 
-A coordinate is a quantity that a component acts on. The simplest ones come from the robot's
-model: points of its body and entries of its configuration $q$.
+A coordinate is any quantity that a component can act on. The simplest ones come directly from the
+robot. They are the points of its body, and the entries of its configuration $q$.
 
 ```{code-cell} python
 import numpy as np
@@ -34,14 +35,17 @@ segment1 = arm.joint(slice(0, 3))  # the first segment's q, 3 entries [m]
 tip, middle, segment1
 ```
 
-On a continuum robot, `s` runs from 0 at the base to 1 at the tip, uniformly in rest length (the arc length while no segment stretches).
-Rigid robots and hands name their points instead, as in `finger.point("tip")` or
-`hand.point("index/tip")`. `offset=` moves the point within that frame.
+On a soft arm, `s` says how far along the arm the point is, from 0 at the base to 1 at the tip. It
+is measured on the arm at rest, so `s=0.5` is always the same piece of material, even if a segment
+stretches. Rigid robots and hands have names for their points, as in `finger.point("tip")` or
+`hand.point("index/tip")`. For a point close to one of these, `offset=` moves it within the same
+frame.
 
 ## New coordinates from old ones
 
-Subtracting, projecting, measuring, slicing and stacking coordinates gives new ones, and the
-library differentiates all of them exactly.
+A spring is rarely attached directly to a point. More often it acts on the difference between the
+point and a goal, on the distance between two points, or only on the vertical part of a motion. All
+of these are combinations of coordinates, and the library computes their exact derivatives.
 
 ```{code-cell} python
 goal = vmc.Ref("goal", value=[0.1, 0.0, 0.40])  # a goal [m]
@@ -53,22 +57,29 @@ for c in (reach, height, distance, wall, reach[0], vmc.Stack(tip, middle)):
     print(c)
 ```
 
-A projection, a norm and a distance are one number each: a spring on `height` pulls along $z$
-only. The constrained elements, such as `vmc.ConstrainedLinearSpring(reach, k, normal=n)`, are
-ready-made springs and dampers on such a projection. `PlaneDistance` and `SphereDistance` are
-signed distances to a surface, for [contacts](contact.md).
+Some of these are vectors and others are a single number. `height`, for example, is a single number,
+and a spring attached to it pulls only along $z$. `wall` is the distance from a plane, with a sign
+that says on which side the point is. `PlaneDistance` and `SphereDistance` are also used for
+[contacts](contact.md).
 
-A sum works like a difference: `tip + [0.0, 0.0, 0.05]` is the point 5 cm above the tip. A plain
-list works as a goal too, as in `tip - [0.1, 0.0, 0.40]`. It becomes a live parameter named
-`ref` of the component that uses it (`reach.ref` for a component `reach`,
-see [Parameters](parameters.md)). For anything else, `vmc.Custom` wraps a function
-written with CasADi operations ([Extend the library](extend.md)).
+For a spring or a damper that works along one direction only, there are also ready-made ones, such
+as `vmc.ConstrainedLinearSpring(reach, k, normal=n)`.
+
+A few more things are useful to know:
+
+- Coordinates can also be added. `tip + [0.0, 0.0, 0.05]` is the point 5 cm above the tip.
+- The goal can be a plain list, as in `tip - [0.1, 0.0, 0.40]`. It can still be moved while the
+  robot runs. It becomes a parameter called `ref`, so for a component called `reach` its name is
+  `reach.ref` (see [Parameters](parameters.md)).
+- For anything else, `vmc.Custom` turns a function into a coordinate. The function is written with
+  CasADi operations, as explained in [Extend the library](extend.md).
 
 ## Virtual states
 
-A controller can have degrees of freedom of its own. `add_state` creates one. It needs an
-inertance, which is a virtual mass. Springs and dampers connect it to the robot. Here a virtual
-point follows the tip on a spring:
+So far every coordinate belonged to the robot. But the controller can also have moving parts of its
+own, which exist only in the computer. It is created with `add_state`, needs a virtual mass (an
+*inertance*), and is connected to the robot with springs and dampers. Here a virtual point is tied
+to the tip of the arm and follows it:
 
 ```{code-cell} python
 ctrl = vmc.Mechanism("ctrl")
@@ -81,27 +92,32 @@ law = vmc.compile(vmc.VirtualMechanismSystem(arm, ctrl))
 law.z0  # the initial state: positions, then velocities
 ```
 
-At every step the controller moves the state by its equations of motion: the inertance gives it
-a mass, and the tether and the drag push it. The same tether pulls the tip towards the
-follower, so the tip drags a virtual mass on a spring.
+At every step the controller computes how this point moves, as if it were a real mass pulled by the
+spring and slowed down by the damper. The spring also pulls the tip in the opposite direction. The
+arm feels as if it were dragging a small weight on an elastic band.
 
 ## A cart on a rail
 
-A virtual state is only a number. To give it a geometry, take a point of any model at the
-state's value: `vmc.FramePoint(model, site, q=state)`. The model here is a `SerialChain` with a
-[rail](joints.md#a-rail-along-a-path): a curve in front of the arm, with a cart that runs along it. A spring
-ties the arm's tip to the cart, so the tip is pulled along the curve, wherever the cart goes.
-In the model, `("rail", curve)` is a joint that slides along the spline through the waypoints
-`curve`, and the site `"cart"` is the point that rides on it ([Joints and bodies](joints.md)
-explains these models).
-The arm points up here (`"290-145-145"`, 0.58 m long), and the curve is an arc of radius 0.57 m
-about its base.
+A virtual state is only a number, or a few numbers. To give it a shape in space, it can move another
+model. In this example the other model is a [rail](joints.md#a-rail-along-a-path): a curve in front
+of the arm, with a cart that runs along it. A spring ties the tip of the arm to the cart. Wherever
+the cart goes along the curve, the tip is pulled after it.
 
-The coordinate `q` is where the cart is on the rail, and anything can give it: a virtual state
-(as above, a free cart that the tip drags along); a `vmc.Ref` (a cart held where the reference
-says, which `controller.set` moves); or a function of time, built from `vmc.Time()`. We take
-the last, a smooth ramp that starts after 1.5 s and takes 4 s, so the tip follows the curve
-slowly:
+In the code below, `("rail", curve)` is a joint that slides along a smooth curve through the points
+in `curve`, and the site `"cart"` is the point that rides on it.
+`vmc.FramePoint(rail, "cart", q=...)` is then the position of the cart in space. [Joints and
+bodies](joints.md) explains these models. This example uses the arm that points up
+(`"290-145-145"`). It is 0.58 m long, and the curve is an arc with a radius of 0.57 m around its
+base.
+
+The argument `q` says where the cart is on the rail, and there are several ways to decide it:
+
+- With a virtual state, as above, the cart is free and the tip drags it along.
+- With a `vmc.Ref`, the cart stays at a given place, and `controller.set` moves it.
+- With a function of time, built from `vmc.Time()`, the cart follows a motion decided in advance.
+
+The example uses the last one. The cart waits for 1.5 s, and then moves smoothly from one end to the
+other in 4 s:
 
 ```{code-cell} python
 import casadi as ca
@@ -156,8 +172,12 @@ ax.set_aspect("equal")
 ax.legend(fontsize=18);
 ```
 
-After it has caught up with the cart, the tip stays within {glue:text}`rail_away:.1f` cm of the
-curve. The arm hardly stretches or shortens, so the curve has to stay about as far from the
-base as the arm is long. A goal can move in the same way:
-`vmc.Custom(f, [vmc.Time()], dim=3)` is a point that follows $f(t)$, and a damper on the
-tip's difference to it feels the goal's velocity.
+At the beginning the tip has to catch up with the cart. After that it stays within
+{glue:text}`rail_away:.1f` cm of the curve.
+
+The curve isn't chosen at random. The arm can bend a lot but hardly stretches, so it can follow only
+a curve that is about as far from its base as the arm is long.
+
+A goal can move in the same way, without any rail. `vmc.Custom(f, [vmc.Time()], dim=3)` is a point
+that follows a function $f(t)$. A damper on the difference between the tip and this point damps the
+motion relative to the moving goal.

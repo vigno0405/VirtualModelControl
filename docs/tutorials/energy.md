@@ -7,8 +7,10 @@ keywords: tank, power, stability
 
 # Energy and passivity
 
-In this tutorial we follow the energy of the soft arm and of its controller through a run, check
-that the energy balance closes, and limit the changes of a running controller with a tank.
+Why is a controller made of springs and dampers so well behaved? Because it can't create energy.
+This tutorial checks it with numbers. It follows the energy through a run of the soft arm and shows
+where it goes. Then it shows that changing a stiffness while the robot runs *does* create energy,
+and how to limit it with a tank.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -23,17 +25,19 @@ from schematics import energy_flow
 energy_flow.figure();
 ```
 
-Each mechanism stores energy in its springs and gravity ($V$) and in its moving masses ($T$). It
-loses energy in its dampers and receives energy from its sources. The controller and the robot
-exchange energy only through the motors: the power $\tau^\top v$ of the controller's torques
-leaves the controller as its port and enters the robot as its input. The arrows point the way
-energy flows when a term is positive. Dissipation is never positive.
+The figure shows the robot and the controller. Each of them stores energy in two forms, $V$ in its
+springs and in gravity, and $T$ in its moving masses. Each loses energy in its dampers, and receives
+some from its sources.
+
+The two exchange energy only through the motors. The power $\tau^\top v$ that leaves the controller,
+called its *port*, is what enters the robot as its *input*. The arrows show the direction in which
+the energy flows when a number is positive. The dissipation is never positive, because dampers can
+only take energy away.
 
 ## The balance in code
 
-The compiled controller (`law` below) and the robot's dynamics each compute their terms of the
-figure. `ModelPlant` compiles the dynamics from the robot mechanism and keeps them as
-`plant.dynamics`:
+All these quantities can be computed. The compiled controller, called `law` here, gives those of the
+controller. The dynamics of the simulated robot, in `plant.dynamics`, give the others:
 
 | Function | Inputs | Outputs |
 | --- | --- | --- |
@@ -42,20 +46,25 @@ figure. `ModelPlant` compiles the dynamics from the robot mechanism and keeps th
 | `plant.dynamics.energy` | `q, v, p, t` | `T, V` |
 | `plant.dynamics.power` | `q, v, u, p, t` | `input, dissipation, source` |
 
-The energies come in opposite orders: `(V, T)` for the controller, `(T, V)` for the robot.
-`z` holds the controller's virtual states, its own degrees of freedom (positions, then
-velocities), `p` the live Params of each and `u` the motor torques. The robot's `input` equals the
-controller's `port` as long as no output stage (a correction of the commands for real hardware,
-see [Your first controller](first-controller.md#the-loop)) changes the torques and the
-transmission's efficiency is 1, the default. The soft arm's tendons really deliver only a share of
-the motor torque ([Transmission efficiency](../concepts/efficiency.md)), but its stiffness and
-damping were identified from the commanded torques, so its model keeps the efficiency 1. To log the controller's terms
-during a run, ask `vmc.sim.run` for `record=["energy"]` ([Run logs](run-logs.md)).
+A few details are useful here:
+
+- The two energies come in a different order, `(V, T)` for the controller and `(T, V)` for the
+  robot.
+- `z` contains the virtual states of the controller (first the positions, then the velocities), `p`
+  the live Params, and `u` the torques of the motors.
+- The input of the robot is equal to the port of the controller only if nothing changes the torques
+  in between. This means no [output stage](first-controller.md#the-loop), and a transmission with an
+  efficiency of 1, which is the default. (The real tendons lose some torque. But the stiffness and
+  the damping of this arm were identified from the commanded torques, so its model uses 1. See
+  [Transmission efficiency](../concepts/efficiency.md).)
+
+To have the energies of the controller in the log of a run, use `record=["energy"]`, as explained in
+[Run logs](run-logs.md).
 
 ## Check the balance on a run
 
-We run the controller of [your first controller](first-controller.md) with a loop faster than on
-the real arm. The logged steps then resolve the start, where most of the energy changes hands.
+The controller is the one of [A first controller](first-controller.md). Most of the energy moves in
+the first milliseconds, so the loop is much faster than the one of the real arm:
 
 ```{code-cell} python
 import numpy as np
@@ -90,8 +99,8 @@ viz.animate(arm, rows, "energy.mp4", springs=[(1.0, goal)], trace=1.0,
 :caption: The run whose energies follow, ten times slower than real time.
 ```
 
-We evaluate the four functions at every logged step. `map(n)` evaluates a CasADi function on
-`n` columns at once.
+Then the four functions are computed at every step. `map(n)` lets CasADi compute all the steps in
+one call.
 
 ```{code-cell} python
 t = rows["t"].ravel()
@@ -118,9 +127,11 @@ float(np.abs(inflow - port).max())  # [W]
 assert np.abs(inflow - port).max() < 1e-9
 ```
 
-At every step the robot receives exactly the power the controller gives. So the energy of the
-robot plus the energy of the controller changes by what the dampers take and the sources give,
-integrated over time. What is left over is the residual:
+The result is zero: at every step, the robot receives exactly the power that the controller gives.
+
+So the total energy of the two can change only because of the dampers and the sources. What they
+took and gave from the beginning is compared with the change of the energy. The difference, called
+the residual, should be zero:
 
 ```{code-cell} python
 def integral(power):  # from the start to every step [J]
@@ -163,26 +174,28 @@ assert -dampers[-1] > T_r.max()
 assert abs(integral(src_c)[-1]) < 1e-6, "gravity compensation does work: rewrite"
 ```
 
-The top panel shows how the energy of each mechanism changed since the start, the energy the
-dampers took (negative) and the energy the sources gave. The controller's spring starts with
-{glue:text}`stored:.2f` J. By {glue:text}`t90:.0f` ms it has released nine tenths of the energy
-it releases in this run. Some goes into the arm, whose kinetic energy peaks at
-{glue:text}`kinetic:.2f` J, and most into the dampers of the arm and of the controller.
+The upper plot shows the energies. At the beginning, the spring of the controller contains
+{glue:text}`stored:.2f` J. It releases this energy very quickly, nine tenths of it in the first
+{glue:text}`t90:.0f` ms. Some of it goes into the arm, whose kinetic energy reaches
+{glue:text}`kinetic:.2f` J. Most of it ends up in the dampers.
 
-The residual stays within {glue:text}`res:.1f` mJ, {glue:text}`pct:.1f` % of the energy the
-dampers took. It is the error of the time steps: the simulator holds each torque for a control
-period, and we integrate the powers from the logged steps. In this run power flows from the
-controller to the arm at every step. When an arm swings back against its controller, the port
-carries energy the other way, and the balance still closes.
+The lower plot is the residual. It stays within {glue:text}`res:.1f` mJ, which is
+{glue:text}`pct:.1f` % of the energy taken by the dampers. It isn't exactly zero, because the
+simulation and the integrals proceed in small steps.
+
+In this run the power always goes from the controller to the arm. If the arm swung back against its
+controller, it would go the other way, and the balance would still be correct.
 
 ## The balance from a log
 
-A log recorded with `record=["energy"]` holds the controller's side of the balance.
-`vmc.sim.energy_balance` turns it into the balance of the controller alone: its energy, the work
-it gave the robot through its port, what its dampers took (`dissipated`, a positive amount: the
-`dissipation` power of the table above is negative) and its sources gave, `injected`, what
-is left over, and `margin`, the energy it can still give, which a passive controller keeps above
-zero:
+This doesn't have to be written by hand every time. For a run recorded with `record=["energy"]`,
+`vmc.sim.energy_balance` computes the balance of the controller. The result contains:
+
+- `given`, the work that the controller did on the robot;
+- `dissipated`, what its dampers took, here as a positive number;
+- `injected`, what is left over, which should be zero;
+- `margin`, the energy that the controller can still give. For a passive controller it never becomes
+  negative.
 
 ```{code-cell} python
 b = vmc.sim.energy_balance(log)
@@ -199,11 +212,12 @@ assert b["margin"].min() > 0
 glue("margin_min", float(b["margin"].min()), display=False)
 ```
 
-The controller gave the robot {glue:text}`given:.2f` J while its dampers took
-{glue:text}`taken:.2f` J, and `injected` stays within {glue:text}`inj:.1f` mJ: only the error of
-the steps. The `margin` never falls below {glue:text}`margin_min:.2f` J. A change of a live Param
-shows up in `injected`. Here a schedule raises the stiffness to 1500 N/m at 0.1 s, in the middle
-of the motion:
+The controller gave {glue:text}`given:.2f` J to the robot, and its dampers took
+{glue:text}`taken:.2f` J. `injected` stays within {glue:text}`inj:.1f` mJ, so nothing came from
+nowhere, and the `margin` is always above {glue:text}`margin_min:.2f` J.
+
+The next change isn't passive. In the middle of the motion, after 0.1 s, the stiffness rises to 1500
+N/m:
 
 ```{code-cell} python
 from virtualmodelcontrol.control import Schedule, ScheduledController
@@ -228,13 +242,13 @@ glue("jump", float(b2["injected"][-1]), display=False)
 assert abs(b2["injected"][-1]) > 0.1 and abs(b["injected"]).max() < 0.01
 ```
 
-The controller received {glue:text}`jump:.2f` J that no damper or source gave it. A stiffer spring
-stores more energy at the same deflection, and the energy comes from nowhere. It is the
-jump that `controller.set` returns.
+Suddenly the controller has {glue:text}`jump:.2f` J more, which didn't come from any damper or
+source. The spring was stretched when it became stiffer, and a stiffer spring contains more energy.
+It is the same number that `controller.set` returns.
 
 ## Passivity
 
-The balance bounds the work that a controller without sources does on the robot:
+The balance leads to a guarantee. For a controller without sources, the work done on the robot is
 
 $$
 \begin{aligned}
@@ -245,28 +259,26 @@ $$
 \end{aligned}
 $$
 
-The bound holds because dissipation is never positive and springs and masses never store
-negative energy. Whatever the robot does, such a controller can only give back the energy it
-stored: it is passive. On a robot with only masses, springs, gravity and dampers, the energy of
-the robot plus the energy of the controller can then only fall.
+This is true because the dissipation is never positive, and because springs and masses never contain
+a negative energy. Whatever the robot does, the controller can give back only the energy that it
+contained at the beginning. A controller with this property is called *passive*. If the robot also
+consists only of masses, springs, gravity and dampers, the total energy can only decrease.
 
-Gravity compensation is a source, but a tame one. Its forces cancel the weight of the robot's
-masses, so the arm moves as if it had no weight. The energy it supplies is only the energy that
-the robot stores in gravity. This arm is mounted with gravity along $-y$ and moves in the $x$-$z$ plane, so here it supplies
-nothing.
-The controller gave {glue:text}`work:.2f` J through its port, out of the
-{glue:text}`stored:.2f` J its spring stored at the start.
+In this run the controller gave {glue:text}`work:.2f` J, and its spring contained
+{glue:text}`stored:.2f` J at the beginning.
 
-Changing a live Param during a run also changes the controller's energy, by the jump that
-`controller.set` returns ([Parameters](parameters.md)).
+What about gravity compensation? It is a source, but a harmless one. It only cancels the weight of
+the robot, so the energy it gives is the one that the robot stores by being lifted. This arm lies on
+its side and moves horizontally, so here it gives nothing at all.
+
+What does break the guarantee is changing a live Param during the run, as shown above.
 
 ## Limit changes with a tank
 
-Raising a stiffness while the spring is deflected stores energy out of nothing. That breaks the
-passivity above. A `Tank` is a budget for such changes to a running controller. It applies a
-change only as far as the tank can pay for the energy jump: the largest fraction of the step
-whose exact jump fits. A step that releases energy is always applied whole, and refills the
-tank:
+But the parameters often have to change while the robot runs. The solution is to have a budget. A
+`Tank` contains a certain amount of energy, and every change that adds energy to the controller has
+to be paid from it. If the tank can't pay for the whole change, it applies only the part that it can
+pay for. If a change releases energy, it is always applied, and the energy goes into the tank:
 
 ```{code-cell} python
 controller = vmc.VMCController(law)
@@ -288,13 +300,16 @@ print(f"released {freed:.3f} J, the tank holds {tank.level:.3f} J")
 assert fraction < 1.0 and abs(paid - 0.02) < 1e-9 and freed > 0.0
 ```
 
-`controller.jump(values)` is the jump `controller.set(values)` would give, without applying it.
-The tank is otherwise the controller: run it in place of the controller. Pass a
-[result of an optimization](optimize.md) to `result.apply(tank)`, so that an optimizer's new
-gains reach the robot only as fast as the budget allows.
+The request was to go from 300 to 1200 N/m, and only a fraction of the step was applied. Then the
+spring became softer, and the tank was refilled.
 
-The tank fills itself in a run. Run in place of the controller, it takes in at every step what
-the controller's own dampers took:
+A tank behaves like a controller, so it can take its place everywhere. It also accepts the [result
+of an optimization](optimize.md), with `result.apply(tank)`. The new values then reach the robot
+only as quickly as the budget allows. To know the jump of a change without applying it, use
+`controller.jump(values)`.
+
+Where does the energy of the tank come from? While the tank runs, it collects what the dampers of
+the controller take away. This one starts empty:
 
 ```{code-cell} python
 tank = vmc.control.Tank(vmc.VMCController(law))  # empty
@@ -308,14 +323,15 @@ assert abs(tank.level - b["dissipated"][-1]) < 0.02 * b["dissipated"][-1]
 glue("level", float(tank.level), display=False)
 ```
 
-The level is {glue:text}`level:.2f` J, the energy the dampers took in the balance above. A change
-that raises the controller's energy can now be paid from it.
+After the run it contains {glue:text}`level:.2f` J. This is exactly the energy that the dampers took
+in the balance above, and it can now pay for a change.
 
 ### A stiffness that a law proposes
 
-A stiffness that a law proposes can be indefinite or not symmetric, and then a spring with it
-can store negative energy. `project_psd` gives the nearest symmetric positive semidefinite
-matrix. Pass a proposed stiffness through it before it reaches `set` or a tank:
+There is one more thing that can go wrong. If the stiffness is a matrix, and an algorithm proposes a
+new one, the matrix may not be symmetric, or it may have a negative eigenvalue. A spring with such a
+stiffness could contain negative energy. `project_psd` replaces it with the closest matrix that is
+symmetric and positive semidefinite. Use it before passing the stiffness to `set` or to a tank:
 
 ```{code-cell} python
 K = np.array([[300.0, 450.0], [0.0, 100.0]])
@@ -324,7 +340,8 @@ vmc.control.project_psd(K).round(1)
 
 ## Where to go next
 
-[Tuning the damping of a spring](tuning.md) uses these energies to find the damping that a
-sampled loop can bear, and [Robots with fewer motors than joints](underactuated.md) keeps a
-controller passive when some joints have no motor. The equations behind the balance are in
-[Passivity](../concepts/passivity.md).
+- [Passivity](../concepts/passivity.md) contains the equations behind this page.
+- [Tuning the damping of a spring](tuning.md) uses the energy to find out how much damping a real
+  control loop can have.
+- [Robots with fewer motors than joints](underactuated.md) shows how to keep a controller passive
+  when some joints have no motor.

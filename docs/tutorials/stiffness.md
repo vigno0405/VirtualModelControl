@@ -7,9 +7,13 @@ keywords: compliance, impedance
 
 # Shape the stiffness of the tip
 
-In this tutorial we ask how stiff the soft arm is at its tip, choose the stiffness we want, and
-let the controller find the springs that give it. Then we correct a position that the arm's own
-stiffness holds back, with a sensor and without one.
+How much does the tip of a robot resist a push? The answer depends on the virtual springs, but also
+on the robot itself, and on the direction of the push. This tutorial measures the stiffness at the
+tip of a soft arm. Then it starts from a desired stiffness, and lets the controller find the springs
+that give it.
+
+The second half uses similar methods for another problem. The arm never quite reaches its goal,
+because its own stiffness holds it back. It is corrected first with a sensor, and then without.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -18,8 +22,9 @@ import docs_setup
 
 ## The stiffness at the tip
 
-A spring pulls the tip to a goal, as in [your first controller](first-controller.md). The
-spring's stiffness is a matrix, so that it can differ along each axis. We let the arm settle:
+The controller is the one of [A first controller](first-controller.md), where a spring pulls the tip
+to a goal. The only difference is that the stiffness of the spring is now a matrix, so that it can
+be different along each axis. It runs until the arm is at rest:
 
 ```{code-cell} python
 import numpy as np
@@ -51,12 +56,12 @@ def settle(seconds):
 settle(2.0)
 ```
 
-A push $\delta$ of the tip along $x$ is met by a force $K_{xx}\delta$ along $x$ and, if $K_{xz}$
-is not zero, by a force $K_{xz}\delta$ along $z$. `TaskStiffness` gives the matrix $K$ from
-the controller and the model of the arm: the stiffness of everything that holds the tip, the
-arm's own and the springs', with the changes of the geometry counted. Like the laws below, it
-reads the controller's motors, so it does not run on a `StateController`
-([Robots with fewer motors than joints](underactuated.md)).
+The stiffness at the tip is also a matrix, $K$. When the tip moves by $\delta$ along $x$, it resists
+with a force $K_{xx}\delta$ along $x$. If $K_{xz}$ is not zero, there is also a force $K_{xz}\delta$
+along $z$.
+
+`TaskStiffness` computes this matrix. It includes everything that holds the tip: the virtual
+springs, the stiffness of the arm, and the effect of the geometry that changes when the arm moves.
 
 ```{code-cell} python
 from virtualmodelcontrol.estimation import TaskStiffness
@@ -77,17 +82,17 @@ glue("kzz", float(K[2, 2]), display=False)
 glue("kxz", float(K[0, 2]), display=False)
 ```
 
-Along $x$ the tip is {glue:text}`kxx:.0f` N/m stiff and along $y$ {glue:text}`kyy:.0f` N/m,
-for a spring of 300 N/m. Along $z$ it is {glue:text}`kzz:.0f` N/m: the arm is stiff along its
-length. The arm is bent a little, so the axes mix ({glue:text}`kxz:.0f` N/m between $x$ and
-$z$). Only the matrix of the springs is ours to change.
+The spring has 300 N/m in every direction, but the tip has {glue:text}`kxx:.0f` N/m along $x$,
+{glue:text}`kyy:.0f` N/m along $y$, and {glue:text}`kzz:.0f` N/m along $z$. The last one is so high
+because the arm is hard to stretch or to shorten. Since the arm is slightly bent, the directions
+also mix, with {glue:text}`kxz:.0f` N/m between $x$ and $z$.
 
 ## Ask for a stiffness
 
-Say we want the tip stiffer than it is by 200 N/m along $x$ and $y$ and by 600 N/m along $z$.
-`StiffnessTracking` takes the live stiffness Params and finds the ones that give a wanted
-matrix. The task-space stiffness is affine in the springs' stiffness, so it solves a linear
-system, and takes the solution of smallest norm.
+Suppose that the tip should be stiffer, by 200 N/m along $x$ and $y$ and by 600 N/m along $z$. The
+arm can't change, but the springs can. `StiffnessTracking` finds the values that give the desired
+matrix. It has to solve only a linear system, because the stiffness at the tip depends linearly on
+that of the springs. If there are several solutions, it takes the smallest one.
 
 ```{code-cell} python
 from virtualmodelcontrol.adaptation import StiffnessTracking
@@ -122,19 +127,20 @@ glue("k_after", float(np.abs(history[-1] / np.diag(wanted) - 1).max()), display=
 glue("spring_z", float(spring[2, 2]), display=False)
 ```
 
-Each step moves the Params all the way to what the model says gives the wanted stiffness. The arm
-then moves a little, which changes the matrix, so a few steps close the gap: after three the
-diagonal is within {glue:text}`k_after:.1%` of the wanted one. The spring along $z$ ends at
-{glue:text}`spring_z:.0f` N/m. The stiffness the arm has by itself stays, so a stiffness below
-that is out of reach: the springs cannot be negative, and a step stops at zero. The step
-keeps every stiffness matrix symmetric and positive semidefinite. `fraction` moves only a part
-of the way at each step, and a [tank](energy.md) takes the controller's energy into account when
-passed in place of the controller.
+After each step the arm moves a little, and this changes the matrix again. So the step is repeated a
+few times. After three, the diagonal is within {glue:text}`k_after:.1%` of the desired one, and the
+spring along $z$ has reached {glue:text}`spring_z:.0f` N/m.
 
-## Put the tip where we want it
+Not every stiffness is possible. The arm has a stiffness of its own, and the tip can't become softer
+than that, because a virtual spring can't have a negative stiffness. The law always keeps the
+matrices of the springs symmetric and positive semidefinite.
 
-A spring with a stiffness of 300 N/m does not bring the tip to its goal: the arm's own stiffness
-holds it back.
+Two options are useful on a real robot. With `fraction`, each step goes only a part of the way. And
+with a [tank](energy.md) instead of the controller, the energy that the change adds is limited too.
+
+## Put the tip on the target
+
+Now the second problem. With the spring of 300 N/m again, the tip stops here:
 
 ```{code-cell} python
 controller.set({"ctrl.reach.stiffness": 300.0 * np.eye(3),
@@ -142,7 +148,7 @@ controller.set({"ctrl.reach.stiffness": 300.0 * np.eye(3),
 settle(2.0)
 ```
 
-How far is the tip from the goal now?
+How far is it from the goal?
 
 ```{code-cell} python
 kin = vmc.Kinematics(arm)
@@ -150,10 +156,11 @@ miss = np.linalg.norm(goal - kin.position(plant.q, 1.0))  # [m]
 1e3 * miss  # [mm]
 ```
 
-The goal is only a place where the spring would be at rest. `PositionRegulation` moves it by
-integral action: at every step it adds a share of the position error to the goal (`gain`, here
-2 %), until the tip is at its target. The dictionary names the goal and the point that its
-spring pulls, here the tip at $s = 1$.
+The goal of a spring is only the place where the spring would be at rest. So if the tip stops too
+early, the goal can move farther away until the tip is on the target. `PositionRegulation` does this
+automatically. At every step it adds a small part of the error to the goal, here 2 % (`gain`). This
+is an integral action. The dictionary says which goal to move, and which point of the arm it belongs
+to:
 
 ```{code-cell} python
 from virtualmodelcontrol.adaptation import PositionRegulation
@@ -185,20 +192,23 @@ ax.set_xlabel("time [s]")
 ax.set_ylabel("distance to the target [mm]");
 ```
 
-The tip starts {glue:text}`miss:.0f` mm from the target and ends {glue:text}`end:.2f` mm from it.
-To get there the goal moved {glue:text}`moved:.0f` mm away from the target, much more than the
-error: the arm's own stiffness holds the tip back, so the spring has to stretch far to push it the
-last millimeters. No model of the arm's stiffness or weight was used, only the position of the tip.
+The tip starts {glue:text}`miss:.0f` mm from its target and ends {glue:text}`end:.2f` mm from it. To
+obtain this, the goal had to move {glue:text}`moved:.0f` mm away from the target, much more than the
+initial error. The spring has to stretch that far to overcome the stiffness of the arm.
+
+This didn't use any model of the stiffness or of the weight of the arm. It only needs a measurement
+of the position of the tip.
 
 ## Hold a pose without a sensor
 
-The integral action needs to see the tip. Without a sensor the model can do the same job once:
-`HoldingGoals` puts each goal at the place we want its point to be, plus the offset that lets
-the spring carry the arm's own stiffness and weight. It is one Newton step on the static
-balance, taken at the pose the arm has now, and the offset is the smallest one that does it.
+And if the tip can't be measured? Then the model can replace the measurement. `HoldingGoals`
+computes how far each goal has to be from its point, so that the springs carry the weight and the
+stiffness of the arm. It does this with one step of Newton's method on the equilibrium of the arm,
+starting from its current pose.
 
-The springs must be able to balance every motor, so we use three of them along the arm, for its
-nine motors. First we leave each goal at its point, as if the arm had no stiffness of its own:
+One spring isn't enough for this, because nine motors have to be balanced. The example has three
+springs along the arm, each with three components. For comparison, each goal is first exactly at its
+point, as if the arm had no stiffness of its own, and then comes from `HoldingGoals`:
 
 ```{code-cell} python
 from virtualmodelcontrol.adaptation import HoldingGoals
@@ -260,11 +270,12 @@ ax.set_ylabel("tip away from its start [mm]")
 ax.legend(fontsize=18);
 ```
 
-With the goals at the points the arm's own stiffness pulls the tip {glue:text}`sag:.0f` mm away.
-With `HoldingGoals` it stays where it is, to less than a micrometer. `targets` takes other
-positions, a dictionary from each goal's name to where its point should be. The offset is
-computed at the pose the arm has now, so the arm only gets near them; applying the step again as
-the arm moves brings it closer.
+Without the correction the tip moves by {glue:text}`sag:.0f` mm, pulled by the stiffness of the arm.
+With `HoldingGoals` it stays where it is, within less than a micrometer.
+
+It can also bring the arm to another pose, with the positions of the points as `targets`. In this
+case one step only brings the arm close, because the calculation is done at the pose where the arm
+is now. Repeating it while the arm moves improves the result:
 
 ```{code-cell} python
 aim = {n: kin.position(1.3 * bent + 0.005, s) for n, s in sites.items()}
@@ -297,9 +308,16 @@ glue("once", float(1e3 * once), display=False)
 glue("again", float(1e3 * again), display=False)
 ```
 
-The farthest of the three points starts {glue:text}`before:.0f` mm from its target, ends
-{glue:text}`once:.0f` mm from it after one step, and {glue:text}`again:.0f` mm from it when the
-step is applied every 0.1 s.
+At the beginning, the worst of the three points is {glue:text}`before:.0f` mm from its target. After
+one step it arrives within {glue:text}`once:.0f` mm, and with a step every 0.1 s, within
+{glue:text}`again:.0f` mm.
 
-[Track a contact force](force.md) uses the same laws on a stiffness or a goal to reach a force
-instead of a pose, and [Energy and passivity](energy.md) explains the tank that can limit them.
+:::{note}
+`TaskStiffness` and the laws on this page read the motors of the controller. For this reason they
+don't work with a `StateController`, which some [robots with fewer motors than
+joints](underactuated.md) use.
+:::
+
+The same idea, changing a stiffness or a goal while the robot runs, can also be used to obtain a
+certain force. It is explained in [Track a contact force](force.md). [Energy and
+passivity](energy.md) explains the tank.

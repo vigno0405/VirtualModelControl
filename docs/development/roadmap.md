@@ -4,24 +4,27 @@ nosearch: true
 
 # Roadmap
 
-What was planned for the library is built. 2.5.0 is the last large release: after it come fixes
-only, as 2.5.x, and the [changelog](changelog.md) lists what each release brought.
+Everything that was planned for the library is there. Version 2.5.0 was the last large release. The
+versions after it, 2.5.x, only fix mistakes and improve the documentation. The
+[changelog](changelog.md) says what is new in each.
 
 ## To check on the robots
 
-Some numbers in the robots' templates are assumptions, or have two sources that disagree. Each
-needs a measurement on the robot:
+Some numbers in the models of the robots are still assumptions, or come from two sources that don't
+agree. They have to be measured on the robots:
 
-- **ADAPT hand, grasp templates:** the breakaway torque (0.045 N·m on every motor), the force
-  limit (3 N per contact) and the skin (8 mm) of `adapt.hand_map()`. The pulses of `Slip` have
-  run only in simulation.
-- **ADAPT hand, fingertips:** 25 mm from the thumb's last joint and 17.5 mm from a finger's, along
-  the last phalanx. The direction follows from the hand's geometry; the lengths are not measured.
-- **ADAPT finger, distal phalanx:** it weighs 0.025 kg in the finger's template and 0.0025 kg in
-  the hand's.
-- **Helyx arms, gravity compensation:** about 20 % stronger than in the lab's code from before
-  the library, whose arc formula was corrected; not yet compared on an arm.
-- **Helyx arm on its side (`145-145-145`):** its stiffness and damping were identified on another
-  arm. `identification.Steps` identifies them on this one.
-- **Hanging Helyx arm (`145-290-290`):** `helyx.hardware` has the motor IDs 1 to 9, from the arm's
-  start script; the arm's documentation says 11 to 19.
+- **ADAPT hand, grasp templates.** In `adapt.hand_map()`, the breakaway torque (0.045 N·m for every
+  motor), the largest contact force (3 N) and the thickness of the skin (8 mm) are assumptions. The
+  pulses of `Slip` have been tried only in simulation.
+- **ADAPT hand, fingertips.** They are placed along the last phalanx, 25 mm from the last joint of
+  the thumb and 17.5 mm from that of the fingers. The direction comes from the geometry of the hand,
+  but nobody has measured the lengths.
+- **ADAPT finger, last phalanx.** It weighs 0.025 kg in the model of the finger, and 0.0025 kg in
+  the model of the hand.
+- **Helyx arms, gravity compensation.** It is about 20 % stronger than in the code that the lab used
+  before this library, because the formula of the arc was corrected. The two haven't been compared
+  on a real arm yet.
+- **Helyx arm on its side (`145-145-145`).** Its stiffness and damping were identified on another
+  arm. `identification.Steps` can identify them on this one.
+- **Hanging Helyx arm (`145-290-290`).** In `helyx.hardware` the motors have the IDs from 1 to 9, as
+  in the start script of the arm. The documentation of the arm says 11 to 19.

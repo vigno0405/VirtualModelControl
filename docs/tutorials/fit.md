@@ -7,8 +7,9 @@ keywords: identify, identification, parameters, calibrate
 
 # Fit Params to a run
 
-In this tutorial we find the mass, the stiffness and the damping of a robot from a log of its
-motion, as one does when a model has to match a real robot.
+A simulation is only as good as its numbers. To behave like the real robot, it needs the right
+masses, stiffnesses and dampings, and often these can't be measured directly. This tutorial finds
+them from a recorded motion. The robot is very simple, so that the correct answer is known.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -17,9 +18,9 @@ import docs_setup
 
 ## The run
 
-The robot is a mass on a spring and a damper that slides along $x$. A controller moves it with a
-virtual spring to a goal that wanders, which gives motions at several speeds, and we log
-the run. This robot is the truth, and the fit does not see its numbers:
+It is a mass that slides along $x$, held by a spring and a damper. A controller moves it with a
+virtual spring whose goal goes back and forth at two different frequencies, so the motion is both
+slow and fast. This robot is the truth, and the fit will see only its log:
 
 ```{code-cell} python
 import casadi as ca
@@ -51,15 +52,14 @@ log = vmc.sim.run(plant, controller, vmc.sim.SimClock(1 / 200), T=10.0)
 
 ## The fit
 
-We start from a model that has the right structure and the wrong numbers, and name the Params
-to find. A Param is named after its component and its own name: the mass of the `Inertance` added as
-`m` is `m.inertance`, the stiffness of `spring` is `spring.stiffness` (`robot.params` lists them all; see
-[Parameters](parameters.md)). `fit_params` takes the robot, the names (or globs) of its Params and the runs: each a log from
-`vmc.sim.run`, or a dict of arrays with one row per sample, `t`, `q`, `v` and `motor_torque`, and
-`a` too if you have the accelerations. It asks
-which values make the robot's own dynamics, at the logged motion, agree with the torques that
-were sent. It returns the fitted `values` and their standard errors `std`, each by name, and the
-root-mean-square `rms` of what is left over:
+Now suppose that the numbers are unknown. The fit starts from a robot with the same structure and
+wrong values, and from the list of the Params to find. Their names are made of the component and the
+parameter, as in `spring.stiffness`. `robot.params` lists them all.
+
+`fit_params` takes the robot, the names and one or more runs. It looks for the values with which the
+equations of motion agree best with the torques that were sent. A run can be a log of `vmc.sim.run`,
+or a dictionary of arrays with `t`, `q`, `v` and `motor_torque`. If the accelerations were measured
+too, add them as `a`.
 
 ```{code-cell} python
 from virtualmodelcontrol.identification import fit_params
@@ -124,28 +124,40 @@ tanh_fit = fit_params(saturating(0.2), ["damper.damping"],
 assert abs(float(tanh_fit.values["damper.damping"]) - 1.5) < 0.1
 ```
 
-The true values are 2 kg, 40 N/m and 1.5 N·s/m. The log holds no accelerations, so the fit
-gets them by smoothing the velocity and differentiating it, which is where its error comes from
-(`smoothing` is the number of samples of the smoothing: an odd number, at least 5). A run that has an `a` of its own, as a
-simulation can give, is used as it is. After the fit, {glue:text}`fit_rms:.4f` N is left over
-per sample. The numbers after ± are the standard errors: how far the values may be off if what is
-left over is noise. Here it is not noise, it is the smoothing, so the errors are much larger than
-the ± says (the damping is {glue:text}`damp_off:.1f` % off, {glue:text}`damp_sigma:.0f` times its
-standard error). Read the ± to compare how well the run determines one Param against another,
-not as a bound on the error.
+The true values are 2 kg, 40 N/m and 1.5 N·s/m, so the fit is close. `fit.rms` says how much the
+equations are still wrong on average, which here is {glue:text}`fit_rms:.4f` N.
+
+The log doesn't contain the accelerations, so the fit has to compute them by smoothing the velocity
+and differentiating it. `smoothing` is the number of samples it uses for this, an odd number of at
+least 5. This is where most of the error comes from.
+
+:::{warning}
+Don't read the numbers after ± as the error of the result. They are the standard errors, and they
+would be right only if what is left over were random noise. Here it comes from the smoothing
+instead. The damping, for example, is wrong by {glue:text}`damp_off:.1f` %, which is
+{glue:text}`damp_sigma:.0f` times its standard error. These numbers are useful to compare which
+Params are determined better by the data.
+:::
 
 ## What it asks of the data
 
-A Param shows only in motion that depends on it. The mass shows in the accelerations, the
-stiffness in the position, the damping in the velocity. So a run held still away from the
-spring's rest gives the stiffness alone, and one that stays at the rest gives nothing. A Param
-that the runs do not determine keeps the value it started from, with a standard error of `inf`.
+A parameter can be found only if the motion depends on it. The mass shows itself when the robot
+accelerates, the stiffness when it is away from its rest position, and the damping when it moves. If
+the robot is held still, away from its rest position, only the stiffness can be found. So record
+motions that are varied, both slow and fast.
 
-A Param of a nonlinear component, such as the saturating damper `TanhDamper`, is fitted the same
-way, by iterating from the values the robot has, and the fit keeps every Param within its bounds.
+If the runs don't say anything about a Param, it keeps its initial value, and its standard error is
+`inf`.
 
-To use a result, put its values into the robot: `guess.params[name].value = fit.values[name]`
-for each name. The robot then simulates, plans and is controlled with the fitted numbers.
-[The hanging arm](../examples/hanging-arm.md) fits the stiffness and damping of a soft arm from
-logged steps (`fit_stiffness_damping`), and [Tuning](tuning.md) and
-[Optimizing a virtual mechanism](optimize.md) use such a model.
+This works also for components that are not linear, such as `TanhDamper`. In that case the fit
+proceeds by iterations, starting from the values that the robot has. It always keeps every Param
+within its bounds.
+
+To use the result, write the values into the robot, with
+`guess.params[name].value = fit.values[name]` for each name. From then on, simulations and plans use
+them.
+
+The fitted model can be used for [tuning](tuning.md) or for [optimizing a virtual
+mechanism](optimize.md). For a complete example with a soft arm, see [The hanging
+arm](../examples/hanging-arm.md). It finds the stiffness and the damping with another function,
+`fit_stiffness_damping`.

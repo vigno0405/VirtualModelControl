@@ -4,50 +4,63 @@ keywords: units, signs, terms, notation, symbols
 
 # Conventions and glossary
 
-The rules that every part of the library follows, and the words it uses. Read it once, and come back when a sign or a unit surprises you.
+Every library has its own conventions, and most of the surprises with a robot come from a sign or a
+unit. This page lists those of this one. Read this page once, and come back when a number doesn't
+look right. At the end there is a glossary.
 
 ## Units and signs
 
-- SI everywhere: m, rad, s, N, N·m, kg. Degrees stay at the boundary with the hardware, in the
-  robot's hardware profile. A driver's raw units (encoder ticks, motor currents) never enter
-  the library.
-- A positive motor angle pulls its tendon. Each template states the sign of its robot's
-  encoders against this convention (`helyx.ENCODER_SIGN`, one sign for each geometry,
-  `bimanual.ENCODER_SIGN`, one sign, and `turtle.MOTOR_SIGNS`, one sign per motor). The robot's
-  hardware profile applies it for you; if you convert by hand, multiply raw readings and commands
-  by it.
-- Controllers send their torques as computed, never divided by an efficiency. A robot's
-  efficiency maps the commanded motor torques to the delivered ones. It is 1 by default,
-  because the templates' stiffness and damping were identified from the commanded torques
-  (see [Transmission efficiency](efficiency.md)).
+- **SI units everywhere**: m, rad, s, N, N·m, kg. Degrees appear only at the interface with the
+  hardware, in the robot's hardware profile. The raw units of a driver, such as encoder ticks and
+  motor currents, never enter the library.
+- **A positive motor angle pulls its tendon.** The encoders of a real robot may count in the other
+  direction, so each model contains the sign. It is `helyx.ENCODER_SIGN` for the soft arms (one sign
+  for each geometry), `bimanual.ENCODER_SIGN` for the two arms, and `turtle.MOTOR_SIGNS` for the
+  turtle (one sign for each motor). The hardware profile applies it automatically. Without the
+  profile, multiply both the readings and the commands by this sign.
+- **Torques are never divided by an efficiency.** The controller sends them as it computed them. The
+  efficiency of a robot says how much of the commanded torque arrives. It is 1 by default, because
+  the stiffness and the damping were identified from the commanded torques (see [Transmission
+  efficiency](efficiency.md)).
 
 ## Coordinates and forces
 
-- The configuration `q` lives on a space, and the velocity `v` in its tangent space. So `q` and
-  `v` may differ in size (a floating body, for example).
-- A generalized force is `τ`, actuator commands are `u`. Symbols are local to a page, and each page
-  says what it uses. The one to watch is `θ`: a motor angle in the robot's signals
-  (`motor_position`); a joint angle in the finger and hand pages, where the motors are `q`; the
-  bend of a segment in the PCC page.
-- A spring's deflection is `y = x − x_ref`, so it pulls `x` towards `x_ref`. Storage gives
-  `f = −∂V/∂y`, a damper `f = −D ẏ`, and every force reaches the robot as `τ = Jᵀ f`.
-- Arrays in, arrays out: inputs accept anything array-like; outputs are numpy arrays (torch
-  tensors from a model exported with `backend="torch"`).
+- The configuration is `q` and the velocity is `v`. They don't always have the same number of
+  elements. For a body that moves freely in space, for example, `q` has more than `v`.
+- `τ` is a generalized force, and `u` are the commands of the motors.
+- Other symbols may change from page to page, and each page says what they mean. Be careful with
+  `θ`. In the signals of a robot it is the angle of a motor (`motor_position`). On the pages about
+  the finger and the hand it is the angle of a joint, because there the motors are `q`. On the page
+  about the soft arm it is the bending angle of a segment.
+- A spring acts on `y = x − x_ref`, so it pulls `x` towards `x_ref`. The force of a spring is
+  `f = −∂V/∂y`, and that of a damper is `f = −D ẏ`. Every force acts on the robot as `τ = Jᵀ f`.
+- Inputs can be lists, tuples or arrays, and outputs are always numpy arrays. Only the models
+  exported with `backend="torch"` return torch tensors.
 
 ## Continuum robots
 
-- The arc parameter `s ∈ [0, 1]` runs from the base to the tip, uniformly in rest length (the arc
-  length while no segment stretches).
-- A segment's configuration is `Δ = (Dx, Dy, Dl)` [m]. The base frame's `z` axis runs along
-  the straight body. See [soft-arm kinematics](pcc.md).
+- A point along a soft arm is chosen with `s`, which goes from 0 at the base to 1 at the tip. It is
+  proportional to the length of the arm at rest.
+- The configuration of a segment is `Δ = (Dx, Dy, Dl)`, in meters. When the arm is straight, it
+  points along the `z` axis of its base frame. [Soft-arm kinematics](pcc.md) explains the details.
 
 ## Parameters
 
-Every continuous number is a `Param`: gains, goals, attachment points, every geometric number,
-masses, transmissions. Integers that fix the structure (numbers of segments, joints or tendons)
-are constructor arguments. A Param's scope is the time scale on which it may change: `fixed`
-(never), `design` (with the hardware), `episode` (between runs), `stage` (at any control step).
-`compile` keeps `stage` Params live and folds the others in; see [parameters](../tutorials/parameters.md).
+Every number that can vary continuously is a `Param`. This includes stiffnesses, goals, attachment
+points, all the dimensions, the masses and the transmissions. The numbers that decide the structure,
+like how many segments or joints there are, are arguments of the constructor instead.
+
+Each Param has a *scope*, which says when it may change:
+
+| Scope | It may change |
+|---|---|
+| `fixed` | Never |
+| `design` | When the hardware changes |
+| `episode` | Between one run and the next |
+| `stage` | At any step of the controller |
+
+When `compile` builds the controller, only the `stage` Params stay free, and the values of the
+others are built in. [Parameters](../tutorials/parameters.md) shows how to use them.
 
 ## Glossary
 

@@ -1,4 +1,4 @@
-"""The terms: the quadratures they promise, bounds, and writing your own."""
+"""The terms: the quadratures they promise, bounds, and writing a new one."""
 
 import numpy as np
 import pytest

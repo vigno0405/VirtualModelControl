@@ -70,7 +70,7 @@ def place(
     raise ValueError(
         f"{fam.name} on the hand {hand.name!r} finds no place where {tried} holds "
         f"{_described(prim)} (see vmc.grasp.feasibility() for what it can hold); pass pose= to "
-        "place it yourself"
+        "set its pose"
     )
 
 

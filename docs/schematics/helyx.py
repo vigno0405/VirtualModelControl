@@ -15,7 +15,7 @@ from ._draw import GREY, NAVY, RED, TEAL
 
 
 def sections(params: Any, prefix: str = "", first: int = 0, n: int = 3) -> Any:
-    """Each segment's section seen along its z axis (towards you): the tendons at their angles,
+    """Each segment's section, with its z axis out of the page: the tendons at their angles,
     with the index of the motor that pulls each one; ``prefix`` selects one arm of an assembly."""
     fig, axes = plt.subplots(1, n, figsize=(6.4, 2.9), layout="none")
     fig.subplots_adjust(left=0.02, right=0.98, bottom=0.02, top=0.86, wspace=0.05)

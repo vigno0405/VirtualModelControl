@@ -7,8 +7,9 @@ keywords: bimanual, Helyx, hold
 
 # Two arms: squeeze an object
 
-In this example we squeeze an object between the tips of two soft arms, with one virtual spring
-that couples the arms. Then we hold it with a force we choose, each arm adapting its own spring.
+How can two arms hold something together? In this example one virtual spring connects the tips of
+two soft arms, and they squeeze an object between them. Then the force is chosen, and each arm
+adapts its own spring until it is right.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -17,10 +18,10 @@ import docs_setup
 
 ## The robot
 
-`bimanual.arms` builds two Helyx arms, like the soft arm of the [soft-arm example](soft-arm.md)
-but with a longer first segment (29, 14.5 and 14.5 cm), standing side by side on one frame and
-pointing up. As one robot, its configuration stacks the
-right arm's $\Delta$ and then the left arm's, and its motors follow the same order.
+`bimanual.arms` builds two Helyx arms that stand next to each other and point up. They are like the
+arm of the [soft-arm example](soft-arm.md), but their first segment is longer (29, 14.5 and 14.5
+cm). For the library the two are one robot. Its configuration contains first the $\Delta$ of the
+right arm and then that of the left arm, and the motors are in the same order.
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -28,10 +29,9 @@ from schematics import bimanual as schematic
 schematic.figure();
 ```
 
-The frame's origin lies midway between the bases, with $z$ up. Both arms keep its orientation,
-so the tendons of each sit as in the [soft-arm example](soft-arm.md), and the left arm's motors
-are the last nine (indices 9 to 17). These are the Params of the default pair, read from the template; the rest of
-the page uses it:
+The origin of the frame is in the middle between the two bases, and $z$ points up. The tendons of
+each arm are placed as in the [soft-arm example](soft-arm.md). The motors of the left arm are the
+last nine, from 9 to 17. These are the main parameters of the model:
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -58,23 +58,28 @@ params.table(bimanual.add_dynamics(bimanual.arms()), {
 })
 ```
 
-The stiffness and damping come from an identification on the real arms. Only the simulator
-uses them. The fit used the commanded motor torques, so the simulated arms take each torque as
-the controller sends it: their efficiency is 1, the default of every template. The efficiency
-of the tendons, measured against a load cell, is `bimanual.EFFICIENCY`
-({glue:text}`EFFICIENCY:.2f`). It matters for the forces the real arms exert on their
-surroundings. The [efficiency page](../concepts/efficiency.md) explains when to use it.
+The stiffness and the damping were identified on the real arms, and only the simulator uses them.
+That identification used the torques that were sent to the motors, so the losses in the tendons are
+already included, and the efficiency of the simulated arms is 1.
 
-The arms' encoders follow the library's sign convention (`bimanual.ENCODER_SIGN` is
-{glue:text}`ENCODER_SIGN:+.0f`), and their controller runs at {glue:text}`CONTROL_RATE:.0f` Hz.
-On the real arms, `bimanual.output_stage()` adds {glue:text}`TORQUE_OFFSET:.2f` N·m to every
-command, a soft stop of {glue:text}`PRETENSION_WEIGHTS:.2f` N·m/rad on motors that release
-their tendon past {glue:text}`threshold:.0f`°, and a clip at ±{glue:text}`TORQUE_LIMIT:.1f` N·m.
-The simulation below leaves it out.
+The real efficiency of the tendons, measured with a load cell, is {glue:text}`EFFICIENCY:.2f`
+(`bimanual.EFFICIENCY`). It matters for the force that the real arms exert.
+[Efficiency](../concepts/efficiency.md) explains when to use it.
 
-The template takes its geometry as arguments, one value for both arms or a dict by arm. Here
-the segments are 30, 15 and 15 cm long (the default is 29, 14.5 and 14.5 cm) and the bases 30 cm
-apart (the default is 25 cm). This pair is only a check of the geometry arguments:
+The real arms need a few more things. The encoders follow the sign convention of the library
+(`bimanual.ENCODER_SIGN` is {glue:text}`ENCODER_SIGN:+.0f`), and the controller runs at
+{glue:text}`CONTROL_RATE:.0f` Hz. They also need `bimanual.output_stage()`, which is left out in the
+simulation. It does three things:
+
+- it adds {glue:text}`TORQUE_OFFSET:.2f` N·m to every command;
+- it stops a motor softly, with {glue:text}`PRETENSION_WEIGHTS:.2f` N·m/rad, when it has released
+  its tendon by more than {glue:text}`threshold:.0f`°;
+- it limits the torques to ±{glue:text}`TORQUE_LIMIT:.1f` N·m.
+
+The dimensions of the arms can be different. They are given as arguments, either one value for both
+arms or a dictionary with one for each. As an example, here the segments are 30, 15 and 15 cm long,
+and the bases are 30 cm apart instead of 25 cm. The code only prints where the tips are, and the
+rest of the page uses the default arms:
 
 ```{code-cell} python
 import numpy as np
@@ -90,9 +95,9 @@ kin = vmc.Kinematics(pair)
 
 ## Squeeze an object
 
-An object 10 cm wide sits between the tips. In the simulation it belongs to the robot
-mechanism, as a [contact](../tutorials/contact.md): a one-sided spring on the distance between
-the tips that pushes them apart once they come closer than its width. The controller does not
+An object that is 10 cm wide is between the tips. In the simulation it is a
+[contact](../tutorials/contact.md), which means a spring that pushes the tips apart when they are
+closer than 10 cm, and otherwise does nothing. It belongs to the robot, so the controller doesn't
 know about it.
 
 ```{code-cell} python
@@ -104,8 +109,8 @@ width, k_object = 0.10, 200.0  # [m], [N/m]
 arms.add("object", vmc.ContactSpring(distance - width, k_object))
 ```
 
-The controller pulls the tips together with a spring of zero rest length between them, slows
-their closing with a damper in parallel, and cancels the weight of the segments.
+The controller is very simple. A spring pulls the two tips together, a damper next to it slows them
+down, and gravity compensation cancels the weight of the arms.
 
 ```{code-cell} python
 K = 20.0  # [N/m]
@@ -121,8 +126,7 @@ clock = vmc.sim.SimClock(dt=1 / bimanual.CONTROL_RATE)
 log = vmc.sim.run(plant, controller, clock, T=2.0)
 ```
 
-We follow the distance between the tips, the force of the spring and the force on the
-object:
+The plots show the distance between the tips, the force of the spring, and the force on the object:
 
 ```{code-cell} python
 import matplotlib.pyplot as plt
@@ -158,17 +162,19 @@ glue("spring", float(K * d[-1]), display=False)
 glue("squeeze", float(on_object[-1]), display=False)
 ```
 
-The tips meet the object after {glue:text}`touch:.2f` s and stop on it. The spring's torques
-then pull with {glue:text}`spring:.2f` N and the object feels {glue:text}`squeeze:.2f` N: the
-rest holds the soft arms bent. A stiffer spring squeezes harder.
+The tips touch the object after {glue:text}`touch:.2f` s and stop there. The spring pulls with
+{glue:text}`spring:.2f` N, but the object feels only {glue:text}`squeeze:.2f` N. The rest is needed
+to keep the soft arms bent. A stiffer spring squeezes harder.
 
 ## Hold it with a chosen force
 
-The spring above squeezes with whatever force its stiffness leaves. To hold the object with a
-chosen force, we give each arm a spring of its own, towards a goal on a face of the object, and
-let a [force tracking law](../tutorials/force.md) move each arm's goal. Each arm pushes along
-the line between the tips, the $x$ axis: the right arm towards $-x$, the left one towards $+x$.
-The goals start on the object's faces, 5 cm from the middle, at the height of the tips at rest.
+With one spring, the force can't be chosen directly. It depends on how much the arms resist. The
+next controller is different. Each arm gets its own spring, which pulls its tip towards a goal on
+the object, and a [force tracking law](../tutorials/force.md) moves this goal until the force is the
+desired one.
+
+The right arm pushes towards $-x$ and the left one towards $+x$. At the beginning the goals are on
+the two faces of the object, 5 cm from the middle, at the height of the tips at rest.
 
 ```{code-cell} python
 from virtualmodelcontrol.adaptation import ForceTracking
@@ -188,11 +194,13 @@ grip_system = vmc.VirtualMechanismSystem(arms, grip)
 compiled = vmc.compile(grip_system)
 ```
 
-Each arm needs to know the force it exerts. With a sensor on the object, both read the object's
-force. Without one, each arm estimates its own force from the model of the arms alone, a copy
-that has no object. The laws start at 1.5 s, once the arms have settled on the faces. `hold`
-returns the time, the object's force, what the right arm believes it pushes with, and the
-level of the tank, if there is one:
+To do this, each arm has to know how hard it is pushing. There are two possibilities. In the first
+there is a sensor on the object, and both arms read it. In the second there is no sensor, and each
+arm estimates its own force from the model of the arms, without knowing about the object.
+
+The laws start after 1.5 s, when the arms are already in contact. The function `hold` returns the
+time, the force on the object, the force that the right arm thinks it is applying, and the level of
+the tank, which is used later:
 
 ```{code-cell} python
 wanted = 1.0  # [N]
@@ -257,18 +265,19 @@ glue("grip_ripple_half", float(np.ptp(half)), display=False)
 glue("grip_believed", float(without[late, 2].mean()), display=False)
 ```
 
-The object feels {glue:text}`grip_blind:.2f` N with the estimates alone and
-{glue:text}`grip_sensed:.2f` N with the sensor. Peak to peak, the force ripples by
-{glue:text}`grip_ripple_blind:.0e` N with the estimates alone, which is no ripple at all, and by
-{glue:text}`grip_ripple_sensed:.3f` N with the sensor. With the sensor, the ripple is proportional to
-`max_force_step` (0.01 N by default): half that step gives {glue:text}`grip_ripple_half:.3f` N. The right arm's estimate,
-{glue:text}`grip_believed:.2f` N, is right too, because the model has no error here. A wrong
-mass in the model would give a wrong force, as in
-[Estimate a contact force](../tutorials/force-estimates.md).
+The desired force is 1 N. The object feels {glue:text}`grip_blind:.2f` N when the arms use their
+estimates, and {glue:text}`grip_sensed:.2f` N with the sensor. With the estimates the force is
+practically constant (it varies by {glue:text}`grip_ripple_blind:.0e` N). With the sensor there is a
+small ripple of {glue:text}`grip_ripple_sensed:.3f` N. It is proportional to `max_force_step`, which
+is 0.01 N by default. With half of it, the ripple is {glue:text}`grip_ripple_half:.3f` N.
 
-Moving a goal inward stores energy in the spring, and a [tank](../tutorials/energy.md) pays for
-it. The laws take the tank in place of the controller. We run it with 0.2 J and with an empty
-tank:
+The estimate of the right arm, {glue:text}`grip_believed:.2f` N, is also correct. But this is
+because in the simulation the model is perfect. On a real robot, a wrong mass would give a wrong
+force, as shown in [Estimate a contact force](../tutorials/force-estimates.md).
+
+When a law moves a goal into the object, it stretches the spring and so adds energy. A
+[tank](../tutorials/energy.md) can limit this. The laws accept it in place of the controller. The
+test uses 0.2 J, and then an empty tank:
 
 ```{code-cell} python
 funded, empty = hold(False, level=0.2), hold(False, level=0.0)
@@ -284,15 +293,16 @@ glue("tank_given", float(empty[start, 3]), display=False)
 glue("tank_left", float(funded[-1, 3]), display=False)
 ```
 
-With 0.2 J the object feels {glue:text}`tank_funded:.2f` N at the end, and {glue:text}`tank_left:.2f` J
-are left. The empty tank had {glue:text}`tank_given:.3f` J when the laws started, what the arms'
-dampers took on their way to the object, and the object feels only
-{glue:text}`tank_empty:.2f` N.
+With 0.2 J the object feels {glue:text}`tank_funded:.2f` N, and at the end there are still
+{glue:text}`tank_left:.2f` J in the tank. The empty tank had collected only
+{glue:text}`tank_given:.3f` J from the dampers while the arms were moving towards the object. This
+isn't enough, and the force stops at {glue:text}`tank_empty:.2f` N.
 
 ## Animate
 
-`viz.animate` draws only springs from the robot to fixed points. The `draw` callback adds the
-object and the spring between the tips. It receives the log's row at each frame.
+`viz.animate` can draw springs between the robot and fixed points, but this one is between the two
+tips. So the function `draw` draws it, together with the object. At each frame it receives one row
+of the log.
 
 ```{code-cell} python
 :tags: [remove-output]

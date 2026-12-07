@@ -7,10 +7,13 @@ keywords: arm, orientation, tool, pose
 
 # Kinematics and tool springs on the UR5
 
-In this tutorial we compute the position and rotation of the UR5's tool, and its Jacobians and
-Hessian, which we check against finite differences. Then we compute the joint stiffness that a
-spring at the tool produces, and put a spring on the tool's orientation and one along the tool's
-own axes.
+This tutorial works with a UR5. It computes where the tool is and how it moves when the joints move.
+Then it shows what a virtual spring at the tool feels like from the joints. Finally it attaches a
+spring to the orientation of the tool, and one that is stiff along some of the tool's axes and soft
+along others.
+
+The first half is useful for any robot. The second half is about controlling the orientation of a
+tool, and it contains a mistake that is easy to make.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -19,9 +22,9 @@ import docs_setup
 
 ## The arm
 
-The UR5 template is built from the arm's Denavit-Hartenberg table, with the flange as the site
-`tool`. Its six joints are position-controlled on the real arm, so here we use its kinematics
-only.
+The UR5 is described by its Denavit-Hartenberg table, and its flange is a site called `tool`. The
+real arm only accepts positions for its six joints, not torques, so only its kinematics are used
+here.
 
 ```{code-cell} python
 :tags: [remove-input]
@@ -36,8 +39,8 @@ schematic.dh_table()
 
 ## Positions and rotations
 
-`vmc.Kinematics` evaluates any site of a robot at a configuration: its position [m], its
-rotation, its Jacobians and its Hessian, all exact, by automatic differentiation.
+`vmc.Kinematics` computes the position and the rotation of any site, for a given configuration. It
+also computes their derivatives. These are exact, because they come from automatic differentiation.
 
 ```{code-cell} python
 import numpy as np
@@ -54,9 +57,9 @@ kin.position(q, "tool"), kin.rotation(q, "tool").round(3)
 
 ## Jacobians
 
-The Jacobian $J$ maps joint velocities to the tool's velocity, $\dot p = J \dot q$, and the
-angular Jacobian $J_\omega$ to its angular velocity, $\omega = J_\omega \dot q$, in the base
-frame. Central finite differences of the position and the rotation agree with both:
+The Jacobian $J$ says how fast the tool moves when the joints move, $\dot p = J \dot q$. The angular
+Jacobian $J_\omega$ does the same for its angular velocity, $\omega = J_\omega \dot q$. Both are in
+the base frame. To check them, move each joint a little and look at the difference:
 
 ```{code-cell} python
 h, eye = 1e-6, np.eye(6)
@@ -76,9 +79,8 @@ print("Jw error:", np.abs(Jw - Jw_fd).max())
 
 ## Hessians
 
-The Hessian $H_k = \partial^2 p_k / \partial q^2$ is the second derivative of each coordinate
-of the position. It tells how the Jacobian changes, and gives a second-order prediction of the
-position:
+The Jacobian itself changes when the robot moves. The Hessian $H_k = \partial^2 p_k / \partial q^2$
+says how, and it predicts the position with one more term:
 
 ```{code-cell} python
 H = kin.hessian(q, "tool")  # (3, 6, 6)
@@ -111,16 +113,18 @@ glue("slope1", float(slopes[0]), display=False)
 glue("slope2", float(slopes[1]), display=False)
 ```
 
-The first-order error falls with the square of the step and the second-order one with its
-cube, as they should: the slopes of the lines are {glue:text}`slope1:.1f` and
-{glue:text}`slope2:.1f`.
+As expected, the error of the first prediction decreases with the square of the step and the error
+of the second with its cube. In the plot these are the slopes of the two lines, which are
+{glue:text}`slope1:.1f` and {glue:text}`slope2:.1f`.
 
 ## The stiffness a tool spring gives the joints
 
-A spring of stiffness $K$ between the tool and a goal pushes with $f = -K (p - g)$, which the
-joints feel as $\tau = J^\top f$. Its joint stiffness, $-\partial\tau/\partial q$, has two parts:
-$J^\top K J$, and a term from the Hessian that appears as soon as the spring is stretched,
-$-\sum_k f_k H_k$. A finite difference of $\tau$ confirms the sum:
+Attach a spring of stiffness $K$ between the tool and a goal $g$. It pulls with $f = -K (p - g)$,
+and the joints feel it as $\tau = J^\top f$. How stiff does a joint then feel when it is pushed?
+
+The answer has two parts. The first is the one found in most textbooks, $J^\top K J$. The second
+appears only when the spring is stretched, and comes from the Hessian: $-\sum_k f_k H_k$. A
+comparison with a finite difference of the torque shows that both are needed:
 
 ```{code-cell} python
 K = 500.0 * np.eye(3)  # [N/m]
@@ -142,17 +146,20 @@ print("error without the Hessian term:", np.abs(geometric - fd).max())
 
 ## A spring on the tool's orientation
 
-The tool's orientation is a coordinate too. `OrientationError` is the rotation vector $\phi$
-that takes a goal orientation to the tool's, in the goal's axes, and a spring on it is a
-rotational spring of stiffness $K_r$ [N·m/rad], with energy $\tfrac12 \phi^\top K_r \phi$. The
-joints feel the torque $-(\partial\phi/\partial q)^\top K_r \phi$. The derivative of $\phi$ is
-not the angular Jacobian $J_\omega$: the two agree near the goal only. The library differentiates
-the error exactly, so the torque is the gradient of the energy at any error. A compiled law holds
-CasADi functions of `(q, v, z, p, t)`: the configuration, the velocity, the controller's virtual
-state (`none` here, it has none), its live values and the time. `law.tau` gives the torque on
-each joint and `law.energy` the stored and the kinetic energy. Here the goal is 0.8 rad from the
-tool (`vmc.math.exp_so3` turns a rotation vector into a rotation matrix, and `log_so3` turns it
-back):
+The orientation of the tool is a coordinate like any other, so a spring can act on it.
+`OrientationError` is the rotation that takes the goal to the tool, written as a rotation vector
+$\phi$ in the axes of the goal. A spring on it has a stiffness $K_r$ in N·m/rad and stores the
+energy $\tfrac12 \phi^\top K_r \phi$.
+
+The joints feel the torque $-(\partial\phi/\partial q)^\top K_r \phi$. It is tempting to use the
+angular Jacobian $J_\omega$ in place of $\partial\phi/\partial q$, but the two are the same only
+near the goal. The library computes the exact derivative, so the torque is correct at any distance.
+
+To check it, take a goal that is 0.8 rad away from the tool. If the torque is correct, it must be
+minus the gradient of the energy. The compiled functions, called directly, return both. `law.tau`
+and `law.energy` take the configuration, the velocity, the virtual state of the controller (here
+there is none), the live values and the time. `vmc.math.exp_so3` turns a rotation vector into a
+matrix, and `log_so3` does the opposite.
 
 ```{code-cell} python
 Kr = np.diag([30.0, 20.0, 10.0])  # [N·m/rad], in the goal's axes
@@ -181,8 +188,9 @@ print("torque + gradient of the energy:",
       np.abs(torque(law, q) + gradient).max())
 ```
 
-The torque from $J_\omega$ instead, $-(R_\text{goal}^\top J_\omega)^\top K_r \phi$, is the right
-one only near the goal. We compare the two as the goal moves away:
+And how wrong would it be to use $J_\omega$? The torque would be
+$-(R_\text{goal}^\top J_\omega)^\top K_r \phi$. The next plot compares it with the exact one while
+the goal moves away:
 
 ```{code-cell} python
 angles = np.linspace(0.05, 2.2, 12)  # [rad]
@@ -209,17 +217,22 @@ glue("naive_far", float(100 * share[7]), display=False)
 glue("naive_angle", float(angles[7]), display=False)
 ```
 
-At {glue:text}`naive_angle:.1f` rad the torque from $J_\omega$ is off by
-{glue:text}`naive_far:.0f` %. A damper on the same coordinate acts on the rate of the error, which
-near the goal is the tool's angular velocity relative to the goal.
+Near the goal there is no difference, but at {glue:text}`naive_angle:.1f` rad the error is
+{glue:text}`naive_far:.0f` %.
+
+A damper can act on the same coordinate. It acts on the speed at which the error changes, which near
+the goal is the angular velocity of the tool relative to the goal.
 
 ## A spring along the tool's axes
 
-A stiffness is often wanted along the tool's own axes: stiff across a tool, soft along it.
-`vmc.InFrame(c, model, site)` is a vector coordinate $c$ taken along the axes of a frame,
-$R^\top c$, and `vmc.FromFrame` does the opposite. A spring $K$ on `InFrame(tool - goal, ...)`
-has the stiffness $R K R^\top$ in the base frame, which turns with the tool. At the goal it gives
-the joints $J^\top R K R^\top J$, as a finite difference of the torque confirms:
+Often the stiffness has to be defined in the axes of the tool. To insert a peg, for example, the
+tool should be stiff in one direction and soft in another, however it is turned.
+`vmc.InFrame(c, model, site)` takes a vector $c$ and expresses it in the axes of a frame,
+$R^\top c$. `vmc.FromFrame` does the opposite.
+
+A spring $K$ on `InFrame(tool - goal, ...)` has the stiffness $R K R^\top$ in the base frame, so it
+turns together with the tool. When the tool is at the goal, the joints feel $J^\top R K R^\top J$,
+as a finite difference confirms:
 
 ```{code-cell} python
 Kt = np.diag([400.0, 40.0, 400.0])  # [N/m] along the tool's x, y and z
@@ -235,8 +248,8 @@ print("error:", np.abs(J.T @ R @ Kt @ R.T @ J - fd).max())
 
 ## Moving the joints
 
-A log needs only the time and the configurations, so `viz.animate` can replay any motion, even
-one that is not simulated. Here is a smooth sweep of three joints:
+To finish, a video. `viz.animate` needs only the times and the configurations, so it can show any
+motion, even one that wasn't simulated. Here three joints move smoothly back and forth:
 
 ```{code-cell} python
 :tags: [remove-output]

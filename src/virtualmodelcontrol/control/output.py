@@ -29,7 +29,7 @@ class FrictionCompensation:
     command, and it fades once the motor turns faster than about 2 ``velocity`` v [rad/s]. σ is
     the sign of u, or with ``width`` w [N·m] > 0 the smooth sign u / √(u² + w²), which adds only
     part of F̂ to commands smaller than w. The library has no friction model, so a plan has no
-    friction and takes no compensation. It adds energy, so nothing turns it on but you.
+    friction and takes no compensation. It adds energy, so it has to be turned on explicitly.
     """
 
     max_torque: ArrayLike
