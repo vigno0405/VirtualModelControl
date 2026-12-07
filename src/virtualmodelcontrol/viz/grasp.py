@@ -108,10 +108,10 @@ def _mesh(prim: Any) -> tuple[np.ndarray, np.ndarray]:
     q = np.asarray(quads, dtype=int)
     tris = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
     p0, p1, p2 = (np.asarray(verts)[tris[:, k]] for k in range(3))
-    n = np.cross(p1 - p0, p2 - p0)
-    tris = tris[np.linalg.norm(n, axis=1) > 1e-14]  # not a pole nor a cap's center twice
-    n = n[np.linalg.norm(n, axis=1) > 1e-14]
-    outward = np.einsum("ij,ij->i", n, (np.asarray(verts)[tris].sum(axis=1))) >= 0
+    normals = np.cross(p1 - p0, p2 - p0)
+    whole = np.linalg.norm(normals, axis=1) > 1e-14  # not a pole nor a cap's center twice
+    tris, normals = tris[whole], normals[whole]
+    outward = np.einsum("ij,ij->i", normals, (np.asarray(verts)[tris].sum(axis=1))) >= 0
     return np.asarray(verts), np.where(outward[:, None], tris, tris[:, ::-1])
 
 
