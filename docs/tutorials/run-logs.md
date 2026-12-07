@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: simulate, simulation, plot, save, record, video
 ---
 
 # Run logs

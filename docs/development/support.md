@@ -1,3 +1,7 @@
+---
+keywords: versions, deprecation
+---
+
 # Support policy
 
 What you can rely on from version 1.0.0 on.
@@ -29,7 +33,7 @@ module. Names that start with an underscore, and modules the reference does not 
 internal and may change at any time.
 
 A fix can change numbers. When it does, the changelog says so, with what changed and from
-which version, as it did for the arc formula of the soft arm's kinematics. An experiment that
+which version, as 0.2.0 did for the efficiency of the soft arm's tendons. An experiment that
 must run the same way always has to pin the version ([Installation](../installation.md)).
 
 Run logs carry the library's version and a version of their layout. A log of an older layout

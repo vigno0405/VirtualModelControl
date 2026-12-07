@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: optimization, trajectory, plan, gains, solver
 ---
 
 # Optimizing a virtual mechanism

@@ -215,16 +215,16 @@ class SuperquadricDistance(SurfaceDistance):
     ``sizes`` (a, b, c) [m] are its half sizes along its own axes and ``exponents`` (e1, e2) its
     shape: 1 and 1 give an ellipsoid, small ones a box with rounded edges, 2 and 2 an octahedron.
     Its frame is at ``center`` [m], turned by ``rotation`` (3x3, its axes in the base frame). With
-    the inside-outside function F(x) = (|x/a|^(2/e2) + |y/b|^(2/e2))^(e2/e1) + |z/c|^(2/e1) of the
-    point x in that frame, the distance is the radial one,
+    the inside-outside function of the point x in that frame ::
 
-        d = ‖x‖ (1 − F(x)^(−e1/2)),
+        F(x) = (|x/a|^(2/e2) + |y/b|^(2/e2))^(e2/e1) + |z/c|^(2/e1)
 
-    the distance to the surface along the ray from the center through the point: exact for a
-    sphere, too large where the ray meets the surface at a slant (near the edges of a box-like
-    shape). It is zero exactly on the surface, positive outside and negative inside; its gradient
-    comes from automatic differentiation. Absolute values are smoothed (√(x² + ε)), and F^(e1/2)
-    is computed as two norms, one inside the other, so that no power over- or underflows.
+    the distance is the radial one, d = ‖x‖ (1 − F(x)^(−e1/2)), measured along the ray from the
+    center through the point: exact for a sphere, too large where the ray meets the surface at a
+    slant (near the edges of a box-like shape). It is zero exactly on the surface, positive
+    outside and negative inside; its gradient comes from automatic differentiation. Absolute
+    values are smoothed (√(x² + ε)), and F^(e1/2) is computed as two norms, one inside the other,
+    so that no power over- or underflows.
     """
 
     def __init__(

@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: Param, gains, live, change, bounds
 ---
 
 # Parameters

@@ -1,3 +1,7 @@
+---
+keywords: hand, interactive, object, family
+---
+
 # Grasp explorer
 
 The explorer shows the grasp templates on the ADAPT hand: pick a family, the fingers that press,
@@ -24,6 +28,10 @@ it; click it, then scroll to zoom; double-click to reset it.
 deeper the rest, the harder the pad presses once the object stops it. Rings on the joints are
 posture springs.
 
+**The object.** A ball, a can, a disk 30 mm thick or a box, where `compile` places it: on the palm,
+or between the thumb and the fingers, its thinnest side along the push. A disk faces the palm in
+the palm families and between the thumb and four fingertips; fewer fingers pinch it by its faces.
+
 **Size.** A family holds a range of sizes on this hand. Outside it `compile` refuses the grasp,
 and the view shows the nearest size it holds, greyed.
 
@@ -37,11 +45,13 @@ and holds it (hold); moving $z$ fades each group of springs in and out with its 
 **In the taxonomy.** The 17 cells of Feix et al. (2016), with this family's cells colored and
 the grasp type circled. The [grasp taxonomy](grasp-taxonomy.md) has a picture for each type.
 
+**In Python.** The call that builds what you see, to copy into your own script.
+
 Every number was computed by the library when this page was built, by
 `docs/scripts/grasp_explorer_data.py`; the browser only draws them. The address keeps what you
 picked, so a link can open a given grasp, such as
-<a href="#family=power_palm_abducted&fingers=index-middle-ring-pinky&object=cylinder&size=40&mass=100"
->a can 40 mm across held against the palm</a>.
+<a href="#family=power_palm_abducted&amp;fingers=index-middle-ring-pinky&amp;object=disk&amp;size=80">a disk
+80 mm across held against the palm</a>.
 
 ## Next
 

@@ -17,8 +17,8 @@
   var OBJECTS = {
     sphere: function (s) { return "a ball " + s + "\u00a0mm across"; },
     cylinder: function (s) { return "a can " + s + "\u00a0mm across"; },
-    box: function (s) { return "a box " + s + "\u00a0mm thick"; },
-    disk: function (s, thick) { return "a disk " + s + "\u00a0mm across and " + thick + "\u00a0mm thick"; }
+    disk: function (s) { return "a disk " + s + "\u00a0mm across"; },
+    box: function (s) { return "a box " + s + "\u00a0mm thick"; }
   };
   var SIDE = "Side opposition: the object is held against the side of a finger, and the templates " +
              "press with the pads and the palm only.";
@@ -28,8 +28,8 @@
   };
   var NOTES = {
     15: "The same template as the adducted thumb (4): a hook differs by its task, carrying, not by its object.",
-    10: "The disk's pose is given (pose=), its face on the palm. Left to itself, compile would wrap it like a can.",
-    12: "The disk's pose is given (pose=), its face to the palm. Left to itself, compile would hold it by its faces."
+    18: "The taxonomy draws something flat between the thumb and the stretched fingers. ADAPT holds nothing flat " +
+        "with four fingers this way, so the object is a can."
   };
 
   function el(tag, cls, parent, text) {
@@ -144,7 +144,8 @@
 
   // ---------------------------------------------------------------- the large view
   var panel = el("div", "gt-panel", root), left = el("div", "gt-view", panel), text = el("div", "gt-text", panel);
-  var holder = el("div", "", left), blank = el("div", "gt-blank", left, "no template"), view = null;
+  var holder = el("div", "", left), blank = el("div", "gt-blank", left, "no template");
+  var view = null, mounted = false;
   holder.style.height = "320px";
   text.setAttribute("aria-live", "polite");
   var current = 0;
@@ -158,7 +159,7 @@
     blank.style.display = t.family ? "none" : "";
     if (t.family) {
       if (view) view.update(sceneOf(n), false);
-      else view = window.VMCScene.mount(holder, sceneOf(n));
+      else if (!mounted) { view = window.VMCScene.mount(holder, sceneOf(n)); mounted = true; }
     }
     text.innerHTML = "";
     var h = el("p", "gt-name", text);
@@ -172,7 +173,9 @@
     el("code", "", fam, t.family);
     el("p", "", text, (t.palm ? "The palm" : "The thumb") + " against the " + list(t.vf2) +
        (t.sites.some(function (s) { return s.indexOf("thumb") === 0; }) && t.palm ? ", with the thumb around" : "") +
-       ", on " + OBJECTS[t.object[0]](t.object[1], t.object[2]) + ", " + D.mass + "\u00a0g.");
+       ", on " + OBJECTS[t.object[0]](t.object[1]) + ", " + D.mass + "\u00a0g:");
+    el("pre", "gt-code", text, 'vmc.grasp.compile(\n  "' + t.family + '", hand,\n  {"primitive": ' + t.primitive +
+       ',\n   "mass": ' + D.mass / 1000 + '},\n  vf2=["' + t.vf2.join('", "') + '"])');
     if (NOTES[n]) el("p", "gt-note", text, NOTES[n]);
     if (t.explorer) {
       var a = el("a", "", el("p", "", text), "Open in the explorer");

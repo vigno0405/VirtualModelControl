@@ -6,9 +6,10 @@ the object's surface, s the skin, whose rest d_ref = −(F/k) atanh(f_site/F) li
 surface, so that the spring presses with f_site at contact; f_site comes from the allocation
 (``allocate``), scaled by a squeeze. A damper acts on the same distance. Idle digits hold a
 posture with springs on their joint angles; the thumb holds one or presses, as the family says.
-The palm gets no element: the arm places it. Planes of the environment push the sites out with
-one-sided springs. Every number is a ``stage`` Param, live once compiled: the gates, the squeeze,
-λ and its split, the gains, the posture targets, the object's pose and size.
+The palm gets no element: the arm places it. ``place`` decides where in the hand the object is.
+Planes of the environment push the sites out with one-sided springs. Every number is a ``stage``
+Param, live once compiled: the gates, the squeeze, λ and its split, the gains, the posture targets,
+the object's pose and size.
 """
 
 from __future__ import annotations
@@ -36,20 +37,22 @@ from ..mechanisms import (
     TanhSpring,
 )
 from .allocation import GRAVITY, MU, Allocation, allocate, pressing_sites, rest_offset, vf2_digits
-from .data import Environment, Family, HandMap, Object, Phase, environment, object_entry
+from .data import Family, HandMap, Object, Phase, _element, _outward, _sized, object_entry
+from .data import environment as load_environment
 from .data import family as load_family
-from .feasible import CONE, _home_bones, _home_samples, cylinder_offsets, sphere_centers
+from .feasible import CONE, GRAZE, _home_bones, _home_samples
+from .place import place
 
 FREE = (-np.inf, np.inf)
 _OPTIONS = ("vf2", "mu", "margin", "g", "split", "squeeze", "pose", "width")
-_GRAZE = 0.001  # [m] how far a bone may come into the skin's width in grasped()
 
 
 @dataclass
 class Approach:
     """Where the hand starts a grasp: ``pose``, the hand's base frame in the object's frame
     (4x4), ``wrist``, the wrist angles [rad] from the hand map, and ``posture``, the hand map's
-    posture to preshape to."""
+    posture that the fingers of VF2 preshape to (the target of the family's first posture
+    springs on them)."""
 
     pose: np.ndarray
     wrist: tuple[float, ...] = ()
@@ -78,6 +81,7 @@ class Template:
     schedules: list[Schedule] = field(default_factory=list)
     sites: tuple[str, ...] = ()
     _shares: dict[str, Callable[[np.ndarray], float]] = field(default_factory=dict, repr=False)
+    _groups: dict[str, str] = field(default_factory=dict, repr=False)  # of each contact spring
 
     @property
     def params(self) -> Any:
@@ -104,8 +108,8 @@ class Template:
         return self.family.phases[-1]
 
     def forces(self, values: Mapping[str, Any] | None = None) -> dict[str, float]:
-        """The force [N] each contact spring presses with at contact: squeeze times λ times the
-        site's share; from ``values`` by name where given, else the Params' own values."""
+        """The force [N] each contact spring presses with at contact, its gate open: squeeze times
+        λ times the site's share. ``values`` gives Params by name; the others keep their own."""
         values = dict(values or {})
         ps = self.mechanism.params
 
@@ -122,8 +126,8 @@ class Template:
         facing it while its bone stays a skin's width out of the object, the other digits at
         their posture targets, shared motors at HOME. For drawings and starting points; the
         controller finds its own."""
-        hand, prim = self.hand, self.object.primitive
-        ps = self.mechanism.params
+        hand, ps = self.hand, self.mechanism.params
+        prim = _sized(self.object.primitive, ps)
         R, t = ps["pose.rotation"].value, np.ravel(ps["pose.position"].value)
         joints = np.zeros(hand.n_joints)
         for group, spec in self.family.elements.items():  # the postures held at the end
@@ -142,17 +146,12 @@ class Template:
             for site in (x for x in self.sites if x.startswith(f"{digit}.")):
                 x = (s.positions[site] - t) @ R  # in the object's frame
                 gap = prim.gap(x) - hand.sites[site].skin
-                h = 1e-4
-                grad = np.stack(
-                    [(prim.gap(x + h * e) - prim.gap(x - h * e)) / (2 * h) for e in np.eye(3)], 1
-                )
-                grad /= np.linalg.norm(grad, axis=1, keepdims=True) + 1e-18
                 n = s.normals[site] @ R
-                facing = -np.sum(grad * n, axis=1) / np.linalg.norm(n, axis=1)
+                facing = -np.sum(_outward(prim, x) * n, axis=1) / np.linalg.norm(n, axis=1)
                 cost += gap**2 + (0.01 * np.maximum(cos - facing, 0.0)) ** 2
             bones = (_home_bones(hand, digit) - t) @ R
             depth = hand.sites[f"{digit}.tip"].skin - prim.gap(bones.reshape(-1, 3))
-            inside = np.maximum(depth.reshape(bones.shape[:2]) - _GRAZE, 0.0)
+            inside = np.maximum(depth.reshape(bones.shape[:2]) - float(GRAZE.value), 0.0)
             cost += np.sum(inside**2, axis=1)
             own = [m for m in range(hand.n_q) if m not in hand.shared]
             rows = hand.digits[digit]["joints"]
@@ -161,12 +160,16 @@ class Template:
         return q
 
     def rests(self, values: Mapping[str, Any] | None = None) -> dict[str, float]:
-        """The rest d_ref [m] of each contact spring (negative: inside the surface)."""
+        """The rest d_ref [m] of each contact spring (negative: inside the surface), from
+        ``values`` as in ``forces``; refused where a force is not below its spring's F."""
         values = dict(values or {})
         ps = self.mechanism.params
-        k = float(np.ravel(values.get("contact.stiffness", ps["contact.stiffness"].value))[0])
-        F = float(np.ravel(values.get("contact.max_force", ps["contact.max_force"].value))[0])
-        return {s: float(rest_offset(f, k, F)) for s, f in self.forces(values).items()}
+        out = {}
+        for site, force in self.forces(values).items():
+            names = [f"{self._groups[site]}.{x}" for x in ("stiffness", "max_force")]
+            k, F = (np.ravel(values[n] if n in values else ps[n].value)[0] for n in names)
+            out[site] = float(rest_offset(force, k, F))
+        return out
 
 
 def compile(
@@ -177,17 +180,27 @@ def compile(
     **overrides: Any,
 ) -> Template:
     """A template for grasping ``obj`` (an object entry) with ``family`` (a name, file or
-    mapping) on ``hand`` (a hand map), with the planes of ``environment``.
+    mapping; None for the one the object names) on ``hand`` (a hand map), with the planes of
+    ``environment``.
 
-    ``overrides``: ``vf2`` (by default the option with the most fingers that can hold the
-    object's thinnest size, from ``feasibility``), ``mu``, ``margin``, ``g`` and ``split``
-    (for ``allocate``), ``squeeze`` (1), ``pose`` (the object's frame in the hand's base frame,
-    4x4; by default a feasible one), ``width`` (rounded box edges [m]); and an element group's
-    name with a mapping of its entries to change (``contact={"k": 80}``).
+    ``overrides``: ``vf2``, the fingers (by default the object's, if it names some for this
+    family; else the first that can hold it of the family's default and its options, most fingers
+    first); ``mu``, ``margin``, ``g`` and ``split`` (for ``allocate``); ``squeeze`` (1);
+    ``pose``, the object's frame in the hand's base frame (a 4x4 transform, or a mapping of
+    ``position`` and ``rotation``); ``width``, rounded box edges [m]; and an element group's name
+    with a mapping of its entries to change (``contact={"k": 80}``).
+
+    Without ``pose`` the object goes where the fingers hold it, its thinnest axis along the push
+    that holds it: on the palm, or between the thumb and the fingers. A disk (a cylinder no longer
+    than its diameter) faces the palm where the taxonomy draws it so: lying on the palm in the palm
+    families (10, 30), held around its rim by the thumb and four fingertips (12). An object that
+    finds no place is refused.
     """
-    fam = copy.deepcopy(load_family(family))
     obj = object_entry(obj)
-    env = _environment(environment)
+    if family is None and obj.family is None:
+        raise ValueError("compile: give a family, or an object that names one")
+    fam = copy.deepcopy(load_family(obj.family if family is None else family))
+    env = load_environment(environment)
     options = {k: overrides.pop(k) for k in list(overrides) if k in _OPTIONS}
     for group, change in overrides.items():
         if group not in fam.elements:
@@ -195,9 +208,16 @@ def compile(
                 f"compile: {group!r} is neither an option {list(_OPTIONS)} nor an element group "
                 f"of {fam.name} {list(fam.elements)}"
             )
-        fam.elements[group].update(dict(change))
+        spec = {**fam.elements[group], **dict(change)}
+        fam.elements[group] = _element(spec, (fam.name, "elements", group))
     mu = options.get("mu", fam.allocation.get("mu", MU))
-    vf2, pose = _place(hand, fam, obj, options.get("vf2"), options.get("pose"), mu)
+    mu = float(np.ravel(getattr(mu, "value", mu))[0])
+    squeezed = options.get("squeeze", 1.0)
+    squeezed = float(np.ravel(getattr(squeezed, "value", squeezed))[0])
+    vf2 = options.get("vf2")
+    if vf2 is None and obj.family in (None, fam.name):
+        vf2 = obj.vf2
+    vf2, pose = place(hand, fam, obj.primitive, vf2, options.get("pose"), mu)
     allocation = allocate(
         fam,
         obj.mass,
@@ -216,7 +236,7 @@ def compile(
     gate = {g: own(f"gate.{g}", s.value(0.0), "", (0.0, 1.0)) for g, s in gates.items()}
     lam = own("lambda", allocation.lam, "N", (0.0, np.inf))
     split = own("split", allocation.split, "", (0.0, np.inf))
-    squeeze = own("squeeze", options.get("squeeze", 1.0), "", (0.0, 10.0))
+    squeeze = own("squeeze", squeezed, "", (0.0, 10.0))
     rotation = own("pose.rotation", pose[:3, :3], "", (-1.0, 1.0))
     position = own("pose.position", pose[:3, 3], "m", FREE)
     size = obj.primitive.params()
@@ -266,20 +286,15 @@ def compile(
         unit="rad",
         params={"coupling": Param("coupling", hand.coupling, scope="fixed")},
     )
-    contact_sites: list[str] = []
-    for group, spec in fam.elements.items():
+    groups: dict[str, str] = {}
+    for group, spec in fam.elements.items():  # _element checked what each one is
         if "source" in spec:
-            if spec["source"] != "gravity_compensation":
-                raise ValueError(f"{fam.name}.elements.{group}: unknown source {spec['source']!r}")
             m.add(group, GravityCompensation(hand.robot))
             continue
         digits = _digits(spec.get("on", "all"), fam, vf2, hand)
-        coordinate = spec.get("coordinate", "joints")
-        if coordinate == "surface_distance":
+        if spec["coordinate"] == "surface_distance":
             sites = [s for d in digits for s in pressing_sites(d, fam.sites) if s in shares]
             if "spring" in spec:
-                if spec["spring"] != "tanh":
-                    raise ValueError(f"{fam.name}.elements.{group}: a contact spring is tanh")
                 k = own(f"{group}.stiffness", float(spec["k"]), "N/m", (0.0, np.inf))
                 F = float(spec["F"])
                 limit = float(np.ravel(hand.force_limit.value)[0])
@@ -290,7 +305,7 @@ def compile(
                     )
                 F_param = own(f"{group}.max_force", F, "N", (0.0, limit))
                 for s in sites:
-                    rest_offset(allocation.forces[s], float(spec["k"]), F)  # refuses f >= F
+                    rest_offset(squeezed * allocation.forces[s], float(spec["k"]), F)  # f < F
                     y = _contact(
                         distance(s),
                         shares[s],
@@ -302,14 +317,12 @@ def compile(
                         skin(hand.sites[s].skin),
                     )
                     m.add(f"{group}.{s}", Gated(TanhSpring(y, k, F_param), gate[group]))
-                    contact_sites.append(s)
+                    groups[s] = group
             else:
                 c = own(f"{group}.damping", float(spec["c"]), "N*s/m", (0.0, np.inf))
                 for s in sites:
                     m.add(f"{group}.{s}", Gated(LinearDamper(distance(s), c), gate[group]))
-        elif coordinate == "joints":
-            if spec.get("spring", "linear") != "linear":
-                raise ValueError(f"{fam.name}.elements.{group}: a posture spring is linear")
+        else:
             k = own(f"{group}.stiffness", float(spec["k"]), "N*m/rad", (0.0, np.inf))
             lo, hi = hand.limits
             for d in digits:
@@ -322,8 +335,6 @@ def compile(
                 )
                 angles = joints[rows] - Ref(target.name, value=target)
                 m.add(f"{group}.{d}", Gated(LinearSpring(angles, k), gate[group]))
-        else:
-            raise ValueError(f"{fam.name}.elements.{group}: unknown coordinate {coordinate!r}")
     for name, plane in env.planes.items():
         normal = own(f"{name}.normal", plane.normal, "", FREE)
         origin = own(f"{name}.origin", plane.origin, "m", FREE)
@@ -342,6 +353,11 @@ def compile(
     T = np.eye(4)
     T[:3, :3], T[:3, 3] = pose[:3, :3].T, -pose[:3, :3].T @ pose[:3, 3]
     wrist = tuple(hand.approach.get(fam.name, {}).get("wrist", ()))
+    preshapes = [
+        spec["target"]
+        for spec in fam.elements.values()
+        if "target" in spec and set(vf2) <= set(_digits(spec.get("on", "all"), fam, vf2, hand))
+    ]
     return Template(
         mechanism=m,
         family=fam,
@@ -349,21 +365,18 @@ def compile(
         object=obj,
         vf2=tuple(vf2),
         allocation=allocation,
-        approach=Approach(T, wrist),
+        approach=Approach(T, wrist, *preshapes[:1]),
         gates=gates,
         schedules=schedules,
-        sites=tuple(contact_sites),
-        _shares={s: shares[s] for s in contact_sites},
+        sites=tuple(groups),
+        _shares={s: shares[s] for s in groups},
+        _groups=groups,
     )
 
 
 def _listed(split: Any) -> Any:
     """A family's split when it lists weights (``equal_per_vf`` and the like name a rule)."""
     return split if isinstance(split, (list, tuple)) else None
-
-
-def _environment(source: Any) -> Environment:
-    return environment(source)
 
 
 def _contact(
@@ -451,71 +464,3 @@ def _schedule(spec: Mapping[str, Any], m: Mechanism) -> Schedule:
         raise ValueError(f"{m.name}.schedules: the template has no Param {name!r}")
     points = [(float(z), v) for z, v in spec["points"]]
     return Schedule(name, points, spec.get("interpolation", "linear"))
-
-
-# ---------------------------------------------------------------------------------------------
-# Placing the object
-# ---------------------------------------------------------------------------------------------
-
-
-def _place(
-    hand: HandMap, fam: Family, obj: Object, vf2: Any, pose: Any, mu: Any
-) -> tuple[tuple[str, ...], np.ndarray]:
-    """The VF2 and the object's pose in the hand's base frame (4x4): those given, else the
-    option with the most fingers that holds the object, at a feasible place."""
-    prim = obj.primitive
-    options = [tuple(vf2)] if vf2 is not None else sorted(fam.vf2_options, key=len, reverse=True)
-    if pose is not None:
-        return (options[0], np.asarray(pose, dtype=float))
-    half = prim.half_extents
-    for option in options:
-        if fam.palm:
-            long = 2 if prim.type == "cylinder" else int(np.argmax(half))
-            thin = min((i for i in range(3) if i != long), key=lambda i: half[i])
-            offsets = cylinder_offsets(hand, fam, option, float(2 * half[thin]))
-            if len(offsets):
-                return option, _palm_pose(hand, float(np.median(offsets)), half, long, thin)
-        else:
-            thin = int(np.argmin(half))
-            check = sphere_centers(hand, fam, option, float(2 * half[thin]), mu=mu)
-            if len(check.centers):
-                best = int(np.argmin(check.angles))
-                T = np.eye(4)
-                T[:3, :3] = _turn(np.eye(3)[thin], check.axes[best])
-                T[:3, 3] = check.centers[best]
-                return option, T
-    raise ValueError(
-        f"{fam.name} on the hand {hand.name!r} has no VF2 among {options} that holds an object "
-        f"{2000 * float(min(half)):.0f} mm thick (see vmc.grasp.feasibility()); pass vf2= and pose="
-    )
-
-
-def _turn(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """The smallest rotation that turns the unit vector ``a`` onto ``b``."""
-    a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
-    v, c = np.cross(a, b), float(a @ b)
-    if c < -1 + 1e-12:  # opposite: half a turn about any axis normal to a
-        n = np.cross(a, [1.0, 0, 0] if abs(a[0]) < 0.9 else [0, 1.0, 0])
-        n /= np.linalg.norm(n)
-        return 2 * np.outer(n, n) - np.eye(3)
-    V = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
-    return np.eye(3) + V + V @ V / (1 + c)
-
-
-def _palm_pose(hand: HandMap, offset: float, half: np.ndarray, long: int, thin: int) -> np.ndarray:
-    """The object across the palm, tangent to it: its ``long`` axis along the knuckle line, its
-    ``thin`` axis along the palm's normal, at ``offset`` [m] along the palm."""
-    palm = hand.palm
-    normal = np.asarray(palm["normal"], dtype=float)
-    normal /= np.linalg.norm(normal)
-    across, along = (np.asarray(a, dtype=float) for a in palm["axes"])
-    R = np.zeros((3, 3))
-    R[:, long], R[:, thin] = across, normal
-    other = 3 - long - thin
-    cyclic = (long, thin, other) in ((0, 1, 2), (1, 2, 0), (2, 0, 1))
-    R[:, other] = np.cross(across, normal) if cyclic else np.cross(normal, across)
-    T = np.eye(4)
-    T[:3, :3] = R
-    height = float(half[thin]) + float(palm.get("skin", 0.0))
-    T[:3, 3] = np.asarray(palm["origin"]) + offset * along + height * normal
-    return T

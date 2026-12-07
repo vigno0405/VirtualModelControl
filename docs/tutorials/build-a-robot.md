@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: new robot, model, DH, masses, gravity, simulate
 ---
 
 # Build your own robot

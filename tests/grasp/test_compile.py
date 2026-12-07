@@ -75,7 +75,13 @@ def test_overrides_and_limits_are_checked(hand):
         grasp.compile("precision_pad", hand, heavy, vf2=TWO)
     with pytest.raises(ValueError, match="neither an option"):
         grasp.compile("precision_pad", hand, BALL, colour="red")
-    with pytest.raises(ValueError, match="holds an object"):
+    with pytest.raises(ValueError, match="cannot press with"):
+        grasp.compile("precision_pad", hand, BALL, vf2=TWO, squeeze=3.0)  # 2.9 N on the thumb
+    with pytest.raises(ValueError, match="cannot press with"):
+        grasp.compile("precision_pad", hand, BALL, vf2=TWO, squeeze=-1.0)
+    with pytest.raises(ValueError, match="contact: unknown keys"):
+        grasp.compile("precision_pad", hand, BALL, vf2=TWO, contact={"stiffness": 80.0})
+    with pytest.raises(ValueError, match="holds a sphere 1000 mm across"):
         big = {"primitive": {"type": "sphere", "size": [0.5]}, "mass": 0.01}
         grasp.compile("precision_pad", hand, big)
 
@@ -88,6 +94,31 @@ def test_the_approach_pose_is_the_inverse_of_the_object_pose(hand):
     T[:3, :3], T[:3, 3] = R, t
     assert np.allclose(template.approach.pose @ T, np.eye(4), atol=1e-12)
     assert np.allclose(R.T @ R, np.eye(3), atol=1e-9)
+
+
+def test_the_groups_of_a_family_may_have_any_name(hand):
+    spec = grasp.family("precision_pad").to_dict()
+    names = {"contact": "press", "shape": "preshape"}
+    spec["elements"] = {names.get(k, k): v for k, v in spec["elements"].items()}
+    spec["elements"]["preshape"]["target"] = "open"
+    for phase in spec["phases"]:
+        phase["gates"] = {names.get(k, k): v for k, v in phase["gates"].items()}
+    template = grasp.compile(spec, hand, BALL, vf2=TWO)
+    usual = grasp.compile("precision_pad", hand, BALL, vf2=TWO)
+    assert template.rests() == usual.rests()
+    softer = template.rests({"press.stiffness": 30.0})
+    assert softer["thumb.tip"] == pytest.approx(2 * usual.rests()["thumb.tip"])
+    assert (usual.approach.posture, template.approach.posture) == ("pregrasp", "open")
+
+
+def test_the_hand_is_drawn_around_the_objects_live_size(hand):
+    template = grasp.compile("precision_pad", hand, BALL, vf2=TWO)
+    center = np.ravel(template.params["pose.position"].value)
+    kin, site = vmc.Kinematics(hand.robot), hand.sites["thumb.tip"]
+    for radius in (0.02, 0.03):
+        template.params["object.radius"].value = radius
+        p = kin.position(template.grasped(), site.site, offset=site.offset)
+        assert np.linalg.norm(p - center) - site.skin == pytest.approx(radius, abs=2.5e-3)
 
 
 def test_every_family_compiles_on_the_adapt_hand(hand):

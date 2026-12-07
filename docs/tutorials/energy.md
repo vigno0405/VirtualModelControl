@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: tank, power, stability
 ---
 
 # Energy and passivity

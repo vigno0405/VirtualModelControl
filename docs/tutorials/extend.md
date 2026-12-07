@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: custom, plugin, register, own component
 ---
 
 # Extend the library

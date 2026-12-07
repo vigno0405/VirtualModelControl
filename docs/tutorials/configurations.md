@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: YAML, config, configuration
 ---
 
 # Experiments in files

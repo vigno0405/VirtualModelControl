@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: gains, optimize, search
 ---
 
 # Tuning the damping of a spring

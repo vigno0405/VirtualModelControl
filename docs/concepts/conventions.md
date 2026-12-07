@@ -1,3 +1,7 @@
+---
+keywords: units, signs, terms, notation, symbols
+---
+
 # Conventions and glossary
 
 The rules that every part of the library follows, and the words it uses. Read it once, and come back when a sign or a unit surprises you.

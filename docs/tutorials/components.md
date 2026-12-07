@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: springs, dampers, masses, elements, library of components
 ---
 
 # Components

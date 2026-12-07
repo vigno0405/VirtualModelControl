@@ -1,12 +1,16 @@
 {{ fullname | replace("virtualmodelcontrol.", "") | escape | underline }}
 
 .. automodule:: {{ fullname }}
+{%- if not modules %}
+   :members:
+{%- endif %}
 
    {% block attributes %}
    {%- if attributes %}
    .. rubric:: {{ _('Module Attributes') }}
 
    .. autosummary::
+      :nosignatures:
    {% for item in attributes %}
       {{ item }}
    {%- endfor %}
@@ -18,6 +22,7 @@
    .. rubric:: {{ _('Functions') }}
 
    .. autosummary::
+      :nosignatures:
    {% for item in functions %}
       {{ item }}
    {%- endfor %}
@@ -29,6 +34,7 @@
    .. rubric:: {{ _('Classes') }}
 
    .. autosummary::
+      :nosignatures:
    {% for item in classes %}
       {{ item }}
    {%- endfor %}
@@ -40,6 +46,7 @@
    .. rubric:: {{ _('Exceptions') }}
 
    .. autosummary::
+      :nosignatures:
    {% for item in exceptions %}
       {{ item }}
    {%- endfor %}
@@ -53,6 +60,7 @@
 .. autosummary::
    :toctree:
    :recursive:
+   :nosignatures:
 {% for item in modules %}
    {{ item }}
 {%- endfor %}

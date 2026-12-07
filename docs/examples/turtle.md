@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: crawl, gait, locomotion, oscillator
 ---
 
 # Turtle: two cranks and a virtual flywheel

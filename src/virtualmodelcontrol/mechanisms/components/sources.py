@@ -20,7 +20,7 @@ class ForceSource(Component):
     """A force f on a coordinate, held in a live Param; its power f·ẏ is metered.
 
     ``max_force`` F bounds each entry smoothly, F tanh(f / F); ``max_power`` P [W] bounds the
-    power, which the force is scaled by P / (P + |f·ẏ|) to keep below.
+    power, which the force is scaled by ``P / (P + |f·ẏ|)`` to keep below.
     """
 
     kind = "source"

@@ -6,8 +6,8 @@
   var D = window.GRASP_EXPLORER, root = document.getElementById("gx");
   if (!root || !D) return;
 
-  var OBJECT_NAMES = { sphere: "ball", cylinder: "can", box: "box" };
-  var ACROSS = { sphere: "diameter", cylinder: "diameter", box: "thickness" };
+  var OBJECT_NAMES = { sphere: "ball", cylinder: "can", disk: "disk", box: "box" };
+  var ACROSS = { sphere: "diameter", cylinder: "diameter", disk: "diameter", box: "thickness" };
   var FAMILY_NAMES = {
     precision_pad: "precision, pads",
     power_pad: "power, pads",
@@ -57,7 +57,7 @@
   objects.setAttribute("role", "radiogroup");
   objects.setAttribute("aria-label", "Object");
   var objectButtons = {};
-  D.objects.forEach(function (kind) {
+  Object.keys(D.objects).forEach(function (kind) {
     var b = el("button", "", objects, OBJECT_NAMES[kind]);
     b.type = "button"; b.setAttribute("role", "radio"); b.dataset.kind = kind;
     objectButtons[kind] = b;
@@ -68,11 +68,11 @@
     s.setAttribute("aria-label", label);
     return { input: s, out: f.out, label: f.box.querySelector(".gx-label span") };
   }
-  var size = slider("Size", D.sizes.length, "Across the grasp: a ball's or a can's diameter, a box's thickness");
+  var size = slider("Size", D.sizes.length, "The diameter of a ball, a can or a disk, or the thickness of a box");
   var mass = slider("Mass", D.masses.length, "The object's mass: it sets how hard the fingers squeeze");
   var phase = slider("Phase z", D.steps, "Along z the template shapes the hand, closes it, and holds");
 
-  var view = null, viewHolder = el("div", "", viewBox);
+  var view = null, mounted = false, viewHolder = el("div", "", viewBox);
   var note = el("div", "gx-note", viewBox);
 
   var forcesCard = el("section", "gx-card", cards);
@@ -93,6 +93,11 @@
   var matrix = el("div", "gx-matrix", taxCard);
   var typeLine = el("p", "gx-type", taxCard);
 
+  var codeCard = el("section", "gx-card gx-wide", cards);
+  el("h3", "", codeCard, "In Python");
+  el("p", "gx-help", codeCard, "The call that builds this template, with hand = adapt.hand_map().");
+  var code = el("pre", "gx-code", codeCard);
+
   // ---------------------------------------------------------------- the state, in the URL
   var state = { f: "precision_pad", v: 1, o: "sphere", s: 3, m: 4, z: 100 };
   function most(f) {  // the VF2 with the most fingers, which compile takes when it can
@@ -106,7 +111,7 @@
       var p = kv.split("="), k = p[0], v = decodeURIComponent(p[1] || "");
       if (k === "family" && D.families[v]) state.f = v;
       else if (k === "fingers") fingers = v;
-      else if (k === "object" && D.objects.indexOf(v) >= 0) state.o = v;
+      else if (k === "object" && D.objects[v]) state.o = v;
       else if (k === "size" && D.sizes.indexOf(+v) >= 0) state.s = D.sizes.indexOf(+v);
       else if (k === "mass" && D.masses.indexOf(+v) >= 0) state.m = D.masses.indexOf(+v);
       else if (k === "z" && isFinite(+v)) state.z = Math.max(0, Math.min(D.steps - 1, Math.round(+v * (D.steps - 1))));
@@ -169,7 +174,7 @@
       }),
       palm: Object.assign({}, H.palm, { color: F.palm ? H.palmVF1 : H.color }),
       wrist: H.wrist,
-      object: { mesh: state.o, transform: st.o, color: H.object, type: state.o },
+      object: { mesh: D.objects[state.o], transform: st.o, color: H.object, type: D.objects[state.o] },
       meshes: D.meshes,
       springs: opt.sites.map(function (site) {
         return { site: site, digit: site.split(".")[0], group: "contact" };
@@ -309,6 +314,13 @@
     }
   }
 
+  function drawCode() {
+    var vf2 = D.families[state.f].vf2[state.v], pad = "\n                  ";
+    code.textContent = 'vmc.grasp.compile("' + state.f + '", hand,' + pad +
+      '{"primitive": ' + D.primitives[state.o][state.s] + ', "mass": ' + D.masses[state.m] / 1000 + "}," + pad +
+      'vf2=["' + vf2.join('", "') + '"])';
+  }
+
   // ---------------------------------------------------------------- everything at once
   function render(keepView) {
     var F = D.families[state.f], opt = D.options[key()], sizeMm = D.sizes[state.s];
@@ -329,7 +341,8 @@
     phase.out.textContent = z.toFixed(2) + (ph ? ", " + ph.name : "");
 
     var here = D.states[key() + "/" + state.o + "/" + sizeMm], shown = here, j = state.s;
-    var held = opt.range[state.o], span = held.length ? held[0] + " to " + held[held.length - 1] + " mm" : "no size";
+    var held = opt.range[state.o], name = OBJECT_NAMES[state.o];
+    var span = held.length ? held[0] + " to " + held[held.length - 1] + " mm" : "";
     var who = F.palm ? "the palm against " + F.vf2[state.v].join(", ") +
               (F.thumb === "abducted" ? " and the thumb" : ", the thumb aside") :
               "the thumb against " + F.vf2[state.v].join(", ");
@@ -337,25 +350,29 @@
       j = nearest(opt);
       shown = j >= 0 ? D.states[key() + "/" + state.o + "/" + D.sizes[j]] : null;
       verdict.className = "gx-verdict gx-no";
-      verdict.textContent = "ADAPT cannot hold a " + sizeMm + " mm " + OBJECT_NAMES[state.o] +
-        " this way; it holds " + span + "." + (shown ? " Shown: " + D.sizes[j] + " mm." : "");
-      note.textContent = shown ? "cannot hold " + sizeMm + " mm; shown at " + D.sizes[j] + " mm" : "";
+      verdict.textContent = shown ? "ADAPT cannot hold a " + sizeMm + " mm " + name +
+        " this way; it holds " + span + ". Shown: " + D.sizes[j] + " mm." :
+        "ADAPT holds no " + name + " this way, whatever its size.";
+      note.textContent = shown ? "cannot hold " + sizeMm + " mm; shown at " + D.sizes[j] + " mm" :
+        "holds no " + name + " this way";
       viewBox.classList.add("gx-dim");
     } else {
       verdict.className = "gx-verdict gx-yes";
-      verdict.textContent = "ADAPT holds this " + sizeMm + " mm " + OBJECT_NAMES[state.o] + " with " +
+      verdict.textContent = "ADAPT holds this " + sizeMm + " mm " + name + " with " +
         who + ". This way it holds " + span + ".";
       note.textContent = "";
       viewBox.classList.remove("gx-dim");
     }
+    viewBox.classList.toggle("gx-blank", !shown);
     if (shown && window.VMCScene) {
       var scene = sceneOf(opt, shown);
-      if (!view) view = window.VMCScene.mount(viewHolder, scene);
-      else view.update(scene, keepView);
+      if (view) view.update(scene, keepView);
+      else if (!mounted) { view = window.VMCScene.mount(viewHolder, scene); mounted = true; }
     }
     drawForces(opt);
     drawChart();
     drawMatrix();
+    drawCode();
     writeHash();
   }
 

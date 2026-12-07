@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: touch, press, table, wall, friction, object
 ---
 
 # Contact

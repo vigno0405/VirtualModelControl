@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: gait, locomotion, oscillator
 ---
 
 # Crawl with a flywheel

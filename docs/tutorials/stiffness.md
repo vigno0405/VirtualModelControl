@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: compliance, impedance
 ---
 
 # Shape the stiffness of the tip

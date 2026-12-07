@@ -35,6 +35,9 @@
   font-size: 0.68rem; white-space: nowrap;
 }
 .gx-note:empty { display: none; }
+.gx-blank { border: 1px solid var(--gx-line); border-radius: 8px; }
+.gx-blank > div:first-child { visibility: hidden; }
+.gx-blank .gx-note { bottom: 50%; }
 .gx-verdict { margin: 0.7em 0; padding: 0.35em 0.7em; border-radius: 6px; border-left: 3px solid; }
 .gx-yes { border-color: #00a087; background: rgba(0, 160, 135, 0.09); }
 .gx-no { border-color: #e64b35; background: rgba(230, 75, 53, 0.09); }
@@ -67,6 +70,7 @@
 .gx-none { background: repeating-linear-gradient(45deg, rgba(127, 127, 127, 0.11) 0 3px, transparent 3px 6px); color: var(--gx-muted); }
 .gx-pick { box-shadow: 0 0 0 2px var(--gx-fg); border-radius: 9px; padding: 0 3px; }
 .gx-type { margin: 6px 0 0 !important; text-align: center; }
+.gx .gx-code { margin: 0; padding: 6px 8px; overflow-x: auto; border-radius: 6px; background: rgba(127, 127, 127, 0.09); font-size: 0.68rem; line-height: 1.45; }
 @media (max-width: 720px) {
   .gx-top { grid-template-columns: minmax(0, 1fr); }
   .gx .vmc-stage { height: 300px !important; }

@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: tendons, coupled joints
 ---
 
 # Robots with fewer motors than joints

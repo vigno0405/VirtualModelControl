@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: hand, feasibility, sizes
 ---
 
 # Grasp families on ADAPT
@@ -97,7 +98,7 @@ for family in ("precision_pad", "power_pad", "power_palm_abducted",
     for vf2 in table[family]:
         home = report.range(family, vf2, spread=False)
         free = report.range(family, vf2, spread=True)
-        print(f"{family:20s} VF2 of {len(vf2)}: {mm(home):11s} mm, "
+        print(f"{family:19s}  VF2 of {len(vf2)}  {mm(home) + ' mm':12s}  "
               f"spread free {mm(free)} mm")
 ```
 
@@ -114,13 +115,14 @@ glue("pw4", mm(r("power_pad", ["index", "middle", "ring", "pinky"])), display=Fa
 four = ["index", "middle", "ring", "pinky"]
 assert mm(r("power_palm_adducted", four)) == "20 to 110"
 assert mm(r("power_palm_abducted", four)) == "20 to 100"
-glue("straight", 1000 * report.straight, display=False)
+glue("straight", 1000 * float(report.straight), display=False)
 check = vmc.grasp.sphere_centers(hand, "precision_pad", ["index"], 0.200)
-glue("edge", np.degrees(check.angles.min()), display=False)
+glue("edge", float(np.degrees(check.angles.min())), display=False)
 ```
 
 The pad families are checked on spheres, and the palm families on cylinders that lie across the
-palm; [Feasibility](../concepts/grasping.md#feasibility) says when a grasp holds. The largest
+palm; [Feasibility](../concepts/grasping.md#feasibility) says when a grasp holds. A box or a disk of
+the same thickness may fit less well, and `compile` checks it when it places it. The largest
 spheres are optimistic, since friction holds them only at its limit: on a ball of 200 mm, the line
 from the thumb's contact to the index's is at best {glue:text}`edge:.1f`° off the surface's
 normals, and friction ends at $\arctan\mu$ = 26.6°.

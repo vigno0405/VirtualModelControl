@@ -84,3 +84,22 @@ def test_a_grasp_run_logs_the_phase_the_gates_and_the_forces():
 def test_a_grasp_file_says_what_is_wrong(change, message):
     with pytest.raises(ValueError, match=message):
         vmc.config.load({**FILE, **change})
+
+
+@pytest.mark.parametrize(
+    ("family", "across"), [("power_palm_abducted", 0.08), ("precision_pad", 0.06)]
+)
+def test_every_pad_presses_a_disk_where_compile_places_it(family, across):
+    disk = {"type": "cylinder", "size": [across / 2, 0.015]}
+    grasp = {"hand": "adapt", "object": {"primitive": disk, "mass": 0.05, "family": family}}
+    settings = {**FILE["experiment"], "duration": 3.0}
+    experiment = vmc.config.load(
+        {**FILE, "grasp": {**grasp, "duration": 1.5}, "experiment": settings}
+    )
+    assert experiment.template.vf2 == ("index", "middle", "ring", "pinky")
+    rows = experiment.run().arrays()
+    plant = vmc.sim.ModelPlant(experiment.robot)
+    plant.reset((rows["q"][-1], np.zeros_like(rows["q"][-1])))
+    pushes = plant.elements()
+    for site, force in experiment.template.forces().items():
+        assert abs(pushes[f"object.{site}"]["force"][0]) == pytest.approx(force, rel=0.1), site

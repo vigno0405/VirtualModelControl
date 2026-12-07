@@ -1,4 +1,4 @@
-"""The library's layers, the edges beside them, and the packages planned in the roadmap."""
+"""The library's layers, and the edges beside them."""
 
 from __future__ import annotations
 
@@ -15,7 +15,8 @@ LAYERS = [
     ("compiler, dynamics", "control law, equations of motion"),
     ("control", "controller, output stages"),
     ("sim", "plants, run loop, log"),
-    ("identification, optimization", "fit a robot, plan a motion"),
+    ("estimation, identification, learning", "from measurements and recordings"),
+    ("adaptation, grasp, optimization", "tune, hold an object, plan"),
 ]
 
 
@@ -34,21 +35,9 @@ def figure() -> Any:
             h,
             code(name) + "\n" + what,
             TEAL if name == "sim" else NAVY,
-            size=16 if len(name) < 20 else 14,
+            size=16 if len(name) < 20 else 13,
         )
         tops.append(y)
-    planned = tops[-1] + h + gap
-    box(
-        ax,
-        x,
-        planned,
-        w,
-        h,
-        "estimation, learning\n(planned)",
-        GREY,
-        dashed=True,
-        size=16,
-    )
     # a controller needs the layers up to control, nothing above
     low, high = tops[0] - h / 2, tops[5] + h / 2
     ax.plot([0.42, 0.3, 0.3, 0.42], [low, low, high, high], color=RED, lw=2)

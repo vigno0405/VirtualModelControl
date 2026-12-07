@@ -4,7 +4,7 @@ kernelspec:
   name: python3
 ---
 
-# Robots with fewer motors than joints
+# Fewer motors than joints: the theory
 
 Some joints have no motor: a finger's last joint follows a spring, a soft arm bends in ways its
 tendons do not pull. The motors cannot give every torque a virtual mechanism asks for. This page

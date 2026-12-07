@@ -18,7 +18,7 @@ class PhaseSpring(Component):
     """A spring on a deflection e whose stiffness follows a phase φ, on the coordinate (e, φ).
 
     V = K (1 + side steer) [ψ(e) + depth cos(φ − peak) ψ_b(e)], with ψ = ψ_b = e²/2. With
-    ``limit`` e_max [rad] both saturate, so the force never exceeds K (1 + |steer|) e_max.
+    ``limit`` e_max [rad] both saturate, so the force never exceeds ``K (1 + |steer|) e_max``.
     Its force is −∂V/∂(e, φ): the φ entry is the reaction that keeps the loop passive.
     """
 

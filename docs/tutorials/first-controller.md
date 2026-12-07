@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: beginner, start, example, reach, goal, simulate
 ---
 
 # Your first controller

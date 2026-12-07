@@ -4,6 +4,8 @@ import importlib.util
 import re
 from pathlib import Path
 
+import pytest
+
 from virtualmodelcontrol.grasp import taxonomy
 
 ROOT = Path(__file__).parents[1]
@@ -81,14 +83,16 @@ def test_figure_text_renders_in_the_figure_font():
 
 def test_every_page_opens_with_a_sentence():
     """After its title, a page says in a sentence what it is about, before any heading or code
-    (the pages that only include another file excepted)."""
+    (the pages that only include another file excepted; the landing page's is in a grid)."""
     silent = []
     for page in PAGES:
         if "_build" in page.parts or "generated" in page.parts or "schematics" in page.parts:
             continue
         text = page.read_text(encoding="utf-8")
+        text = re.sub(r"\A---\n.*?\n---\n+", "", text, flags=re.S)  # the front matter
         if text.startswith("```{include}"):
             continue
+        text = re.sub(r"^:{4,}\{grid.*\n(:[\w-]+:.*\n)*\n*", "", text, flags=re.M)
         after = re.split(r"^# .+$", text, maxsplit=1, flags=re.M)
         first = after[1].lstrip("\n").split("\n", 1)[0] if len(after) > 1 else ""
         if not first or first.startswith(("#", "```", ":::", "<", "|")):
@@ -126,3 +130,23 @@ def test_the_taxonomy_page_has_a_template_for_every_covered_type():
     assert {n for n, t in types.items() if "d" in t} == covered == set(module.EXAMPLES)
     named = {n: t["named"] for n, t in types.items() if n in covered}
     assert named == {n: 4 if n == 15 else n for n in covered}
+
+
+def test_the_reference_shows_the_names_scripts_use():
+    pytest.importorskip("sphinx_immaterial")
+    spec = importlib.util.spec_from_file_location(
+        "reference", ROOT / "docs" / "_ext" / "reference.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    names = {
+        "mechanisms.components.storage.LinearSpring": "vmc.LinearSpring",
+        "grasp.template.compile": "vmc.grasp.compile",
+        "grasp.template.Template.forces": "vmc.grasp.Template.forces",
+        "grasp.taxonomy.classify": "vmc.grasp.taxonomy.classify",
+        "sim.run.run": "vmc.sim.run",
+        "robots.adapt.hand": "adapt.hand",
+        "grasp.template": "vmc.grasp.template",
+        "grasp.fit.EPS": "virtualmodelcontrol.grasp.fit.EPS",  # vmc.grasp.fit is the function
+    }
+    assert {n: module.public(f"virtualmodelcontrol.{n}") for n in names} == names

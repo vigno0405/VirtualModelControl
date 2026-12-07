@@ -20,7 +20,7 @@ from typing import Any
 import numpy as np
 
 from ..grasp import taxonomy
-from ..grasp.data import _sized
+from ..grasp.data import _outward, _sized
 from ..grasp.feasible import _bone_points, _site_function
 from ..grasp.template import _digits
 from .style import PALETTE
@@ -181,11 +181,7 @@ def grasp_scene(
         for k, site in enumerate(sites):
             bone = outs[2 * k]  # (T, 3)
             x = (bone - center) @ R
-            h = 1e-5
-            grad = np.stack(
-                [(prim.gap(x + h * e) - prim.gap(x - h * e)) / (2 * h) for e in np.eye(3)], 1
-            )
-            n = (grad / np.linalg.norm(grad, axis=1, keepdims=True)) @ R.T  # outward
+            n = _outward(prim, x) @ R.T
             surface = bone - prim.gap(x)[:, None] * n
             pad = bone - hand.sites[site].skin * n
             rest = surface + rests[site] * n
@@ -194,7 +190,7 @@ def grasp_scene(
                 {
                     "site": site,
                     "digit": site.split(".")[0],
-                    "group": "contact",
+                    "group": template._groups[site],
                     "force": round(forces[site], 3),
                     "rest": round(1000 * rests[site], 1),
                 }
@@ -352,8 +348,9 @@ def draw_taxonomy(
 ) -> dict[str, Any]:
     """Draw the taxonomy's 17 cells: each family's cells in its color (only ``family``'s, if
     given), the cells of no family in grey, ``grasp_type`` circled, and the types in
-    ``unavailable`` (that the hand cannot do) struck through. Returns the layout."""
+    ``unavailable`` (that the hand cannot do) faded. Returns the layout."""
     import matplotlib.patches as patches
+    from matplotlib.font_manager import FontProperties
 
     layout = taxonomy_layout()
     for cell in layout["cells"]:
@@ -394,17 +391,17 @@ def draw_taxonomy(
     groups: dict[tuple[str, str], list[int]] = {}
     for k, (kind, opposition, _) in enumerate(layout["columns"]):
         groups.setdefault((kind, opposition), []).append(k)
-    for (kind, opposition), cols in groups.items():
-        ax.text(
-            (cols[0] + cols[-1] + 1) / 2,
-            2.25,
-            f"{kind}\n{opposition}",
-            ha="center",
-            va="bottom",
-            fontsize="small",
-        )
+
+    def above(x: float, lift: float, text: str, **style: Any) -> None:
+        """``text`` over the cells, ``lift`` [pt] up, so that it clears what is below it."""
+        ax.annotate(text, (x, 2.0), (0, lift), textcoords="offset points", ha="center", **style)
+
+    clear = 4 + 1.3 * FontProperties(size="x-small").get_size_in_points()
     for k, (_, _, vf2) in enumerate(layout["columns"]):
-        ax.text(k + 0.5, 2.05, vf2, ha="center", va="bottom", fontsize="x-small", color="0.4")
+        above(k + 0.5, 2, vf2, va="bottom", fontsize="x-small", color="0.4")
+    for (kind, opposition), cols in groups.items():
+        middle = (cols[0] + cols[-1] + 1) / 2
+        above(middle, clear, f"{kind}\n{opposition}", va="bottom", fontsize="small")
     for row, thumb in enumerate(layout["rows"]):
         ax.text(-0.1, 1 - row + 0.5, thumb, ha="right", va="center", fontsize="small")
     ax.set_xlim(-1.6, len(layout["columns"]) + 0.1)

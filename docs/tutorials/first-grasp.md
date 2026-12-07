@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: hand, object, pick, hold
 ---
 
 # Your first grasp
@@ -30,7 +31,7 @@ from virtualmodelcontrol.robots import adapt
 
 robot = adapt.add_dynamics(adapt.hand(), damping=0.01)  # [N·m·s/rad]
 hand = adapt.hand_map(robot)
-print(list(hand.sites))
+print(len(hand.sites), "sites, such as", list(hand.sites)[0])
 print("skin:", hand.sites["index.tip"].skin, "m")
 print("force limit:", hand.force_limit.value, "N")
 ```
@@ -210,13 +211,13 @@ it has in the template:
 
 ```{code-cell} python
 controller.set(squeeze=1.5)  # every force times 1.5
-template.forces(controller.template_values())["thumb.tip"]
+now = template.forces(controller.template_values())
+print(f"thumb.tip: {now['thumb.tip']:.2f} N")
 ```
 
 ```{code-cell} python
 :tags: [remove-cell]
-assert abs(template.forces(controller.template_values())["thumb.tip"]
-           - 1.5 * forces["thumb.tip"]) < 1e-9
+assert abs(now["thumb.tip"] - 1.5 * forces["thumb.tip"]) < 1e-9
 ```
 
 ## Next

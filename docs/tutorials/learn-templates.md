@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: hand, demonstrations, imitation, ProMP, fit, grasp
 ---
 
 # Learn templates
@@ -38,7 +39,8 @@ print(np.round(primitive.size, 4), np.round(pose[:3, 3], 4))
 ```
 
 The size and the center come back within a fraction of a millimeter. The pose's $z$ axis is
-the can's axis. With a mass, `vmc.grasp.Object(primitive, mass=0.1)` is an object that `compile`
+the can's axis. Points from one side are enough, as a camera gives them, but the primitive ends
+where they end: a can that shows only its lid comes back as a thin disk. With a mass, `vmc.grasp.Object(primitive, mass=0.1)` is an object that `compile`
 takes.
 
 ## Forces and postures from a recording
@@ -81,7 +83,8 @@ for name, force in known.forces().items():
 
 
 def fit_with_band(band):
-    """Fit a recording whose torques are off by up to 2/3 of ``band``."""
+    """Give the hand the breakaway torque ``band`` [N·m], and fit a
+    recording whose torques are off by up to 2/3 of it."""
     hand.breakaway.value = np.full(13, band)  # [N·m]
     noisy = torque + rng.uniform(-2 / 3 * band, 2 / 3 * band, 13)
     return vmc.grasp.fit(hand, q, noisy, list(known.sites), normals)
@@ -114,8 +117,9 @@ force) and a table with the hand's own numbers (the forces, the posture targets 
 angles):
 
 ```{code-cell} python
-print(result.family["vf2"], result.family["allocation"]["split"])
-print(sorted(result.table))
+print("VF2:", result.family["vf2"]["default"])
+print("split [N]:", np.round(result.family["allocation"]["split"], 2))
+print("table:", ", ".join(result.table))
 ```
 
 To use them, add the postures to the hand map, `hand.postures.update(result.table["postures"])`,
@@ -158,21 +162,21 @@ end exactly at the can's surface:
 new = promp.condition_on_context(0.045)
 new = new.condition(1.0, [0.045 / 2 + 0.008, 0.0])
 mean = new.mean(z)
-spread = np.sqrt([new.cov(x)[0, 0] for x in z])
+spread = np.sqrt(new.cov(0.5)[0, 0])  # [m], at z = 0.5
+print(f"standard deviation of the distance: {1000 * spread:.1f} mm")
 
 fig, ax = plt.subplots()
 for s, (_, y) in zip(sizes, demos):
     ax.plot(z, 1000 * y[:, 0], color="0.7", lw=1)
-ax.plot(z, 1000 * mean[:, 0], lw=2.5, label="for 45 mm")
-ax.fill_between(z, 1000 * (mean[:, 0] - 2 * spread),
-                1000 * (mean[:, 0] + 2 * spread), alpha=0.3)
+ax.plot(z, 1000 * mean[:, 0], lw=2.5)
 ax.set_xlabel("phase $z$")
-ax.set_ylabel("distance from the axis [mm]")
-ax.legend(fontsize=12);
+ax.set_ylabel("distance from the axis [mm]");
 ```
 
-The grey lines are the demonstrations, the blue line the new motion with its two standard
-deviations. It lies between the demonstrations for 40 and 50 mm and ends at the can's surface.
+The grey lines are the demonstrations, the colored line the new motion. It lies between the
+demonstrations for 40 and 50 mm and ends at the can's surface. The standard deviation tells how
+far apart motions to a can of this size are. It is small here, since these demonstrations differ only
+by the can's size and by the noise.
 
 ```{code-cell} python
 :tags: [remove-cell]

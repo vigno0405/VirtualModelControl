@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: ADAPT, fingers, object
 ---
 
 # Hand: grasp, and the hand on a UR5
@@ -149,6 +150,10 @@ viz.animate(hand, log, "hand-grasp.mp4", plane="yz", draw=draw,
 ```{video} hand-grasp.mp4
 :caption: The hand seen from the side: springs (green) pull three fingertips to the center of the ball (red), whose surface stops them.
 ```
+
+Here we chose the springs by hand. A [grasp template](../tutorials/first-grasp.md) chooses them
+from the object's shape and mass, and works out where the object goes and how hard each finger
+presses.
 
 ## The hand on a UR5
 

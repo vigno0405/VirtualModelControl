@@ -4,8 +4,8 @@ and primitives fitted to points of an object's surface.
 ``fit`` takes one static recording of a hand holding an object: its configuration q, the motor
 torques it applied, and which sites touched the object. It finds the smallest posture
 corrections w and contact forces p for which a template would apply the same torques, within
-each motor's breakaway torque F_b (a motor at rest anywhere in that band does not move): the
-linear program
+each motor's breakaway torque F_b (a motor at rest anywhere in that band does not move), by the
+linear program ::
 
     minimize  Σ (w⁺ + w⁻) + γ Σ p
     subject to  |τ_meas − τ_template(w, p)| ≤ F_b,  p ≥ ε where a site touches, p = 0 elsewhere,
@@ -28,6 +28,7 @@ from ..core.params import Param
 from .allocation import vf2_digits
 from .data import Primitive
 from .data import family as load_family
+from .place import _transform, _turned
 
 GAMMA = Param("fit.gamma", 0.1, unit="rad/N", bounds=(0.0, np.inf))
 """The weight of the contact forces against the posture corrections in the fit."""
@@ -162,15 +163,17 @@ def fit_primitive(
 ) -> tuple[Primitive, np.ndarray]:
     """The primitive of ``type`` (sphere, cylinder or box) that best fits ``points`` (k, 3) [m]
     on an object's surface, by least squares on their distance to its surface, and its pose
-    (4x4) in the points' frame. ``normals`` (k, 3), outward, help find a cylinder's axis and a
-    box's sides; without them the points' principal axes are used."""
+    (4x4) in the points' frame.
+
+    A cylinder or a box is fitted from several orientations, around the principal axes of the
+    ``normals`` (k, 3) if they are given and of the points otherwise, and the best fit is kept. It
+    ends where the points end: seen from one side, an object's hidden part is not guessed."""
     from scipy.optimize import least_squares
     from scipy.spatial.transform import Rotation
 
     x = np.atleast_2d(np.asarray(points, dtype=float))
     if len(x) < 4:
         raise ValueError("fit a primitive to at least four points")
-    center = x.mean(axis=0)
     if type == "sphere":
         A = np.hstack([2 * x, np.ones((len(x), 1))])  # |x|² = 2 c·x + (r² − |c|²)
         sol = np.linalg.lstsq(A, np.sum(x**2, axis=1), rcond=None)[0]
@@ -180,42 +183,47 @@ def fit_primitive(
             return np.linalg.norm(x - v[:3], axis=1) - v[3]
 
         v = least_squares(off_sphere, np.concatenate([c0, [r0]])).x
-        T = np.eye(4)
-        T[:3, 3] = v[:3]
-        return Primitive("sphere", (abs(v[3]),), np.eye(4)), T
+        return Primitive("sphere", (abs(v[3]),)), _transform(np.eye(3), v[:3])
+    if type not in ("cylinder", "box"):
+        raise ValueError(f"fit_primitive fits a sphere, a cylinder or a box, not {type!r}")
     if normals is not None:
         n = np.atleast_2d(np.asarray(normals, dtype=float))
         n = n / np.linalg.norm(n, axis=1, keepdims=True)
-        axes = np.linalg.eigh(n.T @ n)[1]  # smallest first: a cylinder's axis
+        axes = np.linalg.eigh(n.T @ n)[1]
     else:
-        axes = np.linalg.eigh(np.cov((x - center).T))[1][:, ::-1]  # largest spread first
-        if type == "box":
-            axes = axes[:, ::-1]
-    R0 = axes if np.linalg.det(axes) > 0 else axes * np.array([1, 1, -1])
+        axes = np.linalg.eigh(np.cov(x.T))[1]
+    axes = axes * np.sign(np.linalg.det(axes))
+    if type == "cylinder":  # its axis along each principal axis and each diagonal between them
+        along = np.vstack([np.eye(3), [(1, 1, 1), (1, 1, -1), (1, -1, 1), (-1, 1, 1)]])
+        starts = [_turned(2, axes @ d, 0, axes[:, 0]) for d in along]
+    else:  # as they are, and turned by 45° about each
+        turns = [np.zeros(3), *(np.pi / 4 * np.eye(3))]
+        starts = [axes @ Rotation.from_rotvec(turn).as_matrix() for turn in turns]
+
+    def solve(R0: np.ndarray) -> tuple[float, np.ndarray, np.ndarray, Primitive]:
+        local = x @ R0
+        low, high = local.min(axis=0), local.max(axis=0)
+        half = (high - low) / 2
+        size0 = [max(half[0], half[1]), half[2]] if type == "cylinder" else half
+
+        def unpack(v: np.ndarray) -> tuple[np.ndarray, np.ndarray, Primitive]:
+            R = R0 @ Rotation.from_rotvec(v[3:6]).as_matrix()
+            return v[:3], R, Primitive(type, tuple(np.abs(v[6:]) + 1e-9))
+
+        def residual(v: np.ndarray) -> np.ndarray:
+            c, R, prim = unpack(v)
+            return prim.gap((x - c) @ R)
+
+        v0 = np.concatenate([R0 @ ((low + high) / 2), np.zeros(3), size0])
+        best = least_squares(residual, v0)
+        return (float(best.cost), *unpack(best.x))
+
+    _, c, R, prim = min((solve(R0) for R0 in starts), key=lambda fitted: fitted[0])
+    # A side that no point reaches could be anywhere beyond them: bring it back to the points.
+    local, half = (x - c) @ R, prim.half_extents
+    low, high = np.maximum(local.min(axis=0), -half), np.minimum(local.max(axis=0), half)
     if type == "cylinder":
-        R0 = np.column_stack([R0[:, 1], R0[:, 2], R0[:, 0]])  # z along the axis
-        if np.linalg.det(R0) < 0:
-            R0[:, 0] *= -1
-    local = (x - center) @ R0
-    if type == "cylinder":
-        size0 = [float(np.mean(np.hypot(local[:, 0], local[:, 1]))), float(np.ptp(local[:, 2]) / 2)]
-    elif type == "box":
-        size0 = list(np.ptp(local, axis=0) / 2)
-    else:
-        raise ValueError(f"fit_primitive fits a sphere, a cylinder or a box, not {type!r}")
-
-    def unpack(v: np.ndarray) -> tuple[np.ndarray, np.ndarray, Primitive]:
-        R = Rotation.from_rotvec(v[3:6]).as_matrix() @ R0
-        size = np.abs(v[6:]) + 1e-9
-        return v[:3], R, Primitive(type, tuple(size))
-
-    def residual(v: np.ndarray) -> np.ndarray:
-        c, R, prim = unpack(v)
-        return prim.gap((x - c) @ R)
-
-    v0 = np.concatenate([center, np.zeros(3), size0])
-    v = least_squares(residual, v0).x
-    c, R, prim = unpack(v)
-    T = np.eye(4)
-    T[:3, :3], T[:3, 3] = R, c
-    return prim, T
+        low[:2], high[:2] = -half[:2], half[:2]
+    half = (high - low) / 2
+    size = (prim.size[0], half[2]) if type == "cylinder" else tuple(half)
+    return Primitive(type, size), _transform(R, c + R @ ((low + high) / 2))

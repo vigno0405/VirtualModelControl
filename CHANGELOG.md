@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
-## [2.5.0] - 2026-12-06
+## [2.5.0] - 2026-12-07
 
 A minor release, the last large one before a freeze: grasp templates from the GRASP taxonomy
 (Feix et al., IEEE THMS 2016), and what they need. Grasps are data (a family, a hand map, an
@@ -27,6 +27,12 @@ are here.
   digits and to shape the hand; gravity compensation; one-sided springs on the environment's
   planes. Every number is a live Param. Families, hand maps and objects are YAML files or
   dictionaries; four families ship with the package.
+- `compile` places the object in the hand, unless `pose=` does: on the palm, or between the thumb
+  and the fingers, its thinnest side along the push. A disk (a cylinder no longer than its
+  diameter) faces the palm where the taxonomy draws it so, on the palm (10, 30) or around its rim
+  between the thumb and four fingertips (12). For a disk, a box or a can between the pads it checks
+  that every pressing site touches the object itself, off the palm, and refuses an object that
+  finds no place.
 - `vmc.grasp.allocate`: λ = margin m g / μ (μ = 0.5 by default), one push per virtual finger,
   shared by the digits of VF2 equally or by a `split`. A template refuses a force at or above its
   contact springs' saturation F (2 N by default), and F above the hand's force limit.
@@ -38,7 +44,7 @@ are here.
   the hand's couplings. Self-collisions are not checked, so the largest sizes are optimistic.
 - `vmc.grasp.fit` (forces and posture corrections from recordings, by a linear program within
   the motors' friction band) and `vmc.grasp.fit_primitive` (a sphere, cylinder or box from
-  contact points and normals).
+  points on its surface, also when they show only one side of it).
 - `vmc.learning.ProMP`: probabilistic movement primitives over the phase, conditioned on
   via-points and on a context such as the object's size.
 - `control.output.Slip` (`"slip"` in files): 1.5 breakaway torques added during the first 20 ms
@@ -61,12 +67,17 @@ are here.
 - Docs: a Grasp section (the concepts, your first grasp, phases, slip, learning templates, the
   families on ADAPT), the grasp taxonomy, a picture of the template that stands for each grasp
   type, and the grasp explorer, every family, object, size and mass on ADAPT, both in 3D and
-  computed by the library when the documentation is built. The landing page has a card per
-  section, the glossary the grasp terms, and every page links the previous and the next one.
+  computed by the library when the documentation is built. The glossary has the grasp terms, and
+  every page links the previous and the next one.
+- Docs, the search: a bar in the header of every page and on the landing page (`/` or Ctrl+K opens
+  it) finds tasks, words, classes and functions. The reference now documents every public class,
+  method and function, with its signature, under the name scripts use (`vmc.grasp.compile`). The
+  landing page starts from what one wants to do.
 
 ### Changed
 
 - The `docs` extra installs `sphinx-design`.
+- `TODO.md` is gone, since all of it is done. The roadmap lists what is left to check on the robots.
 
 ## [2.2.0] - 2026-12-03
 
@@ -1185,7 +1196,9 @@ First public release.
 - `robots.adapt`: the ADAPT finger (two motors, coupled distal joints), joint-angle coordinate
   and joint-limit spring.
 
-[Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.2.0...v2.5.0
+[2.2.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.6.0...v2.0.0
 [1.6.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.5.0...v1.6.0

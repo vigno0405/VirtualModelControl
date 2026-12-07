@@ -48,6 +48,125 @@
   }
 }
 
+/* The search bar: white on the navy header, so that it reads as a box to type in. */
+@media screen and (min-width: 60em) {
+  .md-search__inner {
+    width: 15rem;
+  }
+  [data-md-toggle="search"]:checked ~ .md-header .md-search__inner {
+    width: 34.4rem;
+  }
+  .md-search__form,
+  .md-search__form:hover {
+    background-color: #fff;
+    border-radius: 0.3rem;
+  }
+  .md-search__input,
+  .md-search__input::placeholder,
+  .md-search__input + .md-search__icon {
+    color: #44546a;
+  }
+  [data-md-toggle="search"]:checked ~ .md-header .md-search__form {
+    border-radius: 0.3rem 0.3rem 0 0;
+    background-color: var(--md-default-bg-color);
+  }
+  [data-md-toggle="search"]:checked ~ .md-header .md-search__input {
+    color: var(--md-default-fg-color);
+  }
+  .search-key {
+    position: absolute;
+    top: 50%;
+    right: 0.5rem;
+    transform: translateY(-50%);
+    padding: 0 0.35rem;
+    border: 1px solid #b9c4d3;
+    border-radius: 0.2rem;
+    color: #44546a;
+    font: 0.65rem/1.5 var(--md-code-font-family), monospace;
+    pointer-events: none;
+  }
+  [data-md-toggle="search"]:checked ~ .md-header .search-key {
+    display: none;
+  }
+}
+@media screen and (max-width: 59.9375em) {
+  .search-key {
+    display: none;
+  }
+}
+/* Results: the kind of an object in small type beside its name, room under its summary. */
+.md-search-result .search-result-objlabel {
+  padding: 0 0.3rem;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: 0.2rem;
+  font-size: 0.6rem;
+  line-height: 1.7;
+  color: var(--md-default-fg-color--light);
+}
+.md-search-result__article {
+  padding-bottom: 0.5rem;
+}
+
+/* The landing page: what the library is, a search box and the first links, beside the video. */
+.hero-search {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  margin: 0.4rem 0 1rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: 0.4rem;
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color--light);
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: text;
+}
+.hero-search:hover,
+.hero-search:focus-visible {
+  border-color: var(--md-typeset-a-color);
+  outline: none;
+}
+.hero-search svg {
+  flex: none;
+  width: 1.1rem;
+  fill: currentcolor;
+}
+.hero-search span {
+  flex: 1;
+}
+.md-typeset .hero-search kbd {
+  box-shadow: none;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  background: none;
+}
+@media screen and (max-width: 59.9375em) {
+  .md-typeset .hero-search kbd {
+    display: none;
+  }
+}
+.md-typeset .hero,
+.md-typeset .tasks {
+  padding: 0;
+}
+.hero figure.video {
+  margin: 0;
+}
+.hero figure.video video {
+  max-height: 19rem;
+}
+.md-typeset .tasks .sd-card {
+  border-color: var(--md-default-fg-color--lightest);
+}
+.md-typeset .tasks .sd-card-body ul {
+  margin: 0;
+  list-style: none;
+}
+.md-typeset .tasks .sd-card-body li {
+  margin: 0 0 0.35em;
+}
+
 /* The layout fills wide windows. */
 .md-grid {
   max-width: 68rem;
@@ -61,8 +180,8 @@
   }
 }
 
-/* Code cells like the theme's code blocks: no coloured margin. */
-:root {
+/* Code cells like the theme's code blocks: no coloured margin, in either color scheme. */
+[data-md-color-scheme] {
   --mystnb-source-border-color: transparent;
   --mystnb-source-margin-color: transparent;
 }
@@ -90,7 +209,6 @@
   --md-footer-bg-color--dark: #0b1b33;
 }
 [data-md-color-scheme="slate"] {
-  --mystnb-source-border-color: transparent;
   --md-hue: 216;
   --md-default-bg-color: #0d1a2d;
   --md-default-bg-color--light: rgba(13, 26, 45, 0.54);
@@ -167,13 +285,19 @@ ul.contains-task-list {
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  .md-typeset table.autosummary td:first-child code {
+    white-space: nowrap;
+  }
 }
 
-/* Display equations: a wide one scrolls sideways inside itself on a phone, not the page. */
+/* Display equations: a wide one scrolls sideways inside itself on a phone, not the page. The
+   padding keeps tall fractions, which stand out of their line, from being cut. */
 .md-typeset mjx-container[display="true"] {
   overflow-x: auto;
   overflow-y: hidden;
   max-width: 100%;
+  margin: 0.5em 0 !important;
+  padding: 0.5em 0;
 }
 
 /* The general index: its two columns stack on a phone, and long module names wrap. */

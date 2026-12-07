@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: identify, identification, parameters, calibrate
 ---
 
 # Fit Params to a run

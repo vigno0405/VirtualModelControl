@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: numpy, PyTorch, export, network
 ---
 
 # Use a model outside CasADi

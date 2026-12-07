@@ -1,3 +1,7 @@
+---
+keywords: pip, conda, ROS, update, upgrade, Windows, macOS, Linux
+---
+
 # Installation
 
 The library needs Python 3.10 or newer and runs on Linux, macOS and Windows. pip installs

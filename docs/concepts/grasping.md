@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: hand, families, object, taxonomy
 ---
 
 # Grasp templates
@@ -58,9 +59,8 @@ often people use each type at work.
 
 ```{code-cell} python
 :tags: [remove-input]
-with plt.rc_context({"font.size": 14}):
-    fig, ax = plt.subplots(figsize=(10, 3.2))
-    viz.draw_taxonomy(ax, grasp_type=14)
+fig, ax = plt.subplots(figsize=(10, 3.2))
+viz.draw_taxonomy(ax, grasp_type=14)
 for name, color in viz.grasp.FAMILY_COLORS.items():
     ax.fill([], [], color=color, label=name.replace("_", " "))
 ax.legend(loc="upper center", bbox_to_anchor=(0.55, 0.02), ncols=4,
@@ -91,8 +91,47 @@ palm families. The second, **VF2**, is the fingers that push back, one to four o
 `power_palm_abducted` the thumb, wrapped around the object, pushes with them. Fingers in neither
 are **idle**. A *digit* is the thumb or a finger.
 
-A family lists the VF2 it allows. When you do not choose one, `compile` takes the one with the
-most fingers that can hold the object's size on this hand (see [feasibility](#feasibility)).
+A family lists the VF2 it allows. When neither you nor the object's data name one, `compile` takes
+the one with the most fingers that can hold the object on this hand.
+
+## Where the object goes
+
+`compile` also decides where in the hand the object is. Its thinnest side lies along the push
+that holds it, and its longest side as near the line of the knuckles as that leaves:
+
+- in the palm families the object lies on the palm, at the middle of the places where every
+  fingertip reaches around it and pushes it into the palm;
+- in the pad families it sits between the thumb and the fingers, off the palm, where every pressing
+  site touches it and the thumb opposes the fingers best.
+
+A disk, a cylinder no longer than its diameter, is the case to know about. The taxonomy draws it
+facing the palm in the power disk (10), the palmar (30) and the precision disk (12), and so does
+`compile`: flat on the palm in the palm families, held around its rim between the thumb and four
+fingertips. With fewer fingers, the pads pinch it by its faces.
+
+```{code-cell} python
+:tags: [remove-input]
+from IPython.display import HTML
+
+disk = {"primitive": {"type": "cylinder", "size": [0.035, 0.015]}, "mass": 0.05}
+four = ["index", "middle", "ring", "pinky"]
+cases = [("power_palm_abducted", four, "on the palm"),
+         ("precision_pad", four, "around the rim"),
+         ("precision_pad", four[:2], "by its faces")]
+cells = ""
+for family, vf2, how in cases:
+    held = vmc.grasp.compile(family, hand, disk, vf2=vf2)
+    kind = vmc.grasp.taxonomy.type_of(family, vf2, held.object.primitive)
+    cells += (f"<figure style='margin:0'>{viz.grasp_scene(held, height=250)._repr_html_()}"
+              f"<figcaption style='text-align:center;margin-top:-.6em'>{how}: "
+              f"{kind.name} ({kind.number})</figcaption></figure>")
+HTML("<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));"
+     f"gap:0 12px'>{cells}</div>")
+```
+
+When no place works, `compile` says so instead of guessing. To decide yourself, pass
+`pose=`, the object's frame in the hand's base frame. The template's `approach.pose` is the same
+thing seen from the object, which tells the arm where to bring the hand.
 
 ## The elements
 
@@ -166,19 +205,19 @@ A template closes the hand in three phases, along a phase variable $z$ from 0 to
 import numpy as np
 
 z = np.linspace(0, 1, 201)
-fig, ax = plt.subplots(figsize=(6.4, 3.6))
-lines = [("contact", "contact springs", 2), ("shape", "shaping springs (fingers, thumb)", 3)]
-for group, label, color in lines:
-    gate = [float(template.targets(x)[f"gate.{group}"]) for x in z]
-    ax.plot(z, gate, lw=3, label=label, color=viz.PALETTE[color])
+fig, ax = plt.subplots(figsize=(6.4, 3.4))
+lines = [("contact", "contact\nsprings", 2, 0.85), ("shape", "shaping\nsprings", 3, 0.15)]
+for group, label, color, x in lines:
+    gate = [float(template.targets(s)[f"gate.{group}"]) for s in z]
+    ax.plot(z, gate, lw=3, color=viz.PALETTE[color])
+    ax.text(x, 0.9, label, ha="center", va="top", color=viz.PALETTE[color])
 for x in (0.3, 0.7):
     ax.axvline(x, color="0.7", lw=1, ls=":")
 for x, name in ((0.15, "preshape"), (0.5, "close"), (0.85, "hold")):
     ax.text(x, 1.1, name, ha="center")
 ax.set_xlabel("phase $z$")
 ax.set_ylabel("gate")
-ax.set_ylim(-0.05, 1.25)
-ax.legend(loc="center right", fontsize=12);
+ax.set_ylim(-0.05, 1.25);
 ```
 
 $z$ either follows time, $z = 10s^3 - 15s^4 + 6s^5$ with $s = t/T$, or is a live Param that an
@@ -209,7 +248,7 @@ inject over a period is bounded, and the damping takes it out.
 ## Feasibility
 
 Not every object fits every grasp on every hand. `vmc.grasp.feasibility(hand)` samples each
-digit's joints within their ranges and reports what the hand can do:
+digit's joints within their ranges and reports what the hand can do with balls and cans:
 
 - how close the thumb's tip gets to each fingertip and to the middle of each finger;
 - for the pad families, the diameters of the spheres it can hold with each VF2: the thumb and
@@ -220,8 +259,10 @@ digit's joints within their ranges and reports what the hand can do:
   fingertip (and the thumb's, when it presses) touches the cylinder with its pad facing the axis
   and pushes it into the palm.
 
-The largest spheres are optimistic, since friction holds them only at its limit. Collisions
-between the digits are not checked; they matter for the smallest, where several digits meet.
+`compile` starts from the same samples, and for a can between the pads, a disk or a box it checks
+the object's own surface too, so it can refuse one whose thickness is in range. The largest spheres
+are optimistic, since friction holds them only at its limit. Collisions between the digits are not
+checked; they matter for the smallest, where several digits meet.
 [Grasp families on ADAPT](../examples/grasp-families.md) lists the numbers.
 
 ## From contacts to a family
@@ -236,12 +277,13 @@ family covers.
 ```{code-cell} python
 from virtualmodelcontrol.grasp import taxonomy
 
-print(taxonomy.classify(["thumb.tip", "index.tip", "middle.tip"]))
+found = taxonomy.classify(["thumb.tip", "index.tip", "middle.tip"])
+print(found.family, found.vf2)
 side = taxonomy.classify(["thumb.tip", "index.middle"], thumb="adducted")
-print(side.reason)
+print(side.family)
 ```
 
-Site names cannot tell a finger's pad from its side, so the few side grasps with the thumb
+The `reason` of each answer says in words which criteria decided. Site names cannot tell a finger's pad from its side, so the few side grasps with the thumb
 abducted (the writing tripod, 20, for one) come out as pad opposition.
 
 ## The data
@@ -253,7 +295,7 @@ A template is compiled from four pieces of data, each a YAML file or a dictionar
 - the **hand map** (`adapt.hand_map()`): where the hand's sites are, its postures, its force
   limit; the only part that knows the robot;
 - the **object** (`vmc.grasp.object_entry`): a primitive (sphere, cylinder, box or
-  superquadric), its size, its mass;
+  superquadric), its size, its mass, and if you like the family and the fingers to grasp it with;
 - the **environment** (optional): planes such as a table.
 
 The grasp code never names a motor or a robot, so a new hand needs only its robot mechanism and a

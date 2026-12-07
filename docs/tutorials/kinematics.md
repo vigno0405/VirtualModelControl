@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: arm, orientation, tool, pose
 ---
 
 # Kinematics and tool springs on the UR5

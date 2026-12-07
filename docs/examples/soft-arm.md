@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: Helyx, continuum
 ---
 
 # Soft arm: reach past an obstacle, limit the force, shape the body

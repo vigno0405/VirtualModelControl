@@ -38,6 +38,7 @@
 .gt-blank { background: repeating-linear-gradient(45deg, rgba(127, 127, 127, 0.06) 0 3px, transparent 3px 7px); display: grid; place-items: center; height: 320px; border: 1px solid var(--gt-line); border-radius: 8px; color: var(--gt-muted); }
 .gt-panel .gt-name { font-size: 1rem; margin-bottom: 0.2em; }
 .gt-place, .gt-note { color: var(--gt-muted); }
+.gt-panel .gt-code { margin: 0 0 0.6em; padding: 5px 8px; white-space: pre-wrap; border-radius: 6px; background: rgba(127, 127, 127, 0.09); font-size: 0.62rem; line-height: 1.45; }
 .gt-studio { position: absolute !important; left: -9999px; top: 0; width: 110px; visibility: hidden; }
 @media (max-width: 720px) {
   .gt-panel { grid-template-columns: minmax(0, 1fr); gap: 8px; }

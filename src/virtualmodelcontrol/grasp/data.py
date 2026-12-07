@@ -654,6 +654,15 @@ def _gap(type: str) -> Callable[..., np.ndarray]:
     return translate(ca.Function("gap", [x, binding.p], [Context(x, binding).value(d)]))
 
 
+def _outward(prim: Primitive, points: np.ndarray) -> np.ndarray:
+    """The unit normals (k, 3) of ``prim``'s surface at ``points`` (k, 3), outward, in its own
+    frame: the gradient of ``gap``, by central differences."""
+    h = 1e-4  # [m]
+    grad = [(prim.gap(points + h * e) - prim.gap(points - h * e)) / (2 * h) for e in np.eye(3)]
+    n = np.stack(grad, axis=1)
+    return n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-18)
+
+
 def _sized(prim: Primitive, params: Mapping[str, Param]) -> Primitive:
     """``prim`` at the size its live Params (``Primitive.params``) have in ``params``, by name."""
     size = [np.ravel(params[p.name].value) for p in prim.params().values()]

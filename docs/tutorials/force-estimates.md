@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: sensor, measure, observer
 ---
 
 # Estimate a contact force

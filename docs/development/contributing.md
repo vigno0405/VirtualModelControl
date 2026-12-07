@@ -1,3 +1,7 @@
+---
+keywords: develop, tests, style
+---
+
 # Contributing
 
 How to set up a working copy, run the checks, and send a change.
@@ -41,6 +45,9 @@ themselves without PyTorch: install it with `pip install -e ".[torch]"` to run t
   in the documentation.
 - New behavior is opt-in: projects pin a version, and a finished experiment must run the same
   after an update.
+- Each subpackage works without the ones above it (`lint-imports` checks it).
+- The library turns measurements into commands; how they reach a robot stays outside it.
+- Nothing runs on a real robot without its owner's go-ahead.
 - Every change adds a line to `CHANGELOG.md` under "Unreleased".
 
 ## Tests
@@ -65,6 +72,8 @@ Pages are MyST notebooks: every code cell runs at each build, and an error fails
 - Keep pages essential: state each fact once and link to it elsewhere.
 - List a new tutorial in `docs/index.md`, under the tab of its topic: Build, Run, Force and energy,
   Plan or Grasp.
+- Give a page `keywords` in its front matter: the words someone might search it by that its title
+  does not have. The search counts them as its title.
 - Visible code lines are at most 76 characters.
 - Numbers in the text come from the page's own computation, inserted with `glue`.
 - Figures use `vmc.viz` (the lab style, set by `docs/docs_setup.py`); schematics are drawn from

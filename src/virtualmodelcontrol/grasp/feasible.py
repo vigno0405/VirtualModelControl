@@ -20,22 +20,24 @@ Self-collisions are not checked, so the upper bounds are optimistic.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 import casadi as ca
 import numpy as np
 
-from ..core.params import Param, constants
+from ..core.params import Param, constants, named
 from ..models import Assembly, LinearCoupling, SerialChain
-from .allocation import MU
+from .allocation import MU, vf2_digits
 from .data import family as load_family
 
 CONE = Param("cone", np.radians(30.0), unit="rad", bounds=(0.0, np.pi / 2))
 """The largest angle between a pad's normal and the surface's normal at the contact."""
 TOLERANCE = Param("tolerance", 0.0025, unit="m", bounds=(0.0, 0.05))
 """How far from the surface a pressing site still counts as touching it."""
+GRAZE = Param("graze", 0.001, unit="m", bounds=(0.0, 0.05))
+"""How far the skin around a digit's bone may reach into the object it holds."""
 STEP = Param("step", 0.010, unit="m", bounds=(0.001, 0.1))
 """The step of the diameters checked."""
 LARGEST = Param("largest", 0.250, unit="m", bounds=(0.01, 1.0))
@@ -57,6 +59,14 @@ class DigitSamples:
     q: np.ndarray
     positions: dict[str, np.ndarray]
     normals: dict[str, np.ndarray]
+
+
+def _geometry(hand: Any) -> tuple:
+    """What a hand's samples depend on, as a key: what is kept on the hand map for reuse is made
+    anew when one of these changes."""
+    model = hand.robot.model
+    arrays = (hand.coupling, *hand.limits, *(p.value for p in named(model.params).values()))
+    return (repr(hand.sites), *(np.asarray(a, dtype=float).tobytes() for a in arrays))
 
 
 def _motor_ranges(hand: Any, motors: Sequence[int], rows: Sequence[int]) -> list[tuple]:
@@ -121,14 +131,15 @@ def _bone_points(hand: Any, digit: str, q: Any, spacing: float | None = None) ->
     joints, where the robot's model tells them, then its tip site, and with ``spacing`` [m]
     points in between no further apart. Shape (k, 3), or (n, k, 3) for several q."""
     cache = hand.__dict__.setdefault("_bone_functions", {})
-    if digit not in cache:
+    key = (digit, *_geometry(hand))
+    if key not in cache:
         model = hand.robot.model
         x = ca.SX.sym("q", hand.n_q)
         tip = hand.sites[f"{digit}.tip"]
         R, p = model.frame(x, tip.site, constants(model.params))
         points = [*_chain_points(model, x, tip.site), p + ca.mtimes(R, ca.DM(tip.offset))]
-        cache[digit] = ca.Function("bone", [x], [ca.horzcat(*points)])
-    f = cache[digit]
+        cache[key] = ca.Function("bone", [x], [ca.horzcat(*points)])
+    f = cache[key]
     Q = np.atleast_2d(np.asarray(q, dtype=float))
     k = f.size2_out(0)
     raw = np.array(f.map(len(Q))(Q.T)).reshape(3, len(Q), k).transpose(1, 2, 0)
@@ -148,8 +159,8 @@ def _bone_points(hand: Any, digit: str, q: Any, spacing: float | None = None) ->
 
 def sample_digit(hand: Any, digit: str, shared: np.ndarray, n: int | None = None) -> DigitSamples:
     """Samples of ``digit``'s joints on a grid within their ranges, the shared motors at
-    ``shared``; ``n`` points per joint (``SAMPLES``, twice as many for a digit with fewer than
-    three joints of its own)."""
+    ``shared``; ``n`` points per motor (``SAMPLES``; four times as many for a digit with fewer
+    than three motors of its own)."""
     rows = hand.digits[digit]["joints"]
     C = hand.coupling
     drives = [m for m in range(hand.n_q) if np.any(np.abs(C[rows, m]) > 1e-12)]
@@ -204,27 +215,30 @@ def _centers(key: np.ndarray, h: float) -> np.ndarray:
     return (cells - half + 0.5) * h
 
 
-def _candidates(samples: DigitSamples, sites: Sequence[str], radius: float) -> np.ndarray:
-    """Centers of spheres of ``radius`` that ``sites`` (one or two of a digit) touch with their
-    pads facing the center within ``CONE``, per sample: (n, k, 3), NaN where there is none. One
-    site: directions over its cone. Two: points of the circle at ``radius`` from both."""
+def _candidates(samples: DigitSamples, radii: Mapping[str, float]) -> np.ndarray:
+    """Centers of spheres that the sites in ``radii`` (one or two of a digit) touch, each at its
+    radius from the center and its pad facing it within ``CONE``, per sample: (n, k, 3), NaN where
+    there is none. One site: directions over its cone. Two: points of the circle at its radius
+    from each."""
     cone = float(CONE.value)
+    sites, (r, *more) = list(radii), list(radii.values())
     p, n = samples.positions[sites[0]], samples.normals[sites[0]]
-    if len(sites) == 1:
-        return p[:, None, :] + radius * _cone(n, cone)
-    p2, n2 = samples.positions[sites[1]], samples.normals[sites[1]]
+    if not more:
+        return p[:, None, :] + r * _cone(n, cone)
+    p2, n2, r2 = samples.positions[sites[1]], samples.normals[sites[1]], more[0]
     v = p2 - p
     length = np.linalg.norm(v, axis=1)
-    rho = np.sqrt(np.maximum(radius**2 - (length / 2) ** 2, 0.0))
     e = v / length[:, None]
+    to = (length**2 + r**2 - r2**2) / (2 * length)  # from p to the circle's plane
+    rho = np.sqrt(np.maximum(r**2 - to**2, 0.0))
     a = np.cross(e, np.where(np.abs(e[:, :1]) < 0.9, [[1.0, 0, 0]], [[0, 1.0, 0]]))
     a /= np.linalg.norm(a, axis=1, keepdims=True)
     b = np.cross(e, a)
     phi = np.linspace(0, 2 * np.pi, 4 * _DIRECTIONS, endpoint=False)[None, :, None]
-    centers = (p + p2)[:, None, :] / 2 + rho[:, None, None] * (
+    centers = (p + to[:, None] * e)[:, None, :] + rho[:, None, None] * (
         np.cos(phi) * a[:, None, :] + np.sin(phi) * b[:, None, :]
     )
-    ok = (length < 2 * radius)[:, None]
+    ok = ((length < r + r2) & (length > abs(r - r2)))[:, None]
     for q, m in ((p, n), (p2, n2)):
         u = centers - q[:, None, :]
         u /= np.linalg.norm(u, axis=2, keepdims=True)
@@ -233,40 +247,65 @@ def _candidates(samples: DigitSamples, sites: Sequence[str], radius: float) -> n
     return np.where(ok[..., None], centers, np.nan)
 
 
-def _admissible(samples: DigitSamples, sites: Sequence[str], radius: float, h: float) -> set:
-    """Voxels of side ``h`` holding the center of a sphere of ``radius`` that every one of
-    ``sites`` (one or two) of one sample touches with its pad facing the center."""
-    centers = _candidates(samples, sites, radius)
+def _admissible(samples: DigitSamples, radii: Mapping[str, float], h: float) -> set:
+    """Voxels of side ``h`` holding the center of a sphere that every site in ``radii`` (see
+    ``_candidates``) touches in one sample."""
+    centers = _candidates(samples, radii)
     ok = np.all(np.isfinite(centers), axis=2)
     return set(np.unique(_keys(centers[ok], h)).tolist())
 
 
+@dataclass
+class _Palm:
+    """The palm's rectangle on the bone side: its ``origin`` [m], ``normal`` (to the palm's
+    side), ``across`` (the knuckle line) and ``along`` (toward the fingers) axes, ``half`` sizes
+    [m] along those two, and ``skin`` [m]."""
+
+    origin: np.ndarray
+    normal: np.ndarray
+    across: np.ndarray
+    along: np.ndarray
+    half: np.ndarray
+    skin: float
+
+    def offsets(self) -> np.ndarray:
+        """Places [m] along the palm, ``TOLERANCE`` apart."""
+        return np.arange(-self.half[1], self.half[1] + 1e-9, float(TOLERANCE.value))
+
+
+def _palm(hand: Any) -> _Palm:
+    """``hand``'s palm, refused when the hand map gives none."""
+    if not hand.palm:
+        raise ValueError(f"the hand map {hand.name!r} has no palm, and this needs one")
+    p = hand.palm
+    origin, normal, half = (np.asarray(p[k], float) for k in ("origin", "normal", "half_sizes"))
+    across, along = (np.asarray(axis, float) for axis in p["axes"])
+    return _Palm(origin, normal, across, along, half, float(p["skin"]))
+
+
 def _palm_clear(hand: Any, centers: np.ndarray, radius: float) -> np.ndarray:
-    palm = hand.palm
-    if not palm:
+    """Which spheres of ``radius`` around ``centers`` are in front of the palm and off it."""
+    if not hand.palm:
         return np.ones(len(centers), dtype=bool)
-    origin, normal = np.asarray(palm["origin"]), np.asarray(palm["normal"], dtype=float)
-    normal = normal / np.linalg.norm(normal)
-    axes = np.asarray(palm["axes"], dtype=float)
-    half = np.asarray(palm["half_sizes"], dtype=float)
-    rel = centers - origin
-    u, w = rel @ axes.T, rel @ normal
-    out = np.linalg.norm(np.concatenate([u - np.clip(u, -half, half), w[:, None]], 1), axis=1)
-    return (w > 0) & (out >= radius + float(palm.get("skin", 0.0)))
+    palm = _palm(hand)
+    rel = centers - palm.origin
+    u, w = np.stack([rel @ palm.across, rel @ palm.along], 1), rel @ palm.normal
+    beside = u - np.clip(u, -palm.half, palm.half)
+    out = np.linalg.norm(np.concatenate([beside, w[:, None]], 1), axis=1)
+    return (w > 0) & (out >= radius + palm.skin)
 
 
 def _directions(
-    samples: DigitSamples, sites: Sequence[str], center: np.ndarray, radius: float, h: float
+    samples: DigitSamples, radii: Mapping[str, float], center: np.ndarray, h: float
 ) -> np.ndarray:
-    """The directions of a digit's push on a sphere of ``radius`` around ``center`` (known
-    within a voxel of side ``h``), over the samples whose every site in ``sites`` touches it with
-    its pad facing the center: the resultant of equal pushes of the sites, toward the center;
-    (k, 3)."""
+    """The directions of a digit's push on a sphere around ``center`` (known within a voxel of
+    side ``h``), over the samples whose every site in ``radii`` (see ``_candidates``) touches it:
+    the resultant of equal pushes of the sites, toward the center; (k, 3)."""
     slack = 0.87 * h  # half the voxel's diagonal
-    cos = np.cos(min(float(CONE.value) + np.arctan(slack / radius), np.pi / 2))
     ok = np.ones(len(samples.q), dtype=bool)
     total = np.zeros((len(samples.q), 3))
-    for site in sites:
+    for site, radius in radii.items():
+        cos = np.cos(min(float(CONE.value) + np.arctan(slack / radius), np.pi / 2))
         rel = center - samples.positions[site]
         dist = np.linalg.norm(rel, axis=1)
         u = rel / dist[:, None]
@@ -319,19 +358,16 @@ def _sphere(
     """The feasible centers (all, or with ``first`` the first one found, nearest the middle of
     the candidates first)."""
     h = float(TOLERANCE.value) * 2
-    skin = hand.sites["thumb.tip"].skin
-    radius = diameter / 2 + skin
     voxels = {} if voxels is None else voxels
-    groups = [("thumb", ["thumb.tip"])]
-    which = fam.sites
-    groups += [
-        (d, [f"{d}.tip"] + ([f"{d}.middle"] if which == "tips_and_middles" else [])) for d in vf2
+    groups = [  # each digit, and the distance from the center to each of its sites
+        (digit, {s: diameter / 2 + hand.sites[s].skin for s in hand.pressing(digit, which)})
+        for digit, which in (("thumb", "tips"), *((d, fam.sites) for d in vf2))
     ]
     common: set | None = None
-    for digit, sites in groups:
-        key = (digit, tuple(sites), round(radius, 6))
+    for digit, radii in groups:
+        key = (digit, *((s, round(r, 6)) for s, r in radii.items()))
         if key not in voxels:
-            voxels[key] = _admissible(samples[digit], sites, radius, h)
+            voxels[key] = _admissible(samples[digit], radii, h)
         common = voxels[key] if common is None else common & voxels[key]
         if not common:
             return SphereCheck(np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3)))
@@ -343,7 +379,7 @@ def _sphere(
     if first and len(centers):
         centers = centers[np.argsort(np.linalg.norm(centers - centers.mean(axis=0), axis=1))]
     for c in centers:
-        dirs = [_directions(samples[d], s, c, radius, h) for d, s in groups]
+        dirs = [_directions(samples[d], radii, c, h) for d, radii in groups]
         if any(len(x) == 0 for x in dirs):
             continue
         angle, axis = _opposed(dirs[0], dirs[1:])
@@ -365,19 +401,15 @@ def _cylinder(
     of a cylinder of ``diameter``, across the palm and tangent to it, is held: every digit of
     VF2 (the thumb too in a family whose thumb presses) reaches it with its tip, its pad facing
     the axis within ``CONE`` and its push pointing into the palm."""
-    palm = hand.palm
-    origin, normal = np.asarray(palm["origin"]), np.asarray(palm["normal"], dtype=float)
-    normal = normal / np.linalg.norm(normal)
-    along = np.asarray(palm["axes"][1], dtype=float)
-    half = float(palm["half_sizes"][1])
+    palm = _palm(hand)
+    origin, normal, along = palm.origin, palm.normal, palm.along
     tol, cos = float(TOLERANCE.value), np.cos(float(CONE.value))
-    radius = diameter / 2 + hand.sites["thumb.tip"].skin  # from the axis to the bone side
-    height = diameter / 2 + float(palm.get("skin", 0.0))  # of the axis over the palm's bones
-    offsets = np.arange(-half, half + 1e-9, tol)
-    digits = list(vf2) + (["thumb"] if fam.thumb == "contact" and "thumb" not in vf2 else [])
+    height = diameter / 2 + palm.skin  # of the axis over the palm's bones
+    offsets = palm.offsets()
     held = np.ones(len(offsets), dtype=bool)
-    for digit in digits:
+    for digit in vf2_digits(fam, vf2):
         s = samples[digit]
+        radius = diameter / 2 + hand.sites[f"{digit}.tip"].skin  # from the axis to the bone side
         rel = s.positions[f"{digit}.tip"] - origin
         v, w = rel @ along, rel @ normal
         dv = offsets[None, :] - v[:, None]  # from the tip to the axis, along the palm
@@ -400,8 +432,8 @@ class Feasibility:
     ``reach``: the thumb tip's closest approach [m] to each finger's tip (``tip``) and middle
     phalanx (``middle``); ``straight``: its closest approach to the pads of the straight fingers;
     ``spheres``: per pad family, VF2 (a tuple of fingers) and spread (``False``: at HOME,
-    ``True``: free), the diameters [m] held; ``cylinders``: per palm family and spread, the
-    diameters held. ``ranges`` gives the smallest and largest of each.
+    ``True``: free), the diameters [m] held; ``cylinders``: the same per palm family;
+    ``diameters``: those checked. ``range`` gives the smallest and largest held.
     """
 
     reach: dict[str, dict[str, float]]
@@ -463,8 +495,10 @@ def feasibility(
     hand: Any, *, mu: Any = None, diameters: Any = None, families: Sequence[str] | None = None
 ) -> Feasibility:
     """What ``hand`` (a hand map) can grasp: see ``Feasibility``. ``diameters`` [m] defaults to
-    ``STEP`` up to ``LARGEST``; ``mu`` to ``MU``; ``families`` to the four shipped ones. For each
-    VF2 the search ends after three diameters in a row that fail, once one has held."""
+    ``STEP`` up to ``LARGEST``; ``mu`` to ``MU``; ``families`` to the four shipped ones (those
+    that hold against the palm only if the hand map has one). Only VF2 options whose digits the
+    hand has are checked. For each one the search ends after three diameters in a row that fail,
+    once one has held."""
     from scipy.spatial import cKDTree
 
     mu = float(MU.value if mu is None else np.asarray(getattr(mu, "value", mu)))
@@ -476,6 +510,8 @@ def feasibility(
         families or ("precision_pad", "power_pad", "power_palm_abducted", "power_palm_adducted")
     )
     fams = {n: load_family(n) for n in names}
+    if families is None and not hand.palm:
+        fams = {n: f for n, f in fams.items() if not f.palm}
     spheres: dict = {}
     cylinders: dict = {}
     home = shared_values(hand, False)[0]
@@ -508,7 +544,7 @@ def feasibility(
             voxels: dict = {}
             for name, fam in fams.items():
                 table = spheres if not fam.palm else cylinders
-                for vf2 in fam.vf2_options:
+                for vf2 in _vf2_options(hand, fam):
                     entry = table.setdefault(name, {}).setdefault(tuple(vf2), {})
                     held = entry.setdefault(spread, [])
                     misses = 0
@@ -534,10 +570,18 @@ def feasibility(
     return Feasibility(reach, straight, spheres, cylinders, diameters)
 
 
+def _vf2_options(hand: Any, fam: Any) -> list[tuple[str, ...]]:
+    """The family's VF2 options whose digits ``hand`` has; none for a pad family on a hand
+    without a thumb."""
+    if not fam.palm and "thumb" not in hand.digits:
+        return []
+    return [o for o in fam.vf2_options if set(vf2_digits(fam, o)) <= set(hand.digits)]
+
+
 def _home_samples(hand: Any, digits: Sequence[str]) -> dict[str, DigitSamples]:
     """Samples of ``digits`` with the shared motors at HOME, kept on the hand map for reuse."""
     cache = hand.__dict__.setdefault("_feasibility_samples", {})
-    key = (int(SAMPLES.value), float(CONE.value))
+    key = (int(SAMPLES.value), *_geometry(hand))
     home = shared_values(hand, False)[0]
     for digit in digits:
         if (digit, key) not in cache:
@@ -548,7 +592,7 @@ def _home_samples(hand: Any, digits: Sequence[str]) -> dict[str, DigitSamples]:
 def _home_bones(hand: Any, digit: str) -> np.ndarray:
     """The bone points (n, k, 3) of each of ``digit``'s samples at HOME, kept on the hand map."""
     cache = hand.__dict__.setdefault("_feasibility_bones", {})
-    key = (digit, int(SAMPLES.value), float(CONE.value))
+    key = (digit, int(SAMPLES.value), *_geometry(hand))
     if key not in cache:
         q = _home_samples(hand, [digit])[digit].q
         cache[key] = _bone_points(hand, digit, q, max(hand.sites[f"{digit}.tip"].skin, 1e-3))
@@ -562,6 +606,8 @@ def sphere_centers(
     fingers ``vf2`` (spread at HOME), with their opposition angles [rad] and the thumb's push."""
     mu = float(MU.value if mu is None else np.asarray(getattr(mu, "value", mu)))
     fam = load_family(family)
+    if fam.palm:
+        raise ValueError(f"{fam.name} holds against the palm: see cylinder_offsets")
     return _sphere(hand, fam, vf2, diameter, _home_samples(hand, ["thumb", *vf2]), mu)
 
 
@@ -569,5 +615,6 @@ def cylinder_offsets(hand: Any, family: Any, vf2: Sequence[str], diameter: float
     """The offsets [m] along the palm (from its origin, along its second axis) of the axis of a
     cylinder of ``diameter`` [m] held by a palm ``family`` with fingers ``vf2`` (spread at HOME)."""
     fam = load_family(family)
-    digits = list(vf2) + (["thumb"] if fam.thumb == "contact" and "thumb" not in vf2 else [])
-    return _cylinder(hand, fam, vf2, diameter, _home_samples(hand, digits))
+    if not fam.palm:
+        raise ValueError(f"{fam.name} holds against the thumb: see sphere_centers")
+    return _cylinder(hand, fam, vf2, diameter, _home_samples(hand, vf2_digits(fam, vf2)))

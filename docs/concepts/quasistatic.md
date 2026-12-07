@@ -4,7 +4,7 @@ kernelspec:
   name: python3
 ---
 
-# Quasi-static tuning
+# Quasi-static tuning: the theory
 
 A virtual model controller is a set of springs and dampers, and tuning it means choosing their
 Params: where a spring pulls, how stiff it is, how hard a field pushes. This page explains how to

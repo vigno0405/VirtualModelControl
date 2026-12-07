@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: gait, cycle, trajectory
 ---
 
 # Plan periodic motions and virtual states

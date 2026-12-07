@@ -80,3 +80,35 @@ def test_fit_primitive_finds_sphere_cylinder_and_box():
         assert pose[:3, 3] == pytest.approx(t, abs=2e-3), kind
         gap = fitted.gap((points - pose[:3, 3]) @ pose[:3, :3])
         assert np.sqrt(np.mean(gap**2)) < 1e-3, kind
+
+
+def test_fit_primitive_from_one_side():
+    """What a camera sees, half of the surface in any orientation: the fit passes through the
+    points, and where a box shows two sides or more, or a can its round side, the size is right."""
+    rng = np.random.default_rng(3)
+    can, box = (
+        grasp.Primitive("cylinder", (0.025, 0.05)),
+        grasp.Primitive("box", (0.01, 0.02, 0.04)),
+    )
+    half = np.array(box.size)
+    angle, z = rng.uniform(0, 2 * np.pi, 400), rng.uniform(-0.05, 0.05, 400)
+    round_side = np.stack([np.cos(angle), np.sin(angle), 0 * angle], axis=1)
+    side, sign = rng.integers(3, size=600), rng.choice([-1.0, 1.0], 600)
+    flat = rng.uniform(-1, 1, (600, 3)) * half
+    flat[np.arange(600), side] = sign * half[side]
+    surfaces = [
+        (can, 0.025 * round_side + z[:, None] * [0, 0, 1], round_side),
+        (box, flat, sign[:, None] * np.eye(3)[side]),
+    ]
+    for prim, points, normals in surfaces:
+        for view in ((1, 1, 1), (-1, 2, 0.5), (0.3, -1, 1)):
+            seen = normals @ np.array(view) / np.linalg.norm(view) > 0.2
+            R = np.linalg.qr(rng.normal(size=(3, 3)))[0]
+            R *= np.linalg.det(R)
+            x = points[seen] @ R.T + rng.uniform(-0.1, 0.3, 3)
+            x += rng.normal(0, 3e-4, x.shape)
+            for n in (None, normals[seen] @ R.T):
+                fitted, pose = grasp.fit_primitive(x, n, type=prim.type)
+                gap = fitted.gap((x - pose[:3, 3]) @ pose[:3, :3])
+                assert np.sqrt(np.mean(gap**2)) < 6e-4, (prim.type, view)
+                assert sorted(fitted.size) == pytest.approx(sorted(prim.size), abs=1.5e-3), view

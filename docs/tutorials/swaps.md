@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: switch, blend, change, schedule
 ---
 
 # Swaps and schedules

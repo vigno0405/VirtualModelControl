@@ -1,5 +1,6 @@
 ---
 hide-toc: true
+keywords: hand, types, GRASP, pinch, pictures
 ---
 
 # Grasp taxonomy
@@ -24,8 +25,9 @@ thumb's pad, or the side of a finger) and which fingers press: VF2, from the ind
 pinky (5). The rows say where the thumb is: abducted, opposite the fingers, or adducted, beside
 them.
 
-**The pictures** are templates. For each type we picked an object, and `vmc.grasp.compile` built
-the springs that hold it with the family and the fingers of that type.
+**The pictures** are templates. For each type we picked an object, and `vmc.grasp.compile` placed
+it in the hand and built the springs that hold it, with the family and the fingers of that type.
+The call is beside the large view.
 `vmc.grasp.taxonomy.type_of` then names the type back from the template. It does so for all of
 them but the fixed hook (15), whose template is that of the adducted thumb (4).
 
@@ -36,8 +38,10 @@ that the paper counts in people at work.
 finger, as one holds a key (the lateral grasp, 16), and the templates press with the pads and the
 palm only. The other two are the distal type (19) and the parallel extension (22).
 
-Two of the objects, the disks (10 and 12), are placed by hand with `compile(..., pose=)`, facing
-the palm as in the taxonomy. The others are where `compile` places them.
+We simulated each template closing on its object, as in [Your first grasp](tutorials/first-grasp.md).
+In all but one, every contact spring ends up pressing with its force. In the power sphere (11) the
+middle phalanges of the index and the pinky pass beside the ball, and their tips press harder
+instead.
 
 The taxonomy is from T. Feix, J. Romero, H.-B. Schmiedmayer, A. M. Dollar and D. Kragic, [The
 GRASP taxonomy of human grasp types](https://doi.org/10.1109/THMS.2015.2470657), IEEE

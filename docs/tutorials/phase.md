@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: hand, close, open, grasp, tank
 ---
 
 # Phases
@@ -31,12 +32,11 @@ ball = {"primitive": {"type": "sphere", "size": [0.02]}, "mass": 0.05}
 dt = 1 / 330  # [s]
 
 
-def build(family="precision_pad", vf2=("index", "middle"), pose=None):
+def build(vf2=("index", "middle")):
     """The robot with the ball in it, its hand map and the template."""
     robot = adapt.add_dynamics(adapt.hand(), damping=0.01)
     hand = adapt.hand_map(robot)
-    template = vmc.grasp.compile(family, hand, ball, vf2=list(vf2),
-                                 pose=pose)
+    template = vmc.grasp.compile("precision_pad", hand, ball, vf2=vf2)
     center = template.params["pose.position"].value
     for name, site in hand.sites.items():
         pad = robot.point(site.site, offset=site.offset)
@@ -127,7 +127,8 @@ empty = vmc.grasp.PhaseController(vmc.VMCController(compiled), template,
                                   duration=None, level=0.0)
 empty.step(0.0, vmc.sim.ModelPlant(robot).read())  # the hand open, z = 0
 empty.set({"gate.contact": 1.0})
-float(empty.template_values()["gate.contact"])
+gate = float(empty.template_values()["gate.contact"])
+print(f"contact gate: {gate:.2f}")
 ```
 
 Nothing happened: the tank had nothing to pay with. The shaping springs turn off while the

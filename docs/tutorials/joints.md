@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: rail, rotary, prismatic, coupling, mass
 ---
 
 # Joints and bodies

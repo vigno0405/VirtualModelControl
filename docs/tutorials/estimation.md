@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: sensors, Kalman, state, camera, IMU
 ---
 
 # Estimate the state of a soft arm

@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: gains, MPC, model predictive control, retune
 ---
 
 # Quasi-static tuning

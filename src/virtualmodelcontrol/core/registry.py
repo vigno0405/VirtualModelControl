@@ -7,7 +7,7 @@ from collections.abc import Callable
 from importlib.metadata import entry_points
 from typing import Any, TypeVar
 
-T = TypeVar("T")
+_T = TypeVar("_T")
 
 GROUP = "virtualmodelcontrol.plugins"
 """Entry-point group scanned for plugins; loading an entry point runs its ``register`` calls."""
@@ -16,14 +16,14 @@ _REGISTRY: dict[str, dict[str, Any]] = {}
 _plugins_loaded = False
 
 
-def register(kind: str, name: str) -> Callable[[T], T]:
+def register(kind: str, name: str) -> Callable[[_T], _T]:
     """Class or function decorator: make ``obj`` available as ``get(kind, name)``.
 
     Defining the same class again (a script or a notebook cell run twice) replaces it; another
     object under a taken name is refused.
     """
 
-    def decorate(obj: T) -> T:
+    def decorate(obj: _T) -> _T:
         table = _REGISTRY.setdefault(kind, {})
         if name in table and table[name] is not obj and not _same_definition(table[name], obj):
             raise ValueError(f"a {kind} named {name!r} is already registered")

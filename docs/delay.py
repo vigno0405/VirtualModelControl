@@ -9,7 +9,7 @@ import virtualmodelcontrol as vmc
 
 class Delayed:
     """Wraps a simulated ``plant``: each command reaches it ``delay`` [s] late, rounded to
-    whole control periods ``dt`` [s]."""
+    whole control periods ``dt`` [s], at least one."""
 
     def __init__(self, plant, delay, dt):
         self.plant = plant

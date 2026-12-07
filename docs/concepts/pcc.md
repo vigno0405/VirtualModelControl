@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: constant curvature, continuum, Helyx
 ---
 
 # Soft-arm kinematics

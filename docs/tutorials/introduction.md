@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: idea, overview, beginner, start, virtual model control
 ---
 
 # How it works

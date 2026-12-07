@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: modules, architecture, structure
 ---
 
 # How the library is organized

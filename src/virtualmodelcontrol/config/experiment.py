@@ -42,14 +42,14 @@ class Experiment:
     log folders start (the configuration file's folder, for ``load``; else the working
     directory).
 
-    A ``grasp`` section replaces ``controller`` with a grasp template: the ``family``, the
-    ``hand`` (a registered hand map, built on the robot), the ``object`` and the
-    ``environment`` (optional) of ``vmc.grasp.compile``, with its other options (``vf2``,
-    ``split``, an element group's changes, ...) as further keys, and ``duration`` [s], the time
-    the phase z takes from 0 to 1 (null: z is a live Param). A ``PhaseController`` runs it, so
-    the log records z, the gates and the forces. The plant's ``object``, ``{stiffness}`` [N/m],
-    puts the template's object on the simulated robot: a one-sided spring on each site of the
-    hand map, at the object's surface less the site's skin. ``save`` writes the ``grasp``
+    A ``grasp`` section replaces ``controller`` with a grasp template: the ``family`` (optional
+    when the object names one), the ``hand`` (a registered hand map, built on the robot), the
+    ``object`` and the ``environment`` (optional) of ``vmc.grasp.compile``, with its other options
+    (``vf2``, ``split``, an element group's changes, ...) as further keys, and ``duration`` [s],
+    the time the phase z takes from 0 to 1 (null: z is a live Param). A ``PhaseController`` runs
+    it, so the log records z, the gates and the forces. The plant's ``object``, ``{stiffness}``
+    [N/m], puts the template's object on the simulated robot: a one-sided spring on each site of
+    the hand map, at the object's surface less the site's skin. ``save`` writes the ``grasp``
     section as it was given: the template's Params are not written back.
     """
 
@@ -187,14 +187,14 @@ class Experiment:
     def _grasp(self) -> Any:
         """The grasp section's template, and its object on the simulated robot."""
         spec = dict(self.spec["grasp"])
-        check_keys(spec, ("grasp",), None, required=("family", "hand", "object"))
+        check_keys(spec, ("grasp",), None, required=("hand", "object"))
         if self.spec.get("swaps") or self.settings.get("schedule"):
             raise ValueError("grasp: a grasp runs its own phases, without `swaps` or `schedule`")
         hand = template("hand", spec["hand"], ("grasp", "hand"))(self.robot)
         options = {k: v for k, v in spec.items() if k not in GRASP}
         try:
             out = grasp.compile(
-                spec["family"], hand, spec["object"], spec.get("environment"), **options
+                spec.get("family"), hand, spec["object"], spec.get("environment"), **options
             )
         except ValueError as exc:
             raise ValueError(f"grasp: {exc}") from None

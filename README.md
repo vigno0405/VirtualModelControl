@@ -46,7 +46,7 @@ pip installs them with the library:
 | [SciPy](https://scipy.org) | 1.11 or newer | rotations of chains built from DH tables; fitting stiffness and damping; grasp fits and reach |
 | [matplotlib](https://matplotlib.org) | 3.8 or newer | figures and animations |
 | [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) | 0.5 or newer | MP4 videos of the animations |
-| [PyYAML](https://pyyaml.org) | 6 or newer | robot and hardware files |
+| [PyYAML](https://pyyaml.org) | 6 or newer | robot, hardware, grasp and experiment files |
 | [PyTorch](https://pytorch.org) (optional, `pip install virtualmodelcontrol[torch]`) | 2.0 or newer | models as PyTorch code |
 
 ## The example in the figure
@@ -93,11 +93,14 @@ Each example builds a ready-made robot, controls it in simulation and animates t
 - [Hand][hand]: grasp a ball, alone or mounted on a UR5 arm.
 - [Turtle][turtle]: two cranks that follow a virtual flywheel.
 
+The [grasp explorer][explorer] shows the hand holding balls, cans, disks and boxes of many sizes,
+in 3D, each with a [grasp template][first-grasp] built from the object's shape and mass.
+
 ## Documentation
 
 The [documentation][docs] holds the tutorials, the examples, the concepts and the API. What
-changed is in the [changelog][changelog], what comes next in the [roadmap][roadmap], and how to
-contribute in [Contributing][contributing].
+changed is in the [changelog][changelog], what is still to check on the robots in the
+[roadmap][roadmap], and how to contribute in [Contributing][contributing].
 
 ## Authors
 
@@ -114,6 +117,8 @@ The code is under the [MIT license][license].
 [finger]: https://vigno0405.github.io/VirtualModelControl/examples/finger.html
 [hand]: https://vigno0405.github.io/VirtualModelControl/examples/hand.html
 [turtle]: https://vigno0405.github.io/VirtualModelControl/examples/turtle.html
+[explorer]: https://vigno0405.github.io/VirtualModelControl/grasp-explorer.html
+[first-grasp]: https://vigno0405.github.io/VirtualModelControl/tutorials/first-grasp.html
 [docs]: https://vigno0405.github.io/VirtualModelControl/
 [changelog]: https://vigno0405.github.io/VirtualModelControl/development/changelog.html
 [roadmap]: https://vigno0405.github.io/VirtualModelControl/development/roadmap.html

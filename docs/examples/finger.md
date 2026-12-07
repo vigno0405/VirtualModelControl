@@ -2,6 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
+keywords: ADAPT
 ---
 
 # Finger: fingertip stiffness and joint limits

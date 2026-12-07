@@ -29,6 +29,7 @@ extensions = [
     "sphinx_design",
     "video",
     "grasp_explorer",
+    "reference",
 ]
 
 myst_enable_extensions = ["amsmath", "colon_fence", "deflist", "dollarmath", "tasklist"]
@@ -38,11 +39,14 @@ myst_heading_anchors = 3
 nb_execution_mode = "force"
 nb_execution_raise_on_error = True
 nb_execution_timeout = 300
+nb_merge_streams = True  # what a cell prints is one block
 nb_render_markdown_format = "myst"  # tables computed by a page render as tables
 
 autosummary_generate = True
-autodoc_typehints = "description"
+autodoc_typehints = "signature"
+autodoc_preserve_defaults = True
 autodoc_member_order = "bysource"
+suppress_warnings = ["ref.param"]  # type variables have no page to link to
 autodoc_type_aliases = {"ArrayLike": "numpy.typing.ArrayLike"}
 napoleon_google_docstring = False
 napoleon_numpy_docstring = True
@@ -52,12 +56,13 @@ intersphinx_mapping = {
     "numpy": ("https://numpy.org/doc/stable", None),
 }
 
+# The changelog's comparison of a new version exists only once the version is tagged.
+linkcheck_ignore = [r"https://github\.com/vigno0405/VirtualModelControl/compare/.*"]
+
 html_theme = "sphinx_immaterial"
 html_title = "virtualmodelcontrol"
 html_logo = "_static/logo-light.svg"  # the header is navy in both color schemes
 html_favicon = "_static/favicon.svg"
-# Tooltips of API objects without their synopsis, which the theme joins with an em dash.
-object_description_options = [("py:.*", {"generate_synopses": None})]
 exclude_patterns = ["_build", "jupyter_execute", "schematics", "_ext"]
 
 # The layout of Material for MkDocs: the sections of the site as tabs under the header, the
@@ -110,4 +115,5 @@ html_show_sourcelink = False
 templates_path = ["_templates"]
 html_static_path = ["_static"]
 html_css_files = ["custom.css"]
+html_js_files = ["search.js"]
 add_module_names = False

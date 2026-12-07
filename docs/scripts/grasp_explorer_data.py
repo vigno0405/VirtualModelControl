@@ -25,7 +25,8 @@ from virtualmodelcontrol.robots import adapt
 from virtualmodelcontrol.viz.grasp import HAND, OBJECT, ROLES, _mesh, _mix
 
 FAMILIES = ("precision_pad", "power_pad", "power_palm_abducted", "power_palm_adducted")
-OBJECTS = ("sphere", "cylinder", "box")
+OBJECTS = {"sphere": "sphere", "cylinder": "cylinder", "disk": "cylinder", "box": "box"}
+"""The objects offered, and the primitive each one is."""
 SIZES = tuple(range(10, 210, 10))  # [mm], the size the hand spans
 MASSES = tuple(range(10, 210, 10))  # [g]
 STEPS = 101  # values of z from 0 to 1
@@ -33,15 +34,17 @@ REFERENCE = 0.05  # [kg], the mass the geometry is compiled with
 
 
 def primitive(kind: str, size: float) -> dict[str, Any]:
-    """The object of ``kind`` whose size across the grasp is ``size`` [mm]: a ball of that
-    diameter, a can of that diameter (at least 100 mm long, twice its diameter), or a box of that
-    thickness (its other sides at least 60 and 80 mm, 1.3 and 1.6 times its thickness)."""
-    d = size / 1000
-    if kind == "sphere":
-        return {"type": "sphere", "size": [d / 2]}
-    if kind == "cylinder":
-        return {"type": "cylinder", "size": [d / 2, max(d, 0.05)]}
-    return {"type": "box", "size": [d / 2, max(0.65 * d, 0.03), max(0.8 * d, 0.04)]}
+    """The object of ``kind`` and ``size`` [mm]: a ball of that diameter, a can of that diameter
+    (at least 100 mm long, twice its diameter), a disk of that diameter (30 mm thick, or as thick
+    as it is wide below that), or a box of that thickness (its other sides at least 60 and 80 mm,
+    1.3 and 1.6 times its thickness)."""
+    half = {
+        "sphere": (size / 2,),
+        "cylinder": (size / 2, max(size, 50)),
+        "disk": (size / 2, min(size / 2, 15)),
+        "box": (size / 2, max(0.65 * size, 30), max(0.8 * size, 40)),
+    }[kind]  # [mm]
+    return {"type": OBJECTS[kind], "size": [round(h / 1000, 5) for h in half]}
 
 
 def _round(x: Any, digits: int = 1) -> Any:
@@ -178,7 +181,8 @@ def build() -> dict[str, Any]:
         "sizes": list(SIZES),
         "masses": list(MASSES),
         "steps": STEPS,
-        "objects": list(OBJECTS),
+        "objects": OBJECTS,
+        "primitives": {k: [json.dumps(primitive(k, s)) for s in SIZES] for k in OBJECTS},
         "families": families,
         "options": options,
         "states": states,
@@ -197,8 +201,7 @@ def build() -> dict[str, Any]:
 THREE = ("index", "middle", "ring")
 FOUR = (*THREE, "pinky")
 EXAMPLES: dict[int, tuple[tuple[str, ...], str, int]] = {
-    # type: the fingers of VF2, the object (the explorer's, or a disk facing the palm) and its
-    # size [mm]
+    # type: the fingers of VF2, the object and its size [mm]
     1: (FOUR, "cylinder", 60),
     2: (FOUR, "cylinder", 20),
     3: (FOUR, "cylinder", 40),
@@ -212,7 +215,7 @@ EXAMPLES: dict[int, tuple[tuple[str, ...], str, int]] = {
     31: (("index",), "cylinder", 50),
     28: (("index", "middle"), "sphere", 70),
     26: (THREE, "sphere", 90),
-    18: (FOUR, "box", 100),
+    18: (FOUR, "cylinder", 100),
     9: (("index",), "box", 10),
     24: (("index",), "sphere", 5),
     33: (("index",), "sphere", 20),
@@ -224,30 +227,6 @@ EXAMPLES: dict[int, tuple[tuple[str, ...], str, int]] = {
     12: (FOUR, "disk", 60),
     13: (FOUR, "sphere", 60),
 }
-
-
-DISKS = {10: 30, 12: 20}  # [mm], how thick
-
-
-def _facing(hand: Any, number: int, diameter: float) -> np.ndarray:
-    """The pose (4x4) of a disk that faces the palm, as the taxonomy draws the power disk (10)
-    and the precision disk (12). The power disk lies on the palm; the precision disk is where the
-    same fingers hold a ball of its diameter, a radius along the line from the thumb to them."""
-    normal, along = np.array(hand.palm["normal"]), np.array(hand.palm["axes"][1])
-    if number == 10:
-        x = along
-        center = np.array(hand.palm["origin"]) - 0.01 * along
-        center = center + (hand.palm["skin"] + DISKS[10] / 2000) * normal
-    else:
-        ball = {"primitive": {"type": "sphere", "size": [diameter / 2]}, "mass": REFERENCE}
-        held = vmc.grasp.compile("precision_pad", hand, ball, vf2=list(FOUR)).params
-        x, center = held["pose.rotation"].value[:, 0], np.ravel(held["pose.position"].value)
-    axis = normal - (normal @ x) * x
-    axis /= np.linalg.norm(axis)
-    pose = np.eye(4)
-    pose[:3, :3] = np.column_stack([x, np.cross(axis, x), axis])
-    pose[:3, 3] = center
-    return pose
 
 
 def board() -> dict[str, Any]:
@@ -267,23 +246,15 @@ def board() -> dict[str, Any]:
         if entry["family"] is None:
             continue
         vf2, shape, size = EXAMPLES[number]
-        pose = None
-        if shape == "disk":
-            prim: dict[str, Any] = {
-                "type": "cylinder",
-                "size": [size / 2000, DISKS[number] / 2000],
-            }
-            pose = _facing(hand, number, size / 1000)
-        else:
-            prim = primitive(shape, size)
-        obj = {"primitive": prim, "mass": REFERENCE}
-        template = vmc.grasp.compile(entry["family"], hand, obj, vf2=list(vf2), pose=pose)
+        obj = {"primitive": primitive(shape, size), "mass": REFERENCE}
+        template = vmc.grasp.compile(entry["family"], hand, obj, vf2=list(vf2))
         data = viz.grasp_scene(template).data
         shared = shared or _shared(data)
         entry.update(
             vf2=list(vf2),
-            object=[shape, size, DISKS.get(number)],
-            mesh=prim["type"],
+            object=[shape, size],
+            primitive=json.dumps(obj["primitive"]),
+            mesh=OBJECTS[shape],
             o=_transform(template),
             d=data["frames"][0]["digits"],
             s=data["frames"][0]["springs"],
@@ -295,7 +266,7 @@ def board() -> dict[str, Any]:
             camera=[data["camera"]["azimuth"], data["camera"]["elevation"]],
             palm=template.family.palm,
             named=taxonomy.type_of(entry["family"], vf2, template.object.primitive).number,
-            explorer=shape in OBJECTS and size in SIZES,
+            explorer=size in SIZES,
         )
     return {
         "types": types,
