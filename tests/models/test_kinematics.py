@@ -11,7 +11,8 @@ DATA = np.load(Path(__file__).parents[1] / "data" / "derivatives.npz")
 
 
 def test_hand_tip_jacobians_and_hessians():
-    kin = vmc.Kinematics(adapt.hand())
+    recorded = dict.fromkeys(adapt.HAND_DIGITS, (0.0, 0.0, 0.0175))  # [m] the tips up to 2.5.0
+    kin = vmc.Kinematics(adapt.hand(tip_offsets=recorded))
     for i, q in enumerate(DATA["hand/q"]):
         for digit in adapt.HAND_DIGITS:
             np.testing.assert_allclose(

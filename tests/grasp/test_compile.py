@@ -21,10 +21,11 @@ def hand():
 
 
 def test_the_default_vf2_is_the_most_fingers_that_hold_the_object(hand):
-    template = grasp.compile("precision_pad", hand, BALL)
-    assert template.vf2 == ("index", "middle", "ring", "pinky")
+    large = {"primitive": {"type": "sphere", "size": [0.03]}, "mass": 0.05}  # 60 mm
+    assert grasp.compile("precision_pad", hand, large).vf2 == ("index", "middle", "ring", "pinky")
+    assert len(grasp.compile("precision_pad", hand, BALL).vf2) == 3
     tiny = {"primitive": {"type": "sphere", "size": [0.01]}, "mass": 0.01}  # 20 mm
-    assert len(grasp.compile("precision_pad", hand, tiny).vf2) < 4
+    assert len(grasp.compile("precision_pad", hand, tiny).vf2) < 3
 
 
 def test_a_template_has_live_params_for_every_number(hand):

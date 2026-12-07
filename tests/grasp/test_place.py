@@ -73,11 +73,11 @@ def test_fewer_fingers_pinch_a_disk_by_its_faces(hand):
     ("family", "vf2", "obj"),
     [
         ("precision_pad", FOUR[:1], entry("box", 0.005, 0.03, 0.04)),
-        ("precision_pad", FOUR[:3], entry("cylinder", 0.015, 0.05)),
+        ("precision_pad", FOUR[:3], entry("cylinder", 0.02, 0.05)),
         ("precision_pad", FOUR, disk(0.06, 0.03)),
-        ("precision_pad", FOUR, entry("superquadric", 0.02, 0.03, 0.04, 0.5, 0.5)),
+        ("precision_pad", FOUR, entry("superquadric", 0.03, 0.04, 0.05, 0.5, 0.5)),
         ("power_pad", FOUR[:2], entry("box", 0.04, 0.052, 0.064)),
-        ("power_pad", FOUR, entry("cylinder", 0.05, 0.1)),
+        ("power_pad", FOUR, entry("cylinder", 0.06, 0.12)),
         ("power_palm_abducted", FOUR, disk(0.08, 0.03)),
         ("power_palm_adducted", FOUR, entry("box", 0.015, 0.03, 0.04)),
     ],
@@ -107,7 +107,7 @@ def test_a_can_lies_across_the_palm_in_the_middle_of_where_it_is_held(hand):
 
 def test_the_thinnest_axis_lies_along_the_push_and_the_longest_near_the_knuckles(hand):
     normal, across = np.asarray(hand.palm["normal"]), np.asarray(hand.palm["axes"][0])
-    sides = entry("box", 0.04, 0.015, 0.03)  # thin along y, long along x
+    sides = entry("box", 0.04, 0.02, 0.03)  # thin along y, long along x
     R, _ = pose_of(grasp.compile("power_palm_adducted", hand, sides))
     assert R[:, 1] == pytest.approx(normal) and R[:, 0] == pytest.approx(across)
     assert np.linalg.det(R) == pytest.approx(1.0)

@@ -113,7 +113,7 @@ fingertips. With fewer fingers, the pads pinch it by its faces.
 :tags: [remove-input]
 from IPython.display import HTML
 
-disk = {"primitive": {"type": "cylinder", "size": [0.035, 0.015]}, "mass": 0.05}
+disk = {"primitive": {"type": "cylinder", "size": [0.03, 0.015]}, "mass": 0.05}
 four = ["index", "middle", "ring", "pinky"]
 cases = [("power_palm_abducted", four, "on the palm"),
          ("precision_pad", four, "around the rim"),

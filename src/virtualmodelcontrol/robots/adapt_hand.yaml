@@ -14,20 +14,33 @@ digits:
   ring: {joints: [12, 13, 14, 15], names: [spread, MCP, PIP, DIP]}
   pinky: {joints: [16, 17, 18, 19], names: [spread, MCP, PIP, DIP]}
 
-# Pressing sites on the bone axis, as a robot site and an offset in its frame. The thumb's tip is
-# the end of its last phalanx, (-0.025, 0, 0) in the last joint frame, 0.0175 m from the robot's
-# own "thumb/tip" site; a middle site is the middle of the middle phalanx.
+# Pressing sites on the bone axis, as a robot site and an offset in its frame. A tip is the robot's
+# own (adapt.HAND_TIP_OFFSETS); a middle site is the middle of the middle phalanx. `normal`: where
+# the pad faces, (0, 1, 0) unless given. A finger's is at right angles to its bone and to its
+# flexion axis, which is its spread axis (adapt.HAND_JOINTS).
 sites:
-  thumb.tip: {site: thumb/tip, offset: [-0.025, 0.0, -0.0175]}
+  thumb.tip: {site: thumb/tip}
   thumb.middle: {site: thumb/middle_cog, offset: [-0.000132, -0.001227, 0.000534]}
-  index.tip: {site: index/tip}
-  index.middle: {site: index/middle_cog, offset: [0.000717, -0.001129, 0.000582]}
-  middle.tip: {site: middle/tip}
-  middle.middle: {site: middle/middle_cog, offset: [0.000793, -0.001086, 0.000448]}
-  ring.tip: {site: ring/tip}
-  ring.middle: {site: ring/middle_cog, offset: [0.001045, -0.001093, 0.000231]}
-  pinky.tip: {site: pinky/tip}
-  pinky.middle: {site: pinky/middle_cog, offset: [0.001655, -0.000573, -0.000621]}
+  index.tip: {site: index/tip, normal: [0.140517, 0.943569, -0.299886]}
+  index.middle:
+    site: index/middle_cog
+    offset: [0.000717, -0.001129, 0.000582]
+    normal: [0.140517, 0.943569, -0.299886]
+  middle.tip: {site: middle/tip, normal: [0.036359, 0.936295, -0.349327]}
+  middle.middle:
+    site: middle/middle_cog
+    offset: [0.000793, -0.001086, 0.000448]
+    normal: [0.036359, 0.936295, -0.349327]
+  ring.tip: {site: ring/tip, normal: [-0.055584, 0.937022, -0.34482]}
+  ring.middle:
+    site: ring/middle_cog
+    offset: [0.001045, -0.001093, 0.000231]
+    normal: [-0.055584, 0.937022, -0.34482]
+  pinky.tip: {site: pinky/tip, normal: [-0.211896, 0.947676, -0.238768]}
+  pinky.middle:
+    site: pinky/middle_cog
+    offset: [0.001655, -0.000573, -0.000621]
+    normal: [-0.211896, 0.947676, -0.238768]
 
 # From the bone axis to the pad's surface, for every pressing site and the palm, until measured.
 skin: 0.008

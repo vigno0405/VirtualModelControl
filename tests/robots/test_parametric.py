@@ -68,7 +68,7 @@ def test_hand_overrides_one_entry_and_keeps_the_rest():
     default, custom = (
         adapt.hand(),
         adapt.hand(
-            tip_offsets={"thumb": (-0.025, 0.0, 0.0)},
+            tip_offsets={"thumb": (-0.030, 0.0, 0.0)},
             finger_transmissions={"index": {"c_param": 0.012}},
             link_masses={"pinky_distal": 0.004},
         ),

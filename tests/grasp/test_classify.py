@@ -19,9 +19,9 @@ def thing(kind, size, mass=0.05):
 CASES = [
     ("precision_pad", thing("sphere", [0.03]), ["index"]),
     ("precision_pad", thing("sphere", [0.02]), ["index", "middle"]),
-    ("precision_pad", thing("box", [0.025, 0.04, 0.04]), ["index", "middle", "ring", "pinky"]),
+    ("precision_pad", thing("box", [0.03, 0.04, 0.05]), ["index", "middle", "ring", "pinky"]),
     ("power_pad", thing("sphere", [0.04]), None),
-    ("power_pad", thing("sphere", [0.05]), ["index", "middle", "ring", "pinky"]),
+    ("power_pad", thing("sphere", [0.065]), ["index", "middle", "ring", "pinky"]),
     ("power_palm_abducted", thing("cylinder", [0.03, 0.08], 0.1), None),
     ("power_palm_adducted", thing("box", [0.02, 0.06, 0.02], 0.1), None),
     ("power_palm_adducted", thing("cylinder", [0.02, 0.06], 0.1), ["middle", "ring", "pinky"]),

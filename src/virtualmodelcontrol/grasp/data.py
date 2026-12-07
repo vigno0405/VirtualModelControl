@@ -311,11 +311,13 @@ def _family(spec: dict, where: str) -> Family:
 @dataclass
 class Site:
     """An abstract site of a hand (``index.tip``): the robot's ``site`` and an ``offset`` [m] in
-    that site's frame, on the bone axis; ``skin`` [m] from there to the pad's surface."""
+    that site's frame, on the bone axis; ``skin`` [m] from there to the pad's surface, along the
+    pad's ``normal`` in the same frame (a unit vector, on the palm side)."""
 
     site: str
     offset: tuple[float, float, float] = (0.0, 0.0, 0.0)
     skin: float = 0.0
+    normal: tuple[float, float, float] = (0.0, 1.0, 0.0)
 
 
 @dataclass
@@ -438,9 +440,18 @@ def hand_map(
     skin = float(spec.get("skin", 0.0))
     sites = {}
     for name, entry in spec["sites"].items():
-        entry = _check(entry, (where, "sites", name), ("site", "offset", "skin"), ("site",))
+        keys = ("site", "offset", "skin", "normal")
+        entry = _check(entry, (where, "sites", name), keys, ("site",))
         offset = tuple(float(x) for x in entry.get("offset", (0.0, 0.0, 0.0)))
-        sites[name] = Site(str(entry["site"]), offset, float(entry.get("skin", skin)))  # type: ignore[arg-type]
+        n = np.asarray(entry.get("normal", (0.0, 1.0, 0.0)), dtype=float)
+        if n.shape != (3,) or not np.linalg.norm(n) > 0.0:
+            raise ValueError(f"{where}.sites.{name}.normal: three numbers, not all zero, got {n}")
+        sites[name] = Site(
+            str(entry["site"]),
+            offset,  # type: ignore[arg-type]
+            float(entry.get("skin", skin)),
+            tuple((n / np.linalg.norm(n)).tolist()),
+        )
     digits = {}
     for digit, entry in spec["digits"].items():
         if digit not in DIGITS:

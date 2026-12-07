@@ -92,7 +92,7 @@ def test_a_grasp_file_says_what_is_wrong(change, message):
 def test_every_pad_presses_a_disk_where_compile_places_it(family, across):
     disk = {"type": "cylinder", "size": [across / 2, 0.015]}
     grasp = {"hand": "adapt", "object": {"primitive": disk, "mass": 0.05, "family": family}}
-    settings = {**FILE["experiment"], "duration": 3.0}
+    settings = {**FILE["experiment"], "duration": 5.0}
     experiment = vmc.config.load(
         {**FILE, "grasp": {**grasp, "duration": 1.5}, "experiment": settings}
     )

@@ -81,6 +81,30 @@ def test_the_adapt_hand_map():
     assert np.allclose(hand.coupling @ hand.q_of(joints), joints, atol=1e-9)
 
 
+def test_the_adapt_hand_maps_tips_are_the_robots():
+    longer = adapt.hand(tip_offsets={"thumb": (-0.030, 0.0, 0.0)})
+    for robot in (adapt.hand(), longer):
+        hand = adapt.hand_map(robot)
+        for digit in adapt.HAND_DIGITS:
+            site = hand.sites[f"{digit}.tip"]
+            assert (site.site, site.offset) == (f"{digit}/tip", (0.0, 0.0, 0.0))
+
+
+def test_a_site_says_where_its_pad_faces():
+    text = resources.files("virtualmodelcontrol.robots") / "adapt_hand.yaml"
+    spec, robot = yaml.safe_load(text.read_text("utf-8")), adapt.hand()
+
+    def site(**entry):
+        sites = {**spec["sites"], "index.tip": {"site": "index/tip", **entry}}
+        return grasp.hand_map({**spec, "sites": sites}, robot).sites["index.tip"]
+
+    assert site().normal == (0.0, 1.0, 0.0)
+    assert site(normal=[0, 3, 4]).normal == pytest.approx((0.0, 0.6, 0.8))
+    for wrong in ([0, 0, 0], [1, 0]):
+        with pytest.raises(ValueError, match=r"index\.tip\.normal: three numbers"):
+            site(normal=wrong)
+
+
 def test_the_palm_of_a_hand_map_is_orthonormal():
     text = resources.files("virtualmodelcontrol.robots") / "adapt_hand.yaml"
     spec, robot = yaml.safe_load(text.read_text("utf-8")), adapt.hand()

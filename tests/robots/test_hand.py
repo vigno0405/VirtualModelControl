@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 import virtualmodelcontrol as vmc
 from virtualmodelcontrol.models import evaluate_frame
@@ -14,12 +15,38 @@ THUMB_LINKS = ("CMC1", "CMC2", "MCP", "IP")
 
 
 def test_fingertips_match_the_recorded_hand():
-    model = adapt.hand().model
+    recorded = dict.fromkeys(adapt.HAND_DIGITS, (0.0, 0.0, 0.0175))  # [m] the tips up to 2.5.0
+    model = adapt.hand(tip_offsets=recorded).model
     for i, q in enumerate(DATA["q"]):
         for digit in adapt.HAND_DIGITS:
             np.testing.assert_allclose(
                 evaluate_frame(model, q, f"{digit}/tip")[1], DATA[f"{digit}_tip"][i], atol=1e-15
             )
+
+
+@pytest.mark.parametrize("digit", adapt.HAND_DIGITS)
+def test_each_tip_is_at_the_end_of_its_last_phalanx(digit):
+    tip = np.array(adapt.HAND_TIP_OFFSETS[digit])
+    length = np.linalg.norm(tip)
+    assert length == pytest.approx(0.025 if digit == "thumb" else 0.0175, abs=5e-5)
+    bone = np.array(adapt.HAND_JOINTS[digit][-1][1])  # the phalanx before it, at q = 0
+    mass = np.array(adapt.HAND_LINK_COGS[f"{digit}_distal"])  # its own center of gravity
+    for along in (bone, mass):
+        assert tip @ along > np.cos(np.radians(15.0)) * length * np.linalg.norm(along)
+    assert 0.4 < tip @ mass / length**2 < 0.65  # about halfway to the tip
+
+
+@pytest.mark.parametrize("finger", adapt.FINGERS)
+def test_a_fingers_bone_and_its_two_axes_are_at_right_angles(finger):
+    """The tip is along the bone, and the pad faces along the spread axis (adapt_hand.yaml)."""
+    spread, _, _, (_, bone, flexion) = adapt.HAND_JOINTS[finger]
+    tip = np.array(adapt.HAND_TIP_OFFSETS[finger])
+    np.testing.assert_allclose(np.cross(bone, tip) / np.linalg.norm(bone), 0.0, atol=1e-4)
+    pad = np.cross(flexion, bone) / np.linalg.norm(bone)
+    np.testing.assert_allclose(pad, spread[2], atol=2e-3)
+    sites = adapt.hand_map().sites
+    for name in (f"{finger}.tip", f"{finger}.middle"):
+        np.testing.assert_allclose(sites[name].normal, spread[2], atol=1e-5)
 
 
 def test_joint_frames_match_the_recorded_hand():

@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [2.5.1] - 2026-12-07
+
+### Fixed
+
+- The ADAPT hand's fingertips are at the end of their last phalanges. `adapt.HAND_TIP_OFFSETS` had
+  (0, 0, 0.0175) m in the last joint frame for every digit, along the hand's z axis and not along
+  the bone. The thumb's is now (-0.025, 0, 0), 30.5 mm away; each finger's is 17.5 mm along its
+  own bone, 6 (index, middle), 8 (ring) and 10 mm (pinky) away. **This changes numbers** for every
+  element, Jacobian and force estimate at a `<digit>/tip` site of `adapt.hand` and
+  `ur5.with_hand`. To keep the old points, pass
+  `tip_offsets=dict.fromkeys(adapt.HAND_DIGITS, (0.0, 0.0, 0.0175))`.
+- The pads of the ADAPT hand map's fingers face at right angles to their bones. They faced along
+  the hand's y axis, 19 to 21 degrees off. A hand map gives a site's direction as `normal`
+  (`grasp.Site.normal`); without it, it is the y axis of the site's frame, as before.
+- **Grasp templates on ADAPT change** with the two fixes above, in where `grasp.compile` places an
+  object and in the sizes it accepts. Three or four fingers need a larger object: a sphere of
+  60 mm in a four-finger `precision_pad` (40 before) and of 120 mm in a four-finger `power_pad`
+  (100 before). A disk no longer finds a place between the thumb and three fingers. The adducted
+  palm family holds cylinders up to 120 mm (110 before).
+- `adapt.hand_map(robot)` takes its tips from the robot's own sites. Before, it moved the thumb's
+  by a fixed offset, which put it 30.5 mm off on a robot whose `tip_offsets` were already right.
+
 ## [2.5.0] - 2026-12-07
 
 A minor release, the last large one before a freeze: grasp templates from the GRASP taxonomy
@@ -1196,7 +1218,8 @@ First public release.
 - `robots.adapt`: the ADAPT finger (two motors, coupled distal joints), joint-angle coordinate
   and joint-limit spring.
 
-[Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.1...HEAD
+[2.5.1]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.2.0...v2.5.0
 [2.2.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.0.0...v2.1.0

@@ -26,6 +26,15 @@ def test_skeletons_have_the_right_shape():
     np.testing.assert_allclose(viz.skeleton(ur5.arm(), q)[0][-1], tool, atol=1e-12)  # to the flange
 
 
+def test_the_thumb_is_drawn_along_its_last_phalanx():
+    q = np.zeros(13)
+    on_arm = viz.skeleton(ur5.with_hand(), np.zeros(19))[1:]  # the arm, then the digits
+    for thumb in (viz.skeleton(adapt.hand(), q)[0], on_arm[0]):
+        before, last = np.diff(thumb[-3:], axis=0)
+        assert before @ last > np.cos(np.radians(15.0)) * np.linalg.norm(before) * 0.025
+        np.testing.assert_allclose(np.linalg.norm(last), 0.025, atol=1e-12)
+
+
 def test_joint_dots_only_on_rigid_chains():
     with viz.style(usetex=False):
         fig, ax = plt.subplots()

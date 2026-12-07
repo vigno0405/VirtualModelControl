@@ -56,10 +56,10 @@ params.table(adapt.hand(), {
 ```
 
 `adapt.hand` takes the module's tables as keyword arguments and replaces only the entries
-given, here the thumb's fingertip in its last joint frame:
+given, here a longer thumb tip, in its last joint frame:
 
 ```{code-cell} python
-custom = adapt.hand(tip_offsets={"thumb": (-0.025, 0.0, 0.0)})  # [m]
+custom = adapt.hand(tip_offsets={"thumb": (-0.030, 0.0, 0.0)})  # [m]
 for robot in (adapt.hand(), custom):
     print(vmc.Kinematics(robot).position(np.zeros(13), "thumb/tip"))
 ```
@@ -80,19 +80,14 @@ A ball sits in front of the palm, in the robot mechanism. The simulator feels it
 controller, compiled from its own components only, does not know it is there (see
 [contact](../tutorials/contact.md)). Springs pull three fingertips to the ball's center.
 
-The template's thumb tip, (0, 0, 0.0175) in its last joint frame like the fingers', is the point
-the hand's controllers attach to. It lies beside the thumb's last phalanx, which runs along
-$-x$. For a fingertip grasp we take the end of that phalanx, as in the custom hand above. The
-motor damping and the ball's stiffness are illustrative.
+The motor damping and the ball's stiffness are illustrative.
 
 ```{code-cell} python
 center, radius = np.array([-0.02, 0.08, 0.035]), 0.03  # [m]
 k_ball = 5000.0  # [N/m], stiffness of the ball's surface
 digits = ("thumb", "index", "middle")
-thumb_end = {"thumb": (-0.025, 0.0, 0.0)}  # [m], end of the last phalanx
 
-hand = adapt.hand(tip_offsets=thumb_end)
-hand = adapt.add_dynamics(hand, damping=0.01)  # [N·m·s/rad]
+hand = adapt.add_dynamics(adapt.hand(), damping=0.01)  # [N·m·s/rad]
 ctrl = vmc.Mechanism("ctrl")
 for d in digits:
     tip = hand.point(f"{d}/tip")

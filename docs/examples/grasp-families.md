@@ -113,7 +113,7 @@ glue("pp4", mm(r("precision_pad", ["index", "middle", "ring", "pinky"])), displa
 glue("pw1", mm(r("power_pad", ["index"])), display=False)
 glue("pw4", mm(r("power_pad", ["index", "middle", "ring", "pinky"])), display=False)
 four = ["index", "middle", "ring", "pinky"]
-assert mm(r("power_palm_adducted", four)) == "20 to 110"
+assert mm(r("power_palm_adducted", four)) == "20 to 120"
 assert mm(r("power_palm_abducted", four)) == "20 to 100"
 glue("straight", 1000 * float(report.straight), display=False)
 check = vmc.grasp.sphere_centers(hand, "precision_pad", ["index"], 0.200)
@@ -129,8 +129,10 @@ normals, and friction ends at $\arctan\mu$ = 26.6°.
 
 ## Against the grid check
 
-Before the templates, a grid check of the hand gave these numbers. The table compares them with
-the report above, with the spread motor at zero.
+Before the templates, a grid check of the hand gave these numbers. It took each fingertip 17.5 mm
+along the hand's z axis from the last joint, as the library did up to 2.5.0, which is 6 to 10 mm
+from the end of the finger. The table compares them with the report above, with the spread motor
+at zero.
 
 | | grid check | `feasibility` |
 |---|---|---|
@@ -139,18 +141,17 @@ the report above, with the spread motor at zero.
 | power pad, 1 finger | 40 to 140 mm | {glue:text}`pw1` mm |
 | power pad, 4 fingers | 80 to 120 mm | {glue:text}`pw4` mm |
 | palm, thumb abducted | 20 to 100 mm | 20 to 100 mm |
-| palm, thumb adducted | 20 to 110 mm | 20 to 110 mm |
+| palm, thumb adducted | 20 to 110 mm | 20 to 120 mm |
 | thumb to straight finger pads | at least 68 mm | {glue:text}`straight:.0f` mm |
 
-The palm families and the thumb's reach agree. The pad families agree at the small end, within
-20 mm, and differ at the large end: `feasibility` asks only that friction can hold the grasp,
-which the large spheres still satisfy, while the grid check stopped earlier. A stricter test, the
-two pushes themselves within $\arctan\mu$ of each other, gives the grid check's upper bounds for
-the precision grasps within 10 mm, but loses the smallest power-pad spheres. Neither checks
-collisions between the digits, which matter for small objects held with several fingers.
+The palm families agree within 10 mm. The pad families agree at the small end, except four fingers
+in a power pad, which need a larger sphere with the fingertips at the end of the fingers. They
+differ at the large end: `feasibility` asks only that friction can hold the grasp, which the large
+spheres still satisfy, while the grid check stopped earlier. Neither checks collisions between the
+digits, which matter for small objects held with several fingers.
 
-The thumb's tip reaches every fingertip to within a few millimeters (0.8 to 5.1 mm in the grid
-check):
+The thumb's tip reaches the tips of the index, the middle and the ring finger, and comes within
+about 10 mm of the pinky's (0.8 to 5.1 mm for the four in the grid check):
 
 ```{code-cell} python
 for where in ("tip", "middle"):

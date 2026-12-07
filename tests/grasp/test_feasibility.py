@@ -28,13 +28,17 @@ def test_samples_stay_within_the_joint_ranges(hand, samples):
         assert np.all(s.q[:, list(hand.shared)] == 0.0)  # the spread at HOME
 
 
-def test_the_thumb_reaches_every_fingertip(hand, samples):
-    reference = {"index": 0.8e-3, "middle": 2.0e-3, "ring": 0.8e-3, "pinky": 5.1e-3}  # [m]
-    for finger, gap in reference.items():
-        closest = feas._closest(
-            hand, "thumb.tip", f"{finger}.tip", samples["thumb"], samples[finger]
-        )
-        assert closest <= gap + 1e-4  # refined below the grid's own closest pair
+def test_the_thumb_reaches_every_fingertip(hand):
+    grid = {"index": 0.8e-3, "middle": 2.0e-3, "ring": 0.8e-3, "pinky": 5.1e-3}  # [m]
+    now = {"index": 0.5e-3, "middle": 0.5e-3, "ring": 0.5e-3, "pinky": 10.5e-3}  # [m]
+    up = dict.fromkeys(adapt.FINGERS, (0.0, 0.0, 0.0175))  # [m] the grid check's fingertips
+    for the_hand, gaps in ((adapt.hand_map(tip_offsets=up), grid), (hand, now)):
+        samples = feas._home_samples(the_hand, list(the_hand.digits))
+        for finger, gap in gaps.items():
+            closest = feas._closest(
+                the_hand, "thumb.tip", f"{finger}.tip", samples["thumb"], samples[finger]
+            )
+            assert closest <= gap + 1e-4  # refined below the grid's own closest pair
 
 
 @pytest.mark.parametrize(

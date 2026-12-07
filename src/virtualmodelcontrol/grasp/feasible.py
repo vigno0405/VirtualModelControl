@@ -3,7 +3,7 @@
 Each digit's joints are sampled on a grid within their ranges, through the hand map's coupling
 (a motor that drives several joints moves them together; a motor shared by several digits, such
 as a spread motor, stays at HOME or takes a few values for the whole hand). The pressing sites lie
-on the bone axis, and the pad's normal is the y axis of the site's frame, on the palm side.
+on the bone axis, and each pad's normal is the hand map's (``Site.normal``), on the palm side.
 
 A sphere of diameter D is held by a pad family with fingers VF2 when there is a center that the
 thumb's tip and every VF2 finger's pressing sites all touch (each D/2 plus the skin from it, its
@@ -104,7 +104,7 @@ def _site_function(hand: Any, names: Sequence[str]) -> ca.Function:
     for name in names:
         site = hand.sites[name]
         R, p = model.frame(q, site.site, pm)
-        outputs += [p + ca.mtimes(R, ca.DM(site.offset)), R[:, 1]]
+        outputs += [p + ca.mtimes(R, ca.DM(site.offset)), ca.mtimes(R, ca.DM(site.normal))]
     return ca.Function("sites", [q], outputs)
 
 

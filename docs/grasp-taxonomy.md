@@ -39,9 +39,9 @@ finger, as one holds a key (the lateral grasp, 16), and the templates press with
 palm only. The other two are the distal type (19) and the parallel extension (22).
 
 We simulated each template closing on its object, as in [Your first grasp](tutorials/first-grasp.md).
-In all but one, every contact spring ends up pressing with its force. In the power sphere (11) the
-middle phalanges of the index and the pinky pass beside the ball, and their tips press harder
-instead.
+Within 8 s, every contact spring of every template presses with its force. Until a finger's tip and
+middle phalanx both touch, the one that does presses harder; that takes longest in the power sphere
+(11).
 
 The taxonomy is from T. Feix, J. Romero, H.-B. Schmiedmayer, A. M. Dollar and D. Kragic, [The
 GRASP taxonomy of human grasp types](https://doi.org/10.1109/THMS.2015.2470657), IEEE

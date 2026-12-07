@@ -234,13 +234,14 @@ HAND_JOINTS = {
 """Joints of each digit: name, origin in the parent link frame [m], axis in the joint frame."""
 
 HAND_TIP_OFFSETS = {
-    "thumb": (0.0, 0.0, 0.0175),
-    "index": (0.0, 0.0, 0.0175),
-    "middle": (0.0, 0.0, 0.0175),
-    "ring": (0.0, 0.0, 0.0175),
-    "pinky": (0.0, 0.0, 0.0175),
+    "thumb": (-0.025, 0.0, 0.0),
+    "index": (-0.0023, 0.0056, 0.0164),
+    "middle": (0.0008, 0.0061, 0.0164),
+    "ring": (0.0045, 0.0061, 0.0158),
+    "pinky": (0.0081, 0.0055, 0.0145),
 }
-"""Fingertip in the last joint frame [m]."""
+"""Fingertip in the last joint frame [m], along the last phalanx: 25 mm from the thumb's last joint,
+17.5 mm from a finger's. Up to 2.5.0 every digit had (0, 0, 0.0175), along the hand's z axis."""
 
 HAND_FINGER_TRANSMISSIONS = {
     "index": {"r_motor": 0.005, "r_pulley": 0.00304, "c_param": 0.0109},
@@ -513,7 +514,7 @@ def hand_model(
     """The hand's kinematics: five digit chains in the hand base frame, coupled to 13 motors.
 
     Each argument overrides the default table of the same name (``HAND_FINGER_BASES``,
-    ``HAND_JOINTS``, ...) by key: ``tip_offsets={"thumb": (0.0, 0.0, 0.02)}`` changes the thumb
+    ``HAND_JOINTS``, ...) by key: ``tip_offsets={"thumb": (-0.03, 0.0, 0.0)}`` changes the thumb
     only. Lengths in meters, axes as directions.
     """
     geometry = {
@@ -635,9 +636,9 @@ def hand_map(robot: Mechanism | None = None, *, limits: Any = None, **geometry: 
     (``hand(**geometry)`` unless ``robot`` is given), its coupling and its joint ranges
     (``limits`` overrides ``HAND_JOINT_LIMITS`` by key).
 
-    The map's thumb tip is the end of the last phalanx, (-0.025, 0, 0) in the last joint frame;
-    the robot's own ``thumb/tip`` site is unchanged. Its breakaway torques (0.045 N·m on every
-    motor), force limit (3 N) and skin (8 mm) are assumptions until measured.
+    The map's tips are the robot's own ``<digit>/tip`` sites, so they follow its ``tip_offsets``.
+    Its breakaway torques (0.045 N·m on every motor), force limit (3 N) and skin (8 mm) are
+    assumptions until measured.
     """
     import yaml
 

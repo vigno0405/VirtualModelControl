@@ -15,9 +15,8 @@ needs a measurement on the robot:
 - **ADAPT hand, grasp templates:** the breakaway torque (0.045 N·m on every motor), the force
   limit (3 N per contact) and the skin (8 mm) of `adapt.hand_map()`. The pulses of `Slip` have
   run only in simulation.
-- **ADAPT hand, thumb tip:** the robot's site is (0, 0, 0.0175) m in the last joint frame, the
-  point the hand's controllers attach to, beside the last phalanx. The end of the phalanx is
-  about (−0.025, 0, 0) m, which the hand map uses.
+- **ADAPT hand, fingertips:** 25 mm from the thumb's last joint and 17.5 mm from a finger's, along
+  the last phalanx. The direction follows from the hand's geometry; the lengths are not measured.
 - **ADAPT finger, distal phalanx:** it weighs 0.025 kg in the finger's template and 0.0025 kg in
   the hand's.
 - **Helyx arms, gravity compensation:** about 20 % stronger than in the lab's code from before
