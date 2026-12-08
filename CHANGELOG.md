@@ -10,14 +10,20 @@ Only the documentation changes. All the numbers are the ones of 2.5.2.
 
 ### Changed
 
-- The tab "Plan" has two pages. "Planning with the full dynamics" is about collocation. It explains
-  the method and contains the former pages on obstacles, on periodic motions and on virtual states,
-  whose addresses lead to it. "Quasi-static tuning" is about tuning while the robot moves, and starts
-  with when to use it and with its steps.
-- "Robots with fewer motors than joints" starts with which controller to use. The moving rest has its
-  own section, with the idea, the code, and a comparison with a controller that measures every joint.
-- "Grasp templates" explains the difference between `precision_pad` and `power_pad`, with the same ball
-  held in both ways.
+- The tab "Plan" is now two, "Quasi-static tuning" and "Planning". Each one starts with when to use
+  the method and with its steps, and then has a short page for each topic. The theory of the
+  quasi-static tuning moves there from "Concepts", at the same address.
+- "Robots with fewer motors than joints" starts with which controller to use. The moving rest has
+  its own section, with the idea, the code, and a comparison with a controller that measures every
+  joint.
+- "Grasp templates" explains the difference between `precision_pad` and `power_pad`, with the same
+  ball held in both ways.
+
+### Added
+
+- "Tuning around an obstacle" tries several ways around an obstacle before the robot moves, and
+  starts the tuning from the best one.
+- "Planning a contact" plans the landing of a fingertip on a table.
 
 ### Removed
 

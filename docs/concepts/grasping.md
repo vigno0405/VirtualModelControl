@@ -295,7 +295,7 @@ already stretched adds energy. For this reason `vmc.grasp.PhaseController` makes
 through a [tank of energy](../tutorials/energy.md#limit-changes-with-a-tank). The gates, the forces
 and the position of the object change only as much as the tank can pay for. The dampers refill the
 tank, and so does switching off a stretched spring. When a template is [tuned while it
-runs](../tutorials/quasistatic.md), a `TankBudget` keeps the changes within the same budget.
+runs](../tutorials/quasistatic-online.md), a `TankBudget` keeps the changes within the same budget.
 
 Two things are outside this budget. The first is the [swap](../tutorials/phase.md#swap-templates)
 from one template to another. It mixes the torques of two controllers, which keeps them continuous,

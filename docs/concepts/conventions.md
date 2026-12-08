@@ -103,7 +103,7 @@ site
 plant
   What the controller drives: a simulator such as `ModelPlant`, or the real robot. In a plan,
   `Problem(system, plant=robot)` plans the motion of a larger `robot` than the controller's own
-  (see [Planning](../tutorials/optimize.md)).
+  (see [Planning](../tutorials/optimize-solvers.md#going-further)).
 
 tank
   An energy budget for changing a running controller: a change is applied as far as the tank

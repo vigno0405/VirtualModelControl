@@ -460,8 +460,9 @@ with a force of {glue:text}`soft_force:.2f` N, and the object is squeezed by
   `max_step=1e-4`.
 - **Friction.** A contact spring pushes only perpendicularly to the surface, so without friction a
   fingertip can slide away. Give `ContactFriction` the same stiffness `Param` as the spring.
-- **Smoothing.** For the optimization of a motion with contacts, the sudden start of the force is a
-  problem. With `smoothing=w`, the spring and the damper start gradually over a distance $w$ [m].
+- **Smoothing.** When a [motion with a contact is planned](optimize-contact.md), the sudden start of
+  the force is a problem. With `smoothing=w`, the spring and the damper start gradually over a
+  distance $w$ [m].
 
 In this tutorial the depth of the goal decided the force. To ask for a force and let the controller
 find the depth, continue with [Track a contact force](force.md).

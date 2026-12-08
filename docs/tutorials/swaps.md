@@ -60,7 +60,7 @@ assert max(abs(x) for x in ends) < 1e-12, ends
 assert np.allclose(np.gradient(w, t)[1:-1], dw[1:-1], atol=1e-3)  # the derivatives are w's
 ```
 
-The optimizer uses the same `blend_weight` when it [plans a swap](optimize.md). In this way it plans
+The optimizer uses the same `blend_weight` when it [plans a swap](optimize-motion.md). In this way it plans
 exactly what the controller will do.
 
 ## A swap on the soft arm

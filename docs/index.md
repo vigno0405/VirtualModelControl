@@ -75,8 +75,8 @@ import docs_setup
 
 :::{grid-item-card} Plan and tune
 - [Tune while the robot moves](tutorials/quasistatic.md)
-- [Plan with the full dynamics](tutorials/optimize.md)
-- [Tune a spring's damping](tutorials/tuning.md)
+- [Plan a whole motion](tutorials/optimize.md)
+- [Go around an obstacle](tutorials/quasistatic-obstacles.md)
 :::
 
 :::{grid-item-card} Grasp with a hand
@@ -203,10 +203,27 @@ tutorials/underactuated
 
 ```{toctree}
 :hidden:
-:caption: Plan
+:caption: Quasi-static tuning
 
-tutorials/quasistatic
-tutorials/optimize
+Overview <tutorials/quasistatic>
+At the start <tutorials/quasistatic-start>
+While the robot moves <tutorials/quasistatic-online>
+Around an obstacle <tutorials/quasistatic-obstacles>
+The theory <concepts/quasistatic>
+```
+
+```{toctree}
+:hidden:
+:caption: Planning
+
+Overview <tutorials/optimize>
+How it works <tutorials/optimize-collocation>
+A first motion <tutorials/optimize-motion>
+Around an obstacle <tutorials/optimize-obstacles>
+With a contact <tutorials/optimize-contact>
+Motions that repeat <tutorials/optimize-periodic>
+Virtual states <tutorials/optimize-states>
+Advice and solvers <tutorials/optimize-solvers>
 ```
 
 ```{toctree}
@@ -242,7 +259,6 @@ examples/turtle
 concepts/library
 concepts/vmc
 concepts/passivity
-concepts/quasistatic
 concepts/underactuated
 concepts/pcc
 concepts/finger

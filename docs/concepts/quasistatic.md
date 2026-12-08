@@ -11,8 +11,8 @@ what if the target moves, or an obstacle appears? Then the best values change, a
 found again while the robot moves, about ten times per second.
 
 This page explains a way to do it. The idea is to predict where the robot will go *as if it had no
-inertia*. This makes the prediction so simple that it can be optimized very quickly. The tutorial
-[Quasi-static tuning](../tutorials/quasistatic.md) does it on the soft arm.
+inertia*. This makes the prediction so simple that it can be optimized very quickly. The
+[tutorials](../tutorials/quasistatic.md) do it on the soft arm.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -103,11 +103,9 @@ The path can now be optimized. Each Param in $\theta$ has one value for the whol
 from now. The path and $\theta$ are found at the same time, with exact derivatives:
 
 $$
-\begin{aligned}
-\min_{\theta,\; q_k} \quad & \text{Cost at the last node and at rest} + \text{soft Bound at every node}
-  + \text{Change} \\
-\text{subject to} \quad & \text{the balance at every node}, \quad \text{TankBudget}.
-\end{aligned}
+\begin{aligned} \min_{\theta,\; q_k} \quad & \text{Cost at the last node and at rest} + \text{soft
+Bound at every node} + \text{Change} \\ \text{subject to} \quad & \text{the balance at every node},
+\quad \text{TankBudget}. \end{aligned}
 $$
 
 There are four ingredients:
@@ -185,16 +183,18 @@ robot, go through this list:
 
 - **The robot has to move slowly.** With fast motions or little damping, the real path is different
   from the prediction, although the robot still stops in the same place. Compare the two in a
-  simulation, as in the tutorial. A large change of the Params causes a fast motion. To avoid it,
-  give more weight to `Change`, and a minimum strength to the springs that push away from the
-  obstacles.
+  simulation, as in [Tuning at the start of a
+  motion](../tutorials/quasistatic-start.md#the-path-to-rest). A large change of the Params causes a
+  fast motion. To avoid it, give more weight to `Change`, and a minimum strength to the springs that
+  push away from the obstacles.
 - **Every coordinate needs some damping.** Otherwise its velocity can't be computed. The library
   checks this when the problem is built.
 - **There may be several places to rest.** The node at rest is only one long step from the end of
   the path, and the stability of the equilibrium isn't checked. On the slope of a repulsive field it
   could be a saddle point. A cost on the last node of the path makes sure that the task is about
   something the robot really reaches. The optimization is also local. It doesn't see a solution on
-  the other side of an obstacle if the robot could get there only by jumping.
+  the other side of an obstacle if the robot could get there only by jumping. [Trying several ways
+  first](../tutorials/quasistatic-obstacles.md#trying-several-ways-first) helps.
 - **The robot may snap.** If an equilibrium disappears when the Params change, as with a beam that
   buckles, the robot jumps. A model without inertia can't describe this.
 - **Friction** is included only as damping.
