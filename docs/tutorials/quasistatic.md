@@ -7,19 +7,38 @@ keywords: gains, MPC, model predictive control, retune
 
 # Quasi-static tuning
 
-In [Optimizing a virtual mechanism](optimize.md) the motion was planned in advance. This tutorial
-optimizes the controller while the robot moves, ten times per second.
+The best values for the springs of a controller depend on where the robot is and on what it has to
+do. If the target moves, or an obstacle appears, they have to be found again. Quasi-static tuning
+does this while the robot moves, about ten times per second.
 
-The example is a familiar problem. A spring pulls the tip of a soft arm to a target, but the
-stiffness of the arm keeps it from arriving. It computes where the spring should pull, so that the
-tip stops exactly on the target. To be fast enough, it ignores the inertia of the arm. To be safe,
-every change has to be paid from a tank of energy. The idea is explained in [Quasi-static
-tuning](../concepts/quasistatic.md), among the concepts.
+It is the right method for robots that move slowly and have a lot of damping, like a soft arm. To be
+fast enough, it ignores their inertia. If the inertia matters, plan the motion in advance instead,
+as in [Planning with the full dynamics](optimize.md), which also has a table that compares the two.
+
+This page shows how to use it, on a familiar problem. A spring pulls the tip of a soft arm to a
+target, but the stiffness of the arm keeps it from arriving. The tuning finds where the spring
+should pull, so that the tip stops exactly on the target. [The theory](../concepts/quasistatic.md)
+explains why it works, and when to trust it.
 
 ```{code-cell} python
 :tags: [remove-cell]
 import docs_setup
 ```
+
+## The steps
+
+Every use of quasi-static tuning has the same five steps, and the sections below go through them:
+
+1. **Build the controller**, and give `scope="stage"` to the Params to tune, so that they can change
+   while it runs.
+2. **Predict the motion** with `opt.QuasiStatic`. Its `steps` are the names of these Params.
+3. **Describe the task.** A `Cost` says where the robot should stop, and `Change` keeps the Params
+   close to their current values. For an obstacle, add a soft `Bound` on the distance, and springs
+   that [can keep it](../concepts/quasistatic.md#springs-that-can-keep-the-clearance).
+4. **Limit the energy.** Put the controller inside a `Tank`, and tell the optimizer with
+   `TankBudget`.
+5. **Repeat it** with an `opt.Retuner`, which solves the problem from the measured configuration and
+   writes the result into the controller.
 
 ## The arm and its spring
 
@@ -277,5 +296,5 @@ target. The motion is slower, but the energy stays under control whatever the op
   instead of `step`. `busy` says if a solve is running, and `reset` discards it.
 - **Virtual states are not supported.**
 
-To plan a single motion in advance, including the inertia, see [Optimizing a virtual
-mechanism](optimize.md).
+To plan a single motion in advance, including the inertia, see [Planning with the full
+dynamics](optimize.md).

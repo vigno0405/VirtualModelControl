@@ -13,7 +13,22 @@ for torques that the motors can't all give. What happens then?
 
 This tutorial controls a planar arm with three joints and two motors. It shows which part of the
 force is lost, compares the ways in which the library deals with it, and checks that the arm doesn't
-gain energy. For a quick answer on which controller to use, go directly to [Choosing](#choosing).
+gain energy.
+
+## Which controller to use
+
+A joint without a motor is called *passive*. The virtual springs are attached to the whole robot, so
+to compute their forces the controller needs an angle for the passive joints too. The controllers of
+this page differ in which angle they use:
+
+| Controller | The angle of the passive joints | What it needs | When to use it |
+| --- | --- | --- | --- |
+| `ua.controller(compiled, "frozen", rest="moving")` | Where they come to rest, for the current angles of the motors | A model of the robot | The first choice. It arrives at the goal and never adds energy. See [The moving rest](#the-moving-rest). |
+| `ua.controller(compiled, "frozen")` | Always the same | Nothing | If there is no model, or the robot works around one pose. It never adds energy, but it can stop away from the goal. |
+| `ua.controller(compiled, "naive", "passive")` | The measured one | A sensor or an estimate for every passive joint | If something that isn't in the model pushes on the passive joints. It needs a [correction](#the-naive-controller-and-its-correction) for the energy. |
+
+If every joint has a motor, or if the joints without one follow another joint in a fixed way, like
+the last joint of a coupled finger, none of this is needed. The normal `VMCController` is enough.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -113,9 +128,8 @@ theory](../concepts/underactuated.md).
   the motors, and it has an important property, explained below.
 
 The frozen controller has to know where that rest position is. With `rest="constant"`, the default,
-it is a fixed angle. This angle can also be computed for a certain pose, by giving the angles of the
-motors as `at=`. With `rest="moving"` it is computed again at every step, as the angle at which the
-spring of the passive joint carries the weight.
+it is a fixed angle. With `rest="moving"` it is computed again at every step. Both are explained
+[below](#the-frozen-controller-and-its-rest).
 
 The plot compares three of them:
 
@@ -185,13 +199,12 @@ them stop farther away: {glue:text}`bare_naive:.0f` mm for the naive controller,
 frozen one. If the passive joint carries no weight and is at its rest position, the naive and the
 frozen controller send the same torques.
 
-## A passive joint under weight
+## The frozen controller and its rest
 
-If the naive controller is more precise, what is the frozen one good for? Because it is passive. Its
-torques are the gradient of a potential, like those of a real spring. If the motors go around a
-closed path and come back, they can't have gained any energy. This is true for any choice of the
-rest, and the [theory](../concepts/underactuated.md#why-the-frozen-controller-is-passive) explains
-why.
+If the naive controller is more precise, what is the frozen one good for? It is passive. Its torques
+are the gradient of a potential, like those of a real spring. If the motors go around a closed path
+and come back, they can't have gained any energy. This is true for any choice of the rest, and the
+[theory](../concepts/underactuated.md#why-the-frozen-controller-is-passive) explains why.
 
 This can be checked. If the torques $u(\theta)$ are a gradient, their Jacobian with respect to the
 angles of the motors is symmetric. The code computes how far it is from being symmetric, in three
@@ -233,7 +246,7 @@ In all three cases it is symmetric. The differences are {glue:text}`curl_constan
 {glue:text}`curl_balanced:.0e` and {glue:text}`curl_moving:.0e`.
 
 So the only problem of the frozen controller is the {glue:text}`final_frozen:.0f` mm of error, and a
-better rest position solves it. There are three ways:
+better rest position solves it. There are three ways to find one:
 
 - **Compute it once**, for the pose around which the arm works. Pass the angles of the motors in
   that pose as `at=`. Here the error becomes {glue:text}`final_balanced:.1e` mm. The angle that was
@@ -241,26 +254,142 @@ better rest position solves it. There are three ways:
   `q_rest` of the actuation, [a plan](#planning-with-these-controllers) uses it too.
 - **Let an optimization find it.** `q_rest` is a Param like any other, and the section on planning
   does this.
-- **Let it move**, with `rest="moving"`. There is no pose to choose, and the arm arrives at the goal
-  from anywhere. This needs a model of the robot, because at every step it computes where the
-  springs, the weight and any constant load are in equilibrium. Even if the model is a little wrong,
-  the springs and the dampers stay passive.
+- **Let it move** with the motors, as explained next.
 
-## Keeping the arm passive
+### The moving rest
 
-The torques of the naive controller are not a gradient, so it can put energy into the arm. It can
-still be used with a correction, which limits the energy:
+The idea is to attach the virtual springs to the shape that the robot takes *when it stops*, and not
+to the one it has at this moment. For every position of the motors, there is one angle at which the
+spring of joint 2 carries exactly the weight of the links after it. The controller computes this
+angle, and acts as if joint 2 were already there. When the motors turn, the weight pulls in a
+different way and the angle changes, so the rest *moves*.
+
+This has two consequences:
+
+- **The arm arrives.** When it stops, joint 2 really is at that angle, so the springs see the true
+  position of the tip.
+- **The controller can't add energy.** The computed shape depends only on the motors, so the energy
+  of the virtual springs does too, and the torques are its gradient. Joint 2 can swing as it likes
+  without changing them.
+
+A constant rest gives only the second, and the naive controller only the first.
+
+`ua.Moving` does this computation. Here are three positions of the motors, with the links after
+joint 2 first horizontal, then higher, and finally almost vertical. The more horizontal they are,
+the more joint 2 sags:
+
+```{code-cell} python
+dynamics = vmc.compile_dynamics(arm)  # the model: springs and weights
+moving = ua.Moving(arm.actuation, dynamics)
+
+def passive_angle(theta):  # where joint 2 rests [rad]
+    still = vmc.Signals(0.0, motor_position=theta,
+                        motor_velocity=[0.0, 0.0])
+    return moving(still)[0][1]
+
+for first in (0.5, 1.2, 1.5):
+    print(f"joint 1 at {first} rad: "
+          f"joint 2 rests at {passive_angle([first, 0.0]):.3f} rad")
+```
+
+To use it in a controller, nothing of this has to be called by hand. It is enough to write
+`rest="moving"`:
+
+```{code-cell} python
+controller = ua.controller(compiled, "frozen", rest="moving")
+```
+
+Is the computed angle right? This plot compares it with the real angle of joint 2, during the motion
+shown above:
+
+```{code-cell} python
+rows = runs["frozen, moving rest"]
+real = rows["q"][::10, 1]
+computed = np.array([passive_angle(B.T @ q) for q in rows["q"][::10]])
+
+fig, ax = plt.subplots()
+ax.plot(np.ravel(rows["t"])[::10], real, label="real")
+ax.plot(np.ravel(rows["t"])[::10], computed, "--", label="moving rest")
+ax.axhline(0.0, color="0.5", ls=":", label="constant rest")
+ax.set_xlabel("time [s]")
+ax.set_ylabel("joint 2 [rad]")
+ax.legend(fontsize=18);
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+angles = [passive_angle([first, 0.0]) for first in (0.5, 1.2, 1.5)]
+assert angles[0] < angles[1] < angles[2] < 0.0, angles
+off = np.abs(real - computed)
+assert off[-1] < 1e-3 < 0.05 < off.max(), (off[-1], off.max())
+assert abs(real[-1]) > 0.1
+glue("rest_off", float(off.max()), display=False)
+glue("rest_end", float(off[-1]), display=False)
+glue("rest_real", abs(float(real[-1])), display=False)
+```
+
+While the arm moves the two are different, by up to {glue:text}`rest_off:.2f` rad, because the joint
+swings. When the arm stops they agree within {glue:text}`rest_end:.0e` rad, and this is why the tip
+arrives at the goal. The constant rest, at zero, is wrong by {glue:text}`rest_real:.2f` rad also at
+the end.
+
+#### Is it useful if every joint is measured?
+
+Yes. The moving rest doesn't replace a sensor. It decides what the motors should react to. To see
+the difference, both controllers now get a stiffer spring, of 400 N/m, with little damping. The
+naive one reads the exact angle and velocity of joint 2:
+
+```{code-cell} python
+stiffer = reach(arm, stiffness=400.0, damping=3.0)
+measured = {"naive, all measured": run(stiffer, "naive", T=8.0),
+            "moving rest": run(stiffer, "frozen", T=8.0, rest="moving")}
+
+fig, ax = plt.subplots()
+for name, rows in measured.items():
+    ax.plot(np.ravel(rows["t"])[::10], 1000 * tip_error(rows), label=name)
+ax.set_xlabel("time [s]")
+ax.set_ylabel("distance to the goal [mm]")
+ax.legend(fontsize=18);
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+swing = 1000 * tip_error(measured["naive, all measured"])[-200:].max()
+calm = 1000 * tip_error(measured["moving rest"])
+assert swing > 30.0 and calm[-1] < 0.1, (swing, calm[-1])
+glue("swing", float(swing), display=False)
+glue("calm_at", float(5e-3 * (np.flatnonzero(calm > 5.0)[-1] + 1)), display=False)
+```
+
+With the naive controller the arm is still swinging after 8 s, with the tip up to
+{glue:text}`swing:.0f` mm from the goal. Joint 2 swings, the motors react to it, and their reaction
+keeps it swinging. With the moving rest the tip is within 5 mm after {glue:text}`calm_at:.1f` s and
+stays there, because the motors don't follow the swing.
+
+The moving rest has two limits:
+
+- **It needs a model** of the robot, with its springs, its weight and any constant load. If the
+  model is a little wrong, the arm stops in a slightly wrong place, but the springs and the dampers
+  stay passive.
+- **It doesn't see what isn't in the model.** If something pushes on the passive joints, they rest
+  at another angle, and the tip stops away from the goal.
+
+## The naive controller and its correction
+
+The naive controller reads the real angles, so it also sees a push that isn't in the model. But its
+torques are not a gradient, and it can put energy into the arm, as in the last plot. A correction
+limits this energy:
 
 - **The passive correction** lets the motors give no more power than the dampers of the arm take
   away, $\dot\theta^\top u \le P_D$. It removes only as much torque as necessary.
 - **The tank correction** is more permissive. It starts with a budget of energy, which is refilled
   by the dampers. The motors can give more power as long as the budget isn't empty.
 
-Both need the velocity of the passive joint, so the measurement has to contain $q$ and $v$. The plot
-shows the energy of the arm in the three cases:
+Both need the velocity of the passive joint, so the measurement has to contain $q$ and $v$. Start
+with the passive correction, `ua.controller(compiled, "naive", "passive")`. The plot shows the
+energy of the arm in the three cases:
 
 ```{code-cell} python
-dynamics = vmc.compile_dynamics(arm)
 p = dynamics.live_values()
 
 def energy(rows):  # [J], kinetic and stored energy of the arm itself
@@ -350,6 +479,116 @@ glue("cut_naive", float(cut["naive"]), display=False)
 
 During this motion, the correction removes {glue:text}`cut_naive:.1f` N·m·s from the naive
 controller, and also {glue:text}`cut_frozen:.1f` N·m·s from the frozen one, which didn't need it.
+
+### Estimate the passive joint
+
+If there is no sensor on the passive joint, its angle can also be estimated, and given to the naive
+controller in place of a measurement. When the passive joint moves, it pushes on the other two, and
+a Kalman filter with a model of the arm can recognize this from the motors.
+
+The filter is the one of [Estimate the state of a soft arm](estimation.md). Its method `encoder`
+knows that this arm has fewer motors than joints, and tells the filter only what the motors see,
+$\theta = B^\top q$. Every period updates the filter with the encoders, gives its estimate to the
+controller as `q` and `v`, and predicts the next period from the torques that were sent:
+
+```{code-cell} python
+from virtualmodelcontrol.estimation import Encoders, KalmanFilter
+
+def estimated_run(stiffness, Q, T=3.0, dt=5e-4, estimate=True):
+    compiled = reach(arm, stiffness=stiffness)
+    onboard = ua.controller(compiled, "naive")
+    plant = vmc.sim.ModelPlant(arm, q0=[0.5, -0.3, 0.8], max_step=1e-4)
+    encoders = Encoders(arm, noise=1e-4, rate_noise=1e-3)
+    kf = KalmanFilter(compiled.system, dt, Q=Q)
+    kf.reset([0.5, -0.1, 0.8])  # the passive joint starts 0.2 rad off
+    onboard.reset(0.0, plant.read())
+    rows = []
+    try:
+        for _ in range(round(T / dt)):
+            theta, rate = encoders.read(plant.q, plant.v)
+            kf.update([kf.encoder(theta, rate, 1e-8, 1e-6)])  # variances
+            seen = vmc.Signals(plant.t, motor_position=theta,
+                               motor_velocity=rate, q=kf.q, v=kf.v)
+            if not estimate:  # the controller reads the true state instead
+                seen = plant.read()
+            cmd = onboard.step(plant.t, seen)
+            plant.write(cmd)
+            plant.advance(dt)
+            kf.predict(cmd["motor_torque"], plant.t)
+            rows.append([plant.t, *plant.q, *kf.q])
+    except np.linalg.LinAlgError:  # the covariance is no longer a number
+        pass
+    return np.array(rows), kf.rejected_total
+```
+
+How much should the filter trust the model? This is what `Q` decides. A small value means that the
+model is almost perfect. The test starts with an error of 0.2 rad on the passive joint, uses a soft
+spring of 30 N/m, and tries two values:
+
+```{code-cell} python
+estimates = {"Q = 1e-6": estimated_run(30.0, 1e-6),
+             "Q = 1e-3": estimated_run(30.0, 1e-3)}
+
+def tip_gap(rows):  # [m]
+    tips = np.array([kin.position(q, "tip")[:2] for q in rows[::20, 1:4]])
+    return np.linalg.norm(tips - [0.45, 0.15], axis=1)
+
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
+for ax, (name, (rows, _)) in zip(axes, estimates.items()):
+    ax.plot(rows[:, 0], rows[:, 2], label="passive joint")
+    ax.plot(rows[:, 0], rows[:, 5], "--", label="estimate")
+    ax.set_title(name)
+    ax.set_xlabel("time [s]")
+axes[0].set_ylabel("angle [rad]")
+axes[1].legend(fontsize=18);
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+tuned, tuned_lost = estimates["Q = 1e-3"]
+loose, loose_lost = estimates["Q = 1e-6"]
+stiff, stiff_lost = estimated_run(150.0, 1e-3)
+gap = np.abs(tuned[:, 2] - tuned[:, 5])
+after = tuned[:, 0] > 0.02  # the first 20 ms remove the 0.2 rad of the start
+settled = float(tuned[np.flatnonzero(gap >= 5e-3)[-1] + 1, 0])
+true_state = estimated_run(30.0, 1e-3, estimate=False)[0]
+assert abs(tip_gap(tuned)[-1] - tip_gap(true_state)[-1]) < 2e-3  # as with the true state
+assert settled < 2.0 and gap[after].max() < 0.2
+assert gap[tuned[:, 0] >= 0.02][0] < 0.05  # the 0.2 rad of the start is gone
+assert len(tuned) == 6000 and np.isfinite(tuned).all() and tuned_lost == 0
+assert tip_gap(tuned)[-1] < 0.015 and gap[-2000:].max() < 5e-3
+assert loose_lost > 0.9 * len(loose) > 1000  # all the readings after the first ones
+assert stiff_lost > 100 and tip_gap(stiff)[-1] > 0.3
+glue("e_tip", 1000 * float(tip_gap(tuned)[-1]), display=False)
+glue("e_gap", 1000 * float(gap[-2000:].max()), display=False)
+glue("e_peak", 1000 * float(gap[after].max()), display=False)
+glue("e_settle", settled, display=False)
+glue("e_lost", int(stiff_lost), display=False)
+glue("e_loose", int(loose_lost), display=False)
+glue("e_loose_steps", len(loose), display=False)
+```
+
+With $Q = 10^{-3}$ the estimate finds the passive joint in 20 ms. During the first swing the error
+stays below {glue:text}`e_peak:.0f` mrad, after {glue:text}`e_settle:.1f` s below 5 mrad, and in the
+last second below {glue:text}`e_gap:.1f` mrad. The tip stops {glue:text}`e_tip:.1f` mm from the
+goal, the same as with the real state. (It isn't exactly at the goal because gravity can't be
+compensated completely at the passive joint.)
+
+With the default, $Q = 10^{-6}$, the filter trusts the model too much. During the first swing the
+readings don't agree with it, and the filter rejects them as outliers. It rejected
+{glue:text}`e_loose` of {glue:text}`e_loose_steps`. Without readings the estimate gets worse and
+worse, until the filter fails.
+
+:::{tip}
+Look at `kf.rejected_total`. If it grows at every step, the filter has lost its sensors. Increase
+`Q`, or accept larger differences with the `gate` of the `KalmanFilter` (40 by default, and `None`
+to switch it off).
+:::
+
+An estimate also limits how stiff the controller can be. With a spring of 150 N/m instead of 30, the
+arm moves faster than the filter can follow. The filter rejects {glue:text}`e_lost` readings, and
+the arm goes away from the goal. In such a case use a softer controller, or the frozen one, which
+doesn't need the passive joint.
 
 ## A force along a direction
 
@@ -536,116 +775,6 @@ glue("gap_without", float(gaps["without"]), display=False)
 With the correction in the plan, the violation is {glue:text}`gap_with:.0e`, which is only rounding.
 Without it, it is {glue:text}`gap_without:.2f`, because that plan describes another controller.
 
-## When the passive joint is not measured
-
-The naive controller needs the angle of the passive joint, but on many robots there is no encoder
-there. It can be estimated. When the passive joint moves, it pushes on the other two, and a Kalman
-filter with a model of the arm can recognize this from the motors.
-
-The filter is the one of [Estimate the state of a soft arm](estimation.md). Its method `encoder`
-knows that this arm has fewer motors than joints, and tells the filter only what the motors see,
-$\theta = B^\top q$. Every period updates the filter with the encoders, gives its estimate to the
-controller as `q` and `v`, and predicts the next period from the torques that were sent:
-
-```{code-cell} python
-from virtualmodelcontrol.estimation import Encoders, KalmanFilter
-
-def estimated_run(stiffness, Q, T=3.0, dt=5e-4, estimate=True):
-    compiled = reach(arm, stiffness=stiffness)
-    onboard = ua.controller(compiled, "naive")
-    plant = vmc.sim.ModelPlant(arm, q0=[0.5, -0.3, 0.8], max_step=1e-4)
-    encoders = Encoders(arm, noise=1e-4, rate_noise=1e-3)
-    kf = KalmanFilter(compiled.system, dt, Q=Q)
-    kf.reset([0.5, -0.1, 0.8])  # the passive joint starts 0.2 rad off
-    onboard.reset(0.0, plant.read())
-    rows = []
-    try:
-        for _ in range(round(T / dt)):
-            theta, rate = encoders.read(plant.q, plant.v)
-            kf.update([kf.encoder(theta, rate, 1e-8, 1e-6)])  # variances
-            seen = vmc.Signals(plant.t, motor_position=theta,
-                               motor_velocity=rate, q=kf.q, v=kf.v)
-            if not estimate:  # the controller reads the true state instead
-                seen = plant.read()
-            cmd = onboard.step(plant.t, seen)
-            plant.write(cmd)
-            plant.advance(dt)
-            kf.predict(cmd["motor_torque"], plant.t)
-            rows.append([plant.t, *plant.q, *kf.q])
-    except np.linalg.LinAlgError:  # the covariance is no longer a number
-        pass
-    return np.array(rows), kf.rejected_total
-```
-
-How much should the filter trust the model? This is what `Q` decides. A small value means that the
-model is almost perfect. The test starts with an error of 0.2 rad on the passive joint, uses a soft
-spring of 30 N/m, and tries two values:
-
-```{code-cell} python
-estimates = {"Q = 1e-6": estimated_run(30.0, 1e-6),
-             "Q = 1e-3": estimated_run(30.0, 1e-3)}
-
-def tip_gap(rows):  # [m]
-    tips = np.array([kin.position(q, "tip")[:2] for q in rows[::20, 1:4]])
-    return np.linalg.norm(tips - [0.45, 0.15], axis=1)
-
-fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
-for ax, (name, (rows, _)) in zip(axes, estimates.items()):
-    ax.plot(rows[:, 0], rows[:, 2], label="passive joint")
-    ax.plot(rows[:, 0], rows[:, 5], "--", label="estimate")
-    ax.set_title(name)
-    ax.set_xlabel("time [s]")
-axes[0].set_ylabel("angle [rad]")
-axes[1].legend(fontsize=18);
-```
-
-```{code-cell} python
-:tags: [remove-cell]
-tuned, tuned_lost = estimates["Q = 1e-3"]
-loose, loose_lost = estimates["Q = 1e-6"]
-stiff, stiff_lost = estimated_run(150.0, 1e-3)
-gap = np.abs(tuned[:, 2] - tuned[:, 5])
-after = tuned[:, 0] > 0.02  # the first 20 ms remove the 0.2 rad of the start
-settled = float(tuned[np.flatnonzero(gap >= 5e-3)[-1] + 1, 0])
-true_state = estimated_run(30.0, 1e-3, estimate=False)[0]
-assert abs(tip_gap(tuned)[-1] - tip_gap(true_state)[-1]) < 2e-3  # as with the true state
-assert settled < 2.0 and gap[after].max() < 0.2
-assert gap[tuned[:, 0] >= 0.02][0] < 0.05  # the 0.2 rad of the start is gone
-assert len(tuned) == 6000 and np.isfinite(tuned).all() and tuned_lost == 0
-assert tip_gap(tuned)[-1] < 0.015 and gap[-2000:].max() < 5e-3
-assert loose_lost > 0.9 * len(loose) > 1000  # all the readings after the first ones
-assert stiff_lost > 100 and tip_gap(stiff)[-1] > 0.3
-glue("e_tip", 1000 * float(tip_gap(tuned)[-1]), display=False)
-glue("e_gap", 1000 * float(gap[-2000:].max()), display=False)
-glue("e_peak", 1000 * float(gap[after].max()), display=False)
-glue("e_settle", settled, display=False)
-glue("e_lost", int(stiff_lost), display=False)
-glue("e_loose", int(loose_lost), display=False)
-glue("e_loose_steps", len(loose), display=False)
-```
-
-With $Q = 10^{-3}$ the estimate finds the passive joint in 20 ms. During the first swing the error
-stays below {glue:text}`e_peak:.0f` mrad, after {glue:text}`e_settle:.1f` s below 5 mrad, and in the
-last second below {glue:text}`e_gap:.1f` mrad. The tip stops {glue:text}`e_tip:.1f` mm from the
-goal, the same as with the real state. (It isn't exactly at the goal because gravity can't be
-compensated completely at the passive joint.)
-
-With the default, $Q = 10^{-6}$, the filter trusts the model too much. During the first swing the
-readings don't agree with it, and the filter rejects them as outliers. It rejected
-{glue:text}`e_loose` of {glue:text}`e_loose_steps`. Without readings the estimate gets worse and
-worse, until the filter fails.
-
-:::{tip}
-Look at `kf.rejected_total`. If it grows at every step, the filter has lost its sensors. Increase
-`Q`, or accept larger differences with the `gate` of the `KalmanFilter` (40 by default, and `None`
-to switch it off).
-:::
-
-An estimate also limits how stiff the controller can be. With a spring of 150 N/m instead of 30, the
-arm moves faster than the filter can follow. The filter rejects {glue:text}`e_lost` readings, and
-the arm goes away from the goal. In such a case use a softer controller, or the frozen one, which
-doesn't need the passive joint.
-
 ## Take it to the robot
 
 On the robot, create the controller once, and then call `step` at every period with the reading of
@@ -669,20 +798,11 @@ torque = onboard.step(0.01, reading)["motor_torque"]
 assert torque.shape == (2,) and np.isfinite(torque).all()
 ```
 
-## Choosing
+## Good to know
 
-**Start with `"frozen"`.** It needs only the motors, and it is passive. If the arm carries some
-weight, give it the right rest position: with `at=` for a certain pose, with a plan that frees
-`q_rest`, or with `rest="moving"` if there is a good model.
-
-**Use `"naive"`** if the whole state can be measured or estimated well, and the exact force of the
-spring is needed also when the passive joints are far from their rest position. Add the `"passive"`
-correction if the arm must never gain energy, or the `"tank"` if it may gain a little for a short
-time. Since a correction removes torque, it can slow the arm down. Choose a `tank` that is enough
-for the task, and a small `width`.
-
-Some more things to know:
-
+- A correction removes torque, so it can slow the arm down. Take `"passive"` if the arm must never
+  gain energy, with a small `width`. Take `"tank"` if it may gain a little for a short time, with a
+  `tank` that is enough for the task.
 - Compensate the weight of the arm with `GravityCompensation`, as for any robot. The rest position
   only says where the passive joints are.
 - `ForceTracking`, `StiffnessTracking`, `PositionRegulation`, `HoldingGoals`, `ContactForce` and

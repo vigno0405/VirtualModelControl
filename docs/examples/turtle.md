@@ -166,5 +166,6 @@ viz.animate(robot, log, "turtle.mp4", draw=draw,
 :caption: The two cranks follow the virtual flywheel (middle), the right one half a turn behind.
 ```
 
-Here the cranks turn in the air. In [Crawl with a flywheel](../tutorials/crawl.md) the turtle has a
-body and crawls on the ground.
+Here the cranks turn in the air. `turtle.crawler()` gives the turtle a simple body that lies on the
+ground, with friction under its feet, to simulate how it crawls. Its numbers are only an example,
+and haven't been measured on the real robot.

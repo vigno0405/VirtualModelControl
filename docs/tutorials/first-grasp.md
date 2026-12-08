@@ -49,7 +49,9 @@ ball = {"primitive": {"type": "sphere", "size": [0.02]}, "mass": 0.05}
 ```
 
 **The kind of grasp** is called a *family*. The example uses `precision_pad`, in which the object is
-held between the pad of the thumb and the pads of the other fingers.
+held between the pad of the thumb and the pads of the other fingers. For larger objects there is
+also `power_pad`, in which the middle phalanges press too ([the
+difference](../concepts/grasping.md#precision-pad-or-power-pad)).
 
 ## Compile the template
 

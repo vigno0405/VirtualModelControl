@@ -120,10 +120,16 @@ $\bar q$ should be chosen well for the region where the robot works. There are t
 
 ## The moving rest
 
-The rest can also follow the motors. For each $\theta$, the library computes where the passive
-joints are in equilibrium, $E\nabla V_r(\pi(\theta)) = 0$. Then there is no pose to choose, and the
-frozen configuration is the one that the real robot has when it stops. Now the rest depends on
-$\theta$, so $P$ has one more term, which comes from the implicit function theorem:
+The rest can also follow the motors. The virtual springs then act on the shape that the robot takes
+when it stops. This isn't a substitute for a sensor. Even if the passive joints are measured, a
+controller that depends only on $\theta$ is passive, and one that reads $q$ isn't. [The
+tutorial](../tutorials/underactuated.md#the-moving-rest) shows the difference in simulation, and
+here are the equations.
+
+For each $\theta$, the library computes where the passive joints are in equilibrium,
+$E\nabla V_r(\pi(\theta)) = 0$. Then there is no pose to choose, and the frozen configuration is the
+one that the real robot has when it stops. Now the rest depends on $\theta$, so $P$ has one more term,
+which comes from the implicit function theorem:
 
 $$
 P = (B^+)^\top - e\,(e^\top H e)^{-1} e^\top H\,(B^+)^\top ,
@@ -185,11 +191,12 @@ the rest.
 | Frozen, constant rest | The motors | No | Yes | Yes, the rest $\bar q$ (or a plan finds it) |
 | Frozen, moving rest | The motors, and the model of the robot | No | Yes | No |
 
-Use the **naive** controller if the passive joints can be measured or estimated, and if a correction
-is acceptable. Use the **frozen** one if only the motors are known, or if a guarantee is needed.
-Start with the constant rest, which doesn't need a model. If the robot doesn't arrive precisely
-enough, use the moving rest. It reaches the goal wherever the robot can, but it needs the model and
-a few Newton steps.
+If there is a model of the robot, use the **moving rest**. It reaches the goal wherever the robot
+can, and it is passive. It costs a few Newton steps. Without a model, use the **constant rest**,
+which is passive too but can stop away from the goal.
+
+Use the **naive** controller, with a correction, if the passive joints are measured or estimated and
+something that isn't in the model pushes on them.
 
 All three can be used in a plan, and combined with everything else in the library. Write
 `Problem(system, reads="state")` for the naive controller, `Problem(system)` for the constant rest,

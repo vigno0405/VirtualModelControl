@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [2.5.3] - 2026-12-08
+
+Only the documentation changes. All the numbers are the ones of 2.5.2.
+
+### Changed
+
+- The tab "Plan" has two pages. "Planning with the full dynamics" is about collocation. It explains
+  the method and contains the former pages on obstacles, on periodic motions and on virtual states,
+  whose addresses lead to it. "Quasi-static tuning" is about tuning while the robot moves, and starts
+  with when to use it and with its steps.
+- "Robots with fewer motors than joints" starts with which controller to use. The moving rest has its
+  own section, with the idea, the code, and a comparison with a controller that measures every joint.
+- "Grasp templates" explains the difference between `precision_pad` and `power_pad`, with the same ball
+  held in both ways.
+
+### Removed
+
+- The tutorial "Crawl with a flywheel". The example of the turtle is still there, and so is
+  `robots.turtle.crawler`.
+
 ## [2.5.2] - 2026-12-07
 
 Only words change: the documentation, a few docstrings and one error message. All the numbers are
@@ -1224,7 +1244,8 @@ First public release.
 - `robots.adapt`: the ADAPT finger (two motors, coupled distal joints), joint-angle coordinate and
   joint-limit spring.
 
-[Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.2...HEAD
+[Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.3...HEAD
+[2.5.3]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.2...v2.5.3
 [2.5.2]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.1...v2.5.2
 [2.5.1]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.2.0...v2.5.0

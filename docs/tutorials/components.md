@@ -47,7 +47,7 @@ and `GravityCompensation` are the most useful ones.
 | `SigmoidSpring(y, k_min, k_max, d₀, α)` | storage | $-k(d)\, y$, $k$ rising from $k_\min$ to $k_\max$ around $d = d_0$, as a logistic curve that is the sharper the larger $\alpha$ [1/m] |
 | `PolynomialSpring(y, K, n, d₀)` | storage | $-K (d / d_0)^n\, y$ |
 | `LimitSpring(y, k, lower, upper, width=0)` | storage | zero inside $[\text{lower}, \text{upper}]$; outside, $k$ times the overshoot, inwards; `width` rounds the corners, for plans |
-| `PhaseSpring(y, K, m, φ₀, ...)` | storage | for $y = (e, \varphi)$, a spring on $e$ with the stiffness $K\,(1 + m \cos(\varphi - \varphi_0))$, and the reaction on the phase $\varphi$; more arguments (`steer`, `side`, `limit`) steer a gait and bound the force ([Crawl with a flywheel](crawl.md)) |
+| `PhaseSpring(y, K, m, φ₀, ...)` | storage | for $y = (e, \varphi)$, a spring on $e$ with the stiffness $K\,(1 + m \cos(\varphi - \varphi_0))$, and the reaction on the phase $\varphi$; more arguments (`steer`, `side`, `limit`) steer a gait and bound the force |
 | `ContactSpring(d, k)` | storage | $k \max(0, -d)$ along $d$, only in contact ($d < 0$) |
 | `Gravity(robot)` | storage | $m_i g$ on each mass of the robot |
 | `LinearDamper(y, D)` | dissipation | $-D \dot y$ |

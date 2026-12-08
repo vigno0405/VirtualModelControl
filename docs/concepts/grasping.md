@@ -74,12 +74,12 @@ ax.legend(loc="upper center", bbox_to_anchor=(0.55, 0.02), ncols=4,
 Many of these types differ only in the number of fingers or in the object. So four recipes are
 enough, called **families**:
 
-| Family | The fingers push against | The thumb | Types | Share of grasps |
-|---|---|---|---|---|
-| `precision_pad` | the pad of the thumb | is abducted and presses | 9, 24, 33, 8, 14, 7, 27, 6, 12, 13 | 35.4 % |
-| `power_pad` | the pad of the thumb | is abducted and presses | 31, 28, 26, 18 | 7.3 % |
-| `power_palm_abducted` | the palm | is abducted and goes around the object | 1, 2, 3, 10, 11 | 21.6 % |
-| `power_palm_adducted` | the palm | is adducted, out of the way | 4, 5, 15, 30, 17 | 10.2 % |
+| Family | The fingers push against | Each finger presses with | The thumb | Types | Share of grasps |
+|---|---|---|---|---|---|
+| `precision_pad` | the pad of the thumb | its tip | is abducted and presses | 9, 24, 33, 8, 14, 7, 27, 6, 12, 13 | 35.4 % |
+| `power_pad` | the pad of the thumb | its tip and its middle phalanx | is abducted and presses | 31, 28, 26, 18 | 7.3 % |
+| `power_palm_abducted` | the palm | its tip and its middle phalanx | is abducted and goes around the object | 1, 2, 3, 10, 11 | 21.6 % |
+| `power_palm_adducted` | the palm | its tip and its middle phalanx | is adducted, out of the way | 4, 5, 15, 30, 17 | 10.2 % |
 
 Together they cover three quarters of the grasps in the study (74.5 %). What is missing are the
 grasps that use the side of a finger, like holding a key, and the types 19 and 22.
@@ -87,6 +87,54 @@ grasps that use the side of a finger, like holding a key, and the types 19 and 2
 `vmc.grasp.taxonomy.type_of` returns the type of a template. The one in the figure above is the
 tripod (14, circled in the table). The page [Grasp taxonomy](../grasp-taxonomy.md) shows the same
 table with a picture for each type.
+
+### Precision pad or power pad?
+
+The two pad families are almost the same recipe. In both, the fingers push the object against the
+pad of the thumb, and the palm doesn't touch it. The springs have the same stiffness and the same
+force limit, and the hand closes in the same phases. The only difference is which parts of the
+fingers press:
+
+- in `precision_pad`, only the fingertips;
+- in `power_pad`, the fingertips and the middle phalanges, so the fingers bend around the object.
+
+The thumb presses with its tip in both. Here the same ball of 60 mm is held in the two ways, by the
+thumb, the index and the middle finger:
+
+```{code-cell} python
+big = {"primitive": {"type": "sphere", "size": [0.03]}, "mass": 0.05}
+pads = {name: vmc.grasp.compile(name, hand, big, vf2=["index", "middle"])
+        for name in ("precision_pad", "power_pad")}
+for name, held in pads.items():
+    print(name)
+    for site, force in held.forces().items():
+        print(f"  {site:14s} {force:.2f} N")
+```
+
+```{code-cell} python
+:tags: [remove-input]
+from IPython.display import HTML
+
+cells = "".join(
+    f"<figure style='margin:0'>{viz.grasp_scene(held, height=300)._repr_html_()}"
+    f"<figcaption style='text-align:center;margin-top:-.6em'>{name}</figcaption></figure>"
+    for name, held in pads.items())
+HTML("<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));"
+     f"gap:0 12px'>{cells}</div>")
+```
+
+The total force doesn't change, because it depends only on the weight of the object and on the
+friction ([How hard to squeeze](#how-hard-to-squeeze)). The thumb presses with 0.98 N in both, and
+each finger with 0.49 N. In `power_pad` the finger divides its 0.49 N between two points, so each
+point presses half as much. The word *power* is about the way of holding, and not about a stronger
+squeeze.
+
+The size of the object often decides. The middle phalanges can press only on an object that is large
+enough. With these two fingers, the ADAPT hand can hold balls from 10 mm with `precision_pad`, and
+from 50 mm with `power_pad`. The other sizes are in [Grasp families on
+ADAPT](../examples/grasp-families.md). When both are possible, `precision_pad` is the choice if the
+fingers have to move the object afterwards, and `power_pad` if the object should stay still in the
+hand while the arm moves it.
 
 ## Virtual fingers
 
@@ -120,8 +168,6 @@ it is held around the rim. With fewer fingers, the pads pinch it by its faces:
 
 ```{code-cell} python
 :tags: [remove-input]
-from IPython.display import HTML
-
 disk = {"primitive": {"type": "cylinder", "size": [0.03, 0.015]}, "mass": 0.05}
 four = ["index", "middle", "ring", "pinky"]
 cases = [("power_palm_abducted", four, "on the palm"),

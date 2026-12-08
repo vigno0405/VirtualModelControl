@@ -157,7 +157,7 @@ To use the result, write the values into the robot, with
 `guess.params[name].value = fit.values[name]` for each name. From then on, simulations and plans use
 them.
 
-The fitted model can be used for [tuning](tuning.md) or for [optimizing a virtual
-mechanism](optimize.md). For a complete example with a soft arm, see [The hanging
+The fitted model can be used for [tuning](tuning.md) or for [planning a
+motion](optimize.md). For a complete example with a soft arm, see [The hanging
 arm](../examples/hanging-arm.md). It finds the stiffness and the damping with another function,
 `fit_stiffness_damping`.

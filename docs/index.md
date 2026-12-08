@@ -74,9 +74,9 @@ import docs_setup
 :::
 
 :::{grid-item-card} Plan and tune
-- [Tune a spring's damping](tutorials/tuning.md)
-- [Plan around an obstacle](tutorials/optimize-obstacles.md)
 - [Tune while the robot moves](tutorials/quasistatic.md)
+- [Plan with the full dynamics](tutorials/optimize.md)
+- [Tune a spring's damping](tutorials/tuning.md)
 :::
 
 :::{grid-item-card} Grasp with a hand
@@ -205,11 +205,8 @@ tutorials/underactuated
 :hidden:
 :caption: Plan
 
-tutorials/optimize
-tutorials/optimize-obstacles
-tutorials/optimize-periodic
 tutorials/quasistatic
-tutorials/crawl
+tutorials/optimize
 ```
 
 ```{toctree}

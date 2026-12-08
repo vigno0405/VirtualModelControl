@@ -129,8 +129,7 @@ vmc.Kinematics(both).position([0.0, 0.0, 0.3], "gripper/tip")  # [m]
 
 The motors of an assembly are those of its parts, one after the other. If a part has no motors, like
 a body that floats, tell `assembly.stacked_actuation` with `models.Passive(nv)`. It takes a
-dictionary with the actuation of each part. [Crawl with a flywheel](crawl.md) builds a crawling
-robot in this way.
+dictionary with the actuation of each part. `robots.turtle.crawler` is built in this way.
 
 For a robot that doesn't fit any of these models, a new one can be written, as shown in [Extend the
 library](extend.md).

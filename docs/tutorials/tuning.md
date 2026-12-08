@@ -205,8 +205,8 @@ To search over several Params at once, `opt.bounds_of(system.params, names)` ret
 bounds, upper bounds and current values as vectors, and `system.params.set_vector(x, names)` writes
 a candidate back.
 
-With a good model of the whole motion, a search by trying isn't needed. [Optimizing a virtual
-mechanism](optimize.md) uses the derivatives of the model, and is much more efficient.
+With a good model of the whole motion, a search by trying isn't needed. [Planning with
+the full dynamics](optimize.md) uses the derivatives of the model, and is much more efficient.
 
 ## The loop limits the damping
 

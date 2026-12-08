@@ -57,8 +57,8 @@ the order of the layers, stays true with every change.
 | Estimate the state, forces and stiffness | `vmc.estimation`: `KalmanFilter`, `ContactForce`, `TaskStiffness` |
 | Adapt a controller while it runs, to track a goal | `vmc.adaptation`: `ForceTracking`, `StiffnessTracking`, `DitherSeeking` |
 | Fit stiffness, damping and efficiencies to data | `vmc.identification` |
-| Plan a motion and optimize the Params of a controller | `vmc.optimization`: `Problem`, `Collocation`, `Shooting`, `Effort`, `Cost`, `Bound` |
-| Tune a controller again and again while it runs | `vmc.optimization`: `QuasiStatic`, `Retuner`, `Change`, `TankBudget` ([Quasi-static tuning](quasistatic.md)) |
+| Plan a motion and optimize the Params of a controller | `vmc.optimization`: `Problem`, `Collocation`, `Shooting`, `Effort`, `Cost`, `Bound` ([Planning with the full dynamics](../tutorials/optimize.md)) |
+| Tune a controller again and again while it runs | `vmc.optimization`: `QuasiStatic`, `Retuner`, `Change`, `TankBudget` ([Quasi-static tuning](../tutorials/quasistatic.md)) |
 | Hold an object with a hand | `vmc.grasp`: `compile`, `PhaseController`, `feasibility`, `fit` ([Grasp templates](grasping.md)) |
 | Learn a motion from demonstrations | `vmc.learning`: `ProMP` ([Learn templates](../tutorials/learn-templates.md)) |
 | Record, save, replay and compare runs | `vmc.sim`: `RunLog`, `replay`, `compare` |
