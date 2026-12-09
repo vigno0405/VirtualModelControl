@@ -630,13 +630,42 @@ def hand_joint_ranges(limits: Any = None, joints: Any = None) -> tuple[np.ndarra
     return np.array([lo for lo, _ in pairs]), np.array([hi for _, hi in pairs])
 
 
+def hand_pad_normals(joints: Any = None, tip_offsets: Any = None) -> dict[str, tuple]:
+    """Where each pressing site's pad faces, by abstract site (``index.tip``, ``thumb.middle``):
+    a unit vector in the site's frame, which is the hand base frame at HOME.
+
+    A pad is a plane on its phalanx, so its normal is at right angles to the phalanx and to the
+    flexion axis of the joint before it, on the side that the joint's flexion moves it to (the
+    palm side). A tip's phalanx runs from the last joint to the tip, a middle site's from its
+    joint to the next one. ``joints`` and ``tip_offsets`` override ``HAND_JOINTS`` and
+    ``HAND_TIP_OFFSETS`` by key, as in ``hand_model``.
+    """
+    table, tips = _merged(HAND_JOINTS, joints), _merged(HAND_TIP_OFFSETS, tip_offsets)
+    out = {}
+    for digit in HAND_DIGITS:
+        chain = table[digit]
+        middle = [j[0] for j in chain].index(_LINK_JOINTS[_kind(digit)]["middle"])
+        for site, k, bone in (
+            ("middle", middle, chain[middle + 1][1]),
+            ("tip", len(chain) - 1, tips[digit]),
+        ):
+            n = np.cross(np.asarray(chain[k][2], dtype=float), np.asarray(bone, dtype=float))
+            out[f"{digit}.{site}"] = tuple(float(x) for x in n / np.linalg.norm(n))
+    return out
+
+
+def _kind(digit: str) -> str:
+    return "thumb" if digit == "thumb" else "finger"
+
+
 @register("hand", "adapt")
 def hand_map(robot: Mechanism | None = None, *, limits: Any = None, **geometry: Any) -> Any:
     """The hand's map for grasp templates (``vmc.grasp``): ``adapt_hand.yaml`` with the robot
     (``hand(**geometry)`` unless ``robot`` is given), its coupling and its joint ranges
     (``limits`` overrides ``HAND_JOINT_LIMITS`` by key).
 
-    The map's tips are the robot's own ``<digit>/tip`` sites, so they follow its ``tip_offsets``.
+    The map's tips are the robot's own ``<digit>/tip`` sites, so they follow its ``tip_offsets``,
+    and each pad faces ``hand_pad_normals`` of the same ``joints`` and ``tip_offsets``.
     Its breakaway torques (0.045 N·m on every motor), force limit (3 N) and skin (8 mm) are
     assumptions until measured.
     """
@@ -646,8 +675,12 @@ def hand_map(robot: Mechanism | None = None, *, limits: Any = None, **geometry: 
 
     robot = hand(**geometry) if robot is None else robot
     text = resources.files(__package__).joinpath("adapt_hand.yaml").read_text("utf-8")
+    spec = yaml.safe_load(text)
+    normals = hand_pad_normals(geometry.get("joints"), geometry.get("tip_offsets"))
+    for name, normal in normals.items():
+        spec["sites"][name]["normal"] = list(normal)
     return load(
-        yaml.safe_load(text),
+        spec,
         robot,
         coupling=robot.model.coupling.value,
         limits=hand_joint_ranges(limits, geometry.get("joints")),

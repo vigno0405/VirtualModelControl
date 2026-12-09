@@ -364,4 +364,7 @@ A template is built from four descriptions. Each can be a YAML file or a diction
 
 Nothing in the grasp code is specific to one hand. Another hand needs a description of the robot and
 a hand map, which `vmc.grasp.hand_map` reads. As an example, look at the one of ADAPT,
-`robots/adapt_hand.yaml` in the package.
+`robots/adapt_hand.yaml` in the package. Its pads are planes on the phalanges, so each one faces at
+right angles to its phalanx and to the axis of the joint before it, on the side of the palm.
+`adapt.hand_map` computes these directions from the geometry of the hand
+(`adapt.hand_pad_normals`).

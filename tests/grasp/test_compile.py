@@ -158,10 +158,17 @@ class Delayed:
         self.plant.close()
 
 
-def test_a_precision_grasp_presses_with_the_allocated_forces():
-    robot = adapt.add_dynamics(adapt.hand(), damping=0.01)
+@pytest.mark.parametrize("efficiency", [1.0, adapt.HAND_MOTOR_EFFICIENCY])
+def test_a_precision_grasp_presses_with_the_allocated_forces(efficiency):
+    """Through motors that lose some of their torque too: the template then scales its contact
+    elements by 1/η, and only then."""
+    robot = adapt.add_dynamics(adapt.hand(efficiency=efficiency), damping=0.01)
     hand = adapt.hand_map(robot)
     template = grasp.compile("precision_pad", hand, BALL, vf2=TWO)
+    elements = template.mechanism.components.items()
+    contact = [c.component for n, c in elements if n.startswith(("contact.", "surface_damping."))]
+    assert len(contact) == 6  # a spring and a damper on each of the three pads
+    assert all(isinstance(c, vmc.Scaled) == (efficiency != 1.0) for c in contact)
     center = template.params["pose.position"].value
     k_ball = 3000.0  # [N/m]
     for name, site in hand.sites.items():

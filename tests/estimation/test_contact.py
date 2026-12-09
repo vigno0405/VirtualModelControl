@@ -6,6 +6,7 @@ import pytest
 import virtualmodelcontrol as vmc
 from virtualmodelcontrol.core.params import Param
 from virtualmodelcontrol.estimation import ContactForce, TaskStiffness
+from virtualmodelcontrol.models import evaluate_frame
 from virtualmodelcontrol.robots import adapt, helyx
 
 DATA = np.load(Path(__file__).parents[1] / "data" / "estimation.npz")
@@ -199,3 +200,22 @@ def test_the_efficiency_comes_from_the_system_and_the_model_only_holds_the_arm()
     lossless = ContactForce(controller, "tip", [0, 0, 1], robot=adapt.finger(efficiency=1.0))
     np.testing.assert_allclose(lossless(controller), own, rtol=1e-12)
     assert abs(own[2]) > 0.1
+
+
+def test_a_normal_in_the_sites_frame_turns_with_the_site():
+    finger = adapt.finger(efficiency=adapt.MOTOR_EFFICIENCY)
+    ctrl = vmc.Mechanism("ctrl")
+    goal = vmc.Ref("goal", 3, value=[0, 0.05, 0.08])
+    ctrl.add("press", vmc.LinearSpring(finger.point("tip") - goal, 100.0))
+    controller = vmc.VMCController(vmc.compile(vmc.VirtualMechanismSystem(finger, ctrl)))
+    meas = vmc.Signals(0.0, motor_position=[0.8, 0.8], motor_velocity=[0.0, 0.0])
+    controller.reset(0.0, meas)
+    controller.step(0.0, meas)
+    pad = np.array([0.0, 0.6, 0.8])  # in the tip's frame
+    R = evaluate_frame(finger.model, [0.8, 0.8], "tip")[0]
+    assert not np.allclose(R @ pad, pad)  # the tip has turned
+    turned = ContactForce(controller, "tip", pad, frame="site")(controller)
+    base = ContactForce(controller, "tip", R @ pad)(controller)
+    np.testing.assert_allclose(turned, base, rtol=1e-12, atol=1e-15)
+    with pytest.raises(ValueError, match="'base' or 'site'"):
+        ContactForce(controller, "tip", pad, frame="world")

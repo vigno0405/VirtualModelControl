@@ -49,11 +49,13 @@ def fit_stiffness_damping(
 
         A (K Δq + D v) = Δu − A (M a + h − (g(q) − g(q₀))),
 
-    with A the allocation of generalized forces to motors. v is smoothed (Savitzky-Golay,
-    ``smoothing`` samples); ``stride`` keeps every stride-th sample. The motors' friction has no
-    term of its own: the fitted damping takes it in. A stiffness or damping that the runs do not
-    determine (a coordinate that never moves, or one that moves only together with another) is
-    NaN, with a warning that names it.
+    with A the allocation of generalized forces to motors and u the torques the motors deliver
+    for the logged commands: the robot's efficiency (1 by default) turns one into the other, so
+    a robot with its efficiency gets its physical stiffness and damping. v is smoothed
+    (Savitzky-Golay, ``smoothing`` samples); ``stride`` keeps every stride-th sample. The motors'
+    friction has no term of its own: the fitted damping takes it in. A stiffness or damping that
+    the runs do not determine (a coordinate that never moves, or one that moves only together
+    with another) is NaN, with a warning that names it.
     """
     from scipy.optimize import lsq_linear
     from scipy.signal import savgol_filter
@@ -64,11 +66,16 @@ def fit_stiffness_damping(
     actuation = robot.actuation if robot.actuation is not None else Direct()
     space = robot.model.space
     q_s, tau_s = ca.SX.sym("q", space.nq), ca.SX.sym("tau", space.nv)
-    allocated = actuation.allocate(tau_s, q_s, constants(actuation.params))
+    pa = constants(actuation.params)
+    allocated = actuation.allocate(tau_s, q_s, pa)
     allocation = ca.Function("allocation", [q_s], [ca.jacobian(allocated, tau_s)])
+    u_s = ca.SX.sym("u", actuation.motor_sizes(space)[1])
+    delivered = actuation.allocate(actuation.generalized_force(u_s, q_s, pa), q_s, pa)
+    delivered = ca.Function("delivered", [u_s, q_s], [delivered])
     rows, rhs = [], []
     for run in runs:
         run, t, q, v, u, keep = _read(run)
+        u = np.array(delivered.map(len(t))(u.T, q.T)).T  # what the motors deliver for the commands
         p = np.asarray(run.get("p", dyn.live_values()), dtype=float)
         dt = float(np.median(np.diff(t)))
         v = savgol_filter(v, min(smoothing, len(t) - (1 - len(t) % 2)), 3, axis=0)

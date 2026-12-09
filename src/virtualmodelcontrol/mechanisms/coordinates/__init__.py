@@ -12,7 +12,14 @@ from .geometry import (
     SurfaceDistance,
     TorusDistance,
 )
-from .joints import Joint, MotorAngle, State
+from .joints import (
+    Joint,
+    MotorAngle,
+    ProjectedEfficiency,
+    State,
+    efficiency_matrix,
+    projected_efficiency,
+)
 from .ops import Custom, Difference, Norm, Projection, Slice, Stack, Sum
 from .references import Ref, Time
 
@@ -33,6 +40,7 @@ __all__ = [
     "Norm",
     "OrientationError",
     "PlaneDistance",
+    "ProjectedEfficiency",
     "Projection",
     "Ref",
     "Slice",
@@ -45,5 +53,7 @@ __all__ = [
     "Time",
     "TorusDistance",
     "as_coordinate",
+    "efficiency_matrix",
+    "projected_efficiency",
     "walk",
 ]

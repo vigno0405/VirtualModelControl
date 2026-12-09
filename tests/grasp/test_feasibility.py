@@ -65,5 +65,5 @@ def test_palm_cylinders(hand):
     for D in (0.02, 0.06, 0.11):
         assert len(grasp.cylinder_offsets(hand, "power_palm_adducted", four, D)), D
     assert not len(grasp.cylinder_offsets(hand, "power_palm_adducted", four, 0.13))
-    assert len(grasp.cylinder_offsets(hand, "power_palm_abducted", four, 0.10))
-    assert not len(grasp.cylinder_offsets(hand, "power_palm_abducted", four, 0.11))
+    assert len(grasp.cylinder_offsets(hand, "power_palm_abducted", four, 0.11))
+    assert not len(grasp.cylinder_offsets(hand, "power_palm_abducted", four, 0.12))

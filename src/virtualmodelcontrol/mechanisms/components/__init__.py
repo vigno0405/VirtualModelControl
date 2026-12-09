@@ -12,6 +12,7 @@ from .dissipation import ContactDamper, ContactFriction, DiodeDamper, LinearDamp
 from .gated import Gated
 from .inertance import Inertance, PointMass, RotationalInertia
 from .locomotion import PhaseSpring
+from .scaled import Scaled
 from .sources import ForceSource, GravityCompensation, SpeedRegulator
 from .storage import (
     ContactSpring,
@@ -50,6 +51,7 @@ __all__ = [
     "PointMass",
     "PolynomialSpring",
     "RotationalInertia",
+    "Scaled",
     "SigmoidSpring",
     "SpeedRegulator",
     "SurfaceGaussianSpring",

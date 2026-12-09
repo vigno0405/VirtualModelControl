@@ -62,6 +62,7 @@ and `GravityCompensation` are the most useful ones.
 | `GravityCompensation(robot)` | source | $-m_i g$ on each mass of the robot |
 | `SpeedRegulator(y, b, ω, T)` | source | $b\,(\omega r(t) - \dot y)$, the ramp $r$ rising from 0 to 1 in $T$ |
 | `Gated(component, gate)` | that of `component` | the force of another component times a live gate between 0 and 1 (not for an inertance) |
+| `Scaled(component, g)` | that of `component` | a spring or a damper times a scalar coordinate $g > 0$: the spring stores $g V$, so it stays passive (see [Transmission efficiency](../concepts/efficiency.md)) |
 
 The arguments are in the same order as in the code. To pass them by name (`stiffness`, `damping`,
 `max_force` and so on), look up the component in the [API reference](../api/index.md).

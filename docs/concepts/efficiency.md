@@ -49,6 +49,43 @@ minus what is needed to keep the robot bent.
 The measured values are in the modules of the robots, for example `helyx.EFFICIENCY` and
 `adapt.MOTOR_EFFICIENCY`. They are used only on request.
 
+## Pressing with a given force
+
+A spring that should press on an object with a force $f$ asks the motors for $J^\top f$, and they
+deliver less. The controller still sends the torques it computes. What changes is the spring: it is
+made stronger by the efficiency that the motors have along its coordinate $y$,
+
+$$
+\eta_y = \frac{a^\top E a}{a^\top a} ,
+$$
+
+where $a$ are the motor torques that push $y$ with a unit force and $E$ is the efficiency of the
+motors at small torques. Each motor counts with the square of its share of the push, so $\eta_y$
+lies between the smallest and the largest efficiency. It is exact when one motor moves $y$, or
+when the motors that move it have the same efficiency.
+
+`vmc.ProjectedEfficiency(robot, y)` is this number, as a coordinate that changes with the
+configuration. `vmc.Scaled(element, g)` multiplies a spring or a damper by a scalar coordinate $g$.
+The scaled spring stores $g V(y)$, and its force is the whole gradient of this energy, including the
+part due to $g$, so it stays passive. A scaled damper only dissipates. Here a spring pulls a
+fingertip onto a table 6 cm above the base of the finger:
+
+```{code-cell} python
+import virtualmodelcontrol as vmc
+from virtualmodelcontrol.robots import adapt
+
+finger = adapt.finger(efficiency=adapt.MOTOR_EFFICIENCY)
+tip = finger.point("tip")
+gap = vmc.PlaneDistance(tip, normal=[0, 0, -1], origin=[0, 0, 0.06])
+eta = vmc.ProjectedEfficiency(finger, gap)
+gain = vmc.Custom(lambda e: 1.0 / e, [eta], dim=1)
+ctrl = vmc.Mechanism("ctrl")
+ctrl.add("press", vmc.Scaled(vmc.LinearSpring(gap, 200.0), gain))
+```
+
+The grasp templates do this by themselves when the robot of the hand has an efficiency
+(`vmc.grasp.compile`), and `vmc.grasp.fit` returns the forces that the object felt.
+
 ## A polynomial of the commanded torque
 
 The simplest model is a constant $\eta$. If it isn't accurate enough, `vmc.Efficiency(c1, c2, ...)`
@@ -77,6 +114,8 @@ arm.params["efficiency.c3"]
 :::{warning}
 With an efficiency different from 1, the stiffness, the damping and the masses of the robot have to
 be the physical ones. As explained above, these are the identified values times $\eta$.
+`fit_stiffness_damping` gives them directly when the robot it is given has its efficiency, because
+it fits against the torques that the motors deliver.
 :::
 
 In a simulation, the coefficients can also change while it runs, with

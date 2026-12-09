@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [2.7.0] - 2026-12-09
+
+The grasp templates press with their forces also through motors that lose part of their torque, and
+the pads of the ADAPT hand face the way their phalanges do.
+
+### Added
+
+- `ProjectedEfficiency(robot, y)`, the efficiency of the robot's motors seen along a scalar
+  coordinate y: η_y = aᵀ E a / aᵀ a, with a the motor torques that push y with a unit force and
+  E the motors' efficiency at small torques. It is 1 when the robot has no efficiency.
+  `projected_efficiency(robot, q, tau)` and `efficiency_matrix` give it as numbers.
+- `Scaled(component, gain)`, a spring or a damper multiplied by a scalar coordinate g. The spring
+  stores g V and its force is the whole gradient of that energy, so it stays passive.
+- `ContactForce(..., frame="site")`: the normal is in the frame of the site, and turns with it.
+- `adapt.hand_pad_normals()`, where each pad of the ADAPT hand faces.
+
+### Changed
+
+- `grasp.compile`: when the robot of the hand has an efficiency, each contact spring and damper is
+  `Scaled` by 1/η of its site, so the object feels the allocated force. The controller still sends
+  the torques it computes, which are never divided by the efficiency. Without an efficiency the
+  template is the same as before. In a simulated precision grasp with `adapt.HAND_MOTOR_EFFICIENCY`,
+  the pads pressed with 59 to 76 % of the allocated forces, and now with 97 to 101 %.
+- `grasp.fit` returns the forces that the object felt, also on a hand with an efficiency.
+- `fit_stiffness_damping` fits against the torques that the motors deliver, so a robot given with
+  its efficiency gets the physical stiffness and damping. With efficiency 1 nothing changes.
+- `adapt.hand_map` computes the normals of the pads from the geometry of the hand, and
+  `adapt_hand.yaml` no longer lists them: each one is at right angles to its phalanx and to the
+  axis of the joint before it, on the side of the palm. The fingers' normals move by less than
+  0.15°, the thumb's by 12°, so a template's thumb may hold the object in another pose. Some of the
+  sizes that `grasp.feasibility` finds move by one step of 10 mm: with four fingers,
+  `power_palm_abducted` now holds cylinders up to 110 mm instead of 100 mm.
+- `Template.grasped` keeps the sites of a pressing digit that do not press off the object (farther
+  than the touching tolerance). With the new thumb pad, a `precision_pad` on a box had put the
+  middle phalanx of the thumb 2.4 mm from the box, so the pose read as `power_pad`.
+
 ## [2.6.0] - 2026-12-09
 
 A quasi-static tuning now starts from a path that already balances the forces, and a `Retuner` can

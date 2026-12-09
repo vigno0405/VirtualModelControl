@@ -4,8 +4,11 @@ elements, the gates of its element groups over the phase z, and an approach pose
 Each pressing site gets a contact spring f = −F tanh(k (d − s − d_ref)/F) on its distance d to
 the object's surface, s the skin, whose rest d_ref = −(F/k) atanh(f_site/F) lies inside the
 surface, so that the spring presses with f_site at contact; f_site comes from the allocation
-(``allocate``), scaled by a squeeze. A damper acts on the same distance. Idle digits hold a
-posture with springs on their joint angles; the thumb holds one or presses, as the family says.
+(``allocate``), scaled by a squeeze. A damper acts on the same distance. When the hand's motors
+lose some of their torque (its robot's efficiency), both are ``Scaled`` by 1/η, the efficiency
+seen along the distance (``ProjectedEfficiency``), so that the object feels f_site. Idle digits
+hold a posture with springs on their joint angles; the thumb holds one or presses, as the family
+says.
 The palm gets no element: the arm places it. ``place`` decides where in the hand the object is.
 Planes of the environment push the sites out with one-sided springs. Every number is a ``stage``
 Param, live once compiled: the gates, the squeeze, λ and its split, the gains, the posture targets,
@@ -33,14 +36,17 @@ from ..mechanisms import (
     LinearSpring,
     Mechanism,
     PlaneDistance,
+    ProjectedEfficiency,
     Ref,
+    Scaled,
     TanhSpring,
 )
+from ..mechanisms.coordinates.joints import motor_efficiency
 from .allocation import GRAVITY, MU, Allocation, allocate, pressing_sites, rest_offset, vf2_digits
 from .data import Family, HandMap, Object, Phase, _element, _outward, _sized, object_entry
 from .data import environment as load_environment
 from .data import family as load_family
-from .feasible import CONE, GRAZE, _home_bones, _home_samples
+from .feasible import CONE, GRAZE, TOLERANCE, _home_bones, _home_samples
 from .place import place
 
 FREE = (-np.inf, np.inf)
@@ -123,9 +129,9 @@ class Template:
     def grasped(self) -> np.ndarray:
         """A configuration q of the hand holding the object at its pose: each pressing digit at
         the sample (see ``feasibility``) whose sites best touch the surface with their pads
-        facing it while its bone stays a skin's width out of the object, the other digits at
-        their posture targets, shared motors at HOME. For drawings and starting points; the
-        controller finds its own."""
+        facing it while its bone stays a skin's width out of the object and its other sites do
+        not touch it, the other digits at their posture targets, shared motors at HOME. For
+        drawings and starting points; the controller finds its own."""
         hand, ps = self.hand, self.mechanism.params
         prim = _sized(self.object.primitive, ps)
         R, t = ps["pose.rotation"].value, np.ravel(ps["pose.position"].value)
@@ -149,6 +155,10 @@ class Template:
                 n = s.normals[site] @ R
                 facing = -np.sum(_outward(prim, x) * n, axis=1) / np.linalg.norm(n, axis=1)
                 cost += gap**2 + (0.01 * np.maximum(cos - facing, 0.0)) ** 2
+            idle = [x for x in s.positions if x.startswith(f"{digit}.") and x not in self.sites]
+            for site in idle:  # a site that does not press keeps off the object
+                gap = prim.gap((s.positions[site] - t) @ R) - hand.sites[site].skin
+                cost += np.where(gap < float(TOLERANCE.value), 1.0, 0.0)
             bones = (_home_bones(hand, digit) - t) @ R
             depth = hand.sites[f"{digit}.tip"].skin - prim.gap(bones.reshape(-1, 3))
             inside = np.maximum(depth.reshape(bones.shape[:2]) - float(GRAZE.value), 0.0)
@@ -278,6 +288,19 @@ def compile(
             distances[name] = obj.primitive.distance(site_point(name), width=width, params=size)
         return distances[name]
 
+    lossless = _lossless(hand.robot)
+    gains: dict[str, Any] = {}
+
+    def through(element: Any, name: str) -> Any:
+        """A contact element scaled by 1/η of the site, so that it presses with its own force
+        through motors that lose some of their torque (unchanged when they lose none)."""
+        if lossless:
+            return element
+        if name not in gains:
+            eta = ProjectedEfficiency(hand.robot, distance(name))
+            gains[name] = Custom(lambda e: 1.0 / e, [eta], dim=1)
+        return Scaled(element, gains[name])
+
     shares = _shares(fam, allocation)
     joints = Custom(
         lambda q, coupling: ca.mtimes(coupling, q),
@@ -316,12 +339,14 @@ def compile(
                         F_param,
                         skin(hand.sites[s].skin),
                     )
-                    m.add(f"{group}.{s}", Gated(TanhSpring(y, k, F_param), gate[group]))
+                    spring = through(TanhSpring(y, k, F_param), s)
+                    m.add(f"{group}.{s}", Gated(spring, gate[group]))
                     groups[s] = group
             else:
                 c = own(f"{group}.damping", float(spec["c"]), "N*s/m", (0.0, np.inf))
                 for s in sites:
-                    m.add(f"{group}.{s}", Gated(LinearDamper(distance(s), c), gate[group]))
+                    damper = through(LinearDamper(distance(s), c), s)
+                    m.add(f"{group}.{s}", Gated(damper, gate[group]))
         else:
             k = own(f"{group}.stiffness", float(spec["k"]), "N*m/rad", (0.0, np.inf))
             lo, hi = hand.limits
@@ -377,6 +402,13 @@ def compile(
 def _listed(split: Any) -> Any:
     """A family's split when it lists weights (``equal_per_vf`` and the like name a rule)."""
     return split if isinstance(split, (list, tuple)) else None
+
+
+def _lossless(robot: Any) -> bool:
+    """Whether the robot's motors deliver the torques they are commanded (efficiency 1, its
+    linear part), so that a contact element needs no gain."""
+    E = motor_efficiency(robot, np.zeros(robot.model.space.nq))
+    return bool(np.allclose(E, np.eye(len(E))))
 
 
 def _contact(

@@ -38,15 +38,17 @@ def test_each_tip_is_at_the_end_of_its_last_phalanx(digit):
 
 @pytest.mark.parametrize("finger", adapt.FINGERS)
 def test_a_fingers_bone_and_its_two_axes_are_at_right_angles(finger):
-    """The tip is along the bone, and the pad faces along the spread axis (adapt_hand.yaml)."""
+    """The tip is along the bone, and the pads face at right angles to their phalanx and to the
+    flexion axis (adapt.hand_pad_normals), within 0.15° of the spread axis."""
     spread, _, _, (_, bone, flexion) = adapt.HAND_JOINTS[finger]
     tip = np.array(adapt.HAND_TIP_OFFSETS[finger])
     np.testing.assert_allclose(np.cross(bone, tip) / np.linalg.norm(bone), 0.0, atol=1e-4)
     pad = np.cross(flexion, bone) / np.linalg.norm(bone)
     np.testing.assert_allclose(pad, spread[2], atol=2e-3)
     sites = adapt.hand_map().sites
+    np.testing.assert_allclose(sites[f"{finger}.middle"].normal, pad / np.linalg.norm(pad))
     for name in (f"{finger}.tip", f"{finger}.middle"):
-        np.testing.assert_allclose(sites[name].normal, spread[2], atol=1e-5)
+        np.testing.assert_allclose(sites[name].normal, spread[2], atol=3e-3)
 
 
 def test_joint_frames_match_the_recorded_hand():

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import casadi as ca
 import numpy as np
+import pytest
 
 import virtualmodelcontrol as vmc
 from virtualmodelcontrol.core import constants
@@ -74,3 +75,27 @@ def test_the_finger_and_the_hand_receive_efficiency_times_the_command():
         q, u = np.full(n, 0.2), np.linspace(-0.5, 0.5, n)
         r = [np.array(dyn.residual(q, 0 * q, 0 * q, x, p, 0.0)).ravel() for x in (0 * u, u)]
         np.testing.assert_allclose(r[0] - r[1], np.asarray(eta) * u, rtol=1e-12, atol=1e-15)
+
+
+def test_each_pad_faces_the_way_its_last_flexion_moves_it():
+    """At right angles to its phalanx and to the flexion axis before it: the fingers as measured
+    before (2.5.1), the thumb with its real phalanx."""
+    normals, sites = adapt.hand_pad_normals(), adapt.hand_map().sites
+    for digit in adapt.HAND_DIGITS:
+        last = adapt.HAND_JOINTS[digit][-1]
+        n = np.array(normals[f"{digit}.tip"])
+        assert np.linalg.norm(n) == pytest.approx(1.0)
+        assert n @ np.array(last[2]) == pytest.approx(0.0, abs=1e-12)
+        assert n @ np.array(adapt.HAND_TIP_OFFSETS[digit]) == pytest.approx(0.0, abs=1e-12)
+        for site in ("tip", "middle"):
+            np.testing.assert_allclose(sites[f"{digit}.{site}"].normal, normals[f"{digit}.{site}"])
+    before = {
+        "index": (0.140517, 0.943569, -0.299886),
+        "middle": (0.036359, 0.936295, -0.349327),
+        "ring": (-0.055584, 0.937022, -0.34482),
+        "pinky": (-0.211896, 0.947676, -0.238768),
+    }
+    for digit, old in before.items():
+        angle = np.degrees(np.arccos(np.clip(np.dot(normals[f"{digit}.tip"], old), -1, 1)))
+        assert angle < 0.2
+    np.testing.assert_allclose(normals["thumb.tip"], (0.0, 0.978, 0.207), atol=2e-3)

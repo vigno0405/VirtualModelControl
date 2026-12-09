@@ -116,7 +116,7 @@ glue("pw1", mm(r("power_pad", ["index"])), display=False)
 glue("pw4", mm(r("power_pad", ["index", "middle", "ring", "pinky"])), display=False)
 four = ["index", "middle", "ring", "pinky"]
 assert mm(r("power_palm_adducted", four)) == "20 to 120"
-assert mm(r("power_palm_abducted", four)) == "20 to 100"
+assert mm(r("power_palm_abducted", four)) == "20 to 110"
 glue("straight", 1000 * float(report.straight), display=False)
 check = vmc.grasp.sphere_centers(hand, "precision_pad", ["index"], 0.200)
 glue("edge", float(np.degrees(check.angles.min())), display=False)
@@ -146,7 +146,7 @@ the real end of the finger.
 | Precision pad, 4 fingers | 60 to 160 mm | {glue:text}`pp4` mm |
 | Power pad, 1 finger | 40 to 140 mm | {glue:text}`pw1` mm |
 | Power pad, 4 fingers | 80 to 120 mm | {glue:text}`pw4` mm |
-| Palm, thumb abducted | 20 to 100 mm | 20 to 100 mm |
+| Palm, thumb abducted | 20 to 100 mm | 20 to 110 mm |
 | Palm, thumb adducted | 20 to 110 mm | 20 to 120 mm |
 | From the thumb to the pads of the straight fingers | at least 68 mm | {glue:text}`straight:.0f` mm |
 

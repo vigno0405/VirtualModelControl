@@ -297,6 +297,8 @@ it presses harder, so it disappears in the difference.
 with the controller, after each step.
 
 - `robot` is the model of the robot without its surroundings.
+- `normal` is in the base frame. With `frame="site"` it is in the frame of the site, and it turns
+  with it, like the pad of a fingertip.
 - It uses the torques that the virtual elements ask for, before the output stages, and it ignores
   the velocities.
 - The efficiency of the transmission is the one of the system.

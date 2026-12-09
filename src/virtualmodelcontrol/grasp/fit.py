@@ -10,10 +10,12 @@ linear program ::
     minimize  Σ (w⁺ + w⁻) + γ Σ p
     subject to  |τ_meas − τ_template(w, p)| ≤ F_b,  p ≥ ε where a site touches, p = 0 elsewhere,
 
-with τ_template = τ_gravity + Cᵀ K (w⁺ − w⁻) − Σ J_sᵀ n_s p_s: posture springs of stiffness K on
-the joint angles C q, at rest at the recorded angles plus w, and contact forces p_s along the
-inward normals −n_s. It returns a family in the hand-agnostic syntax and a lookup table of the
-hand's numbers.
+with τ_template = τ_gravity + Cᵀ K (w⁺ − w⁻) − Σ J_sᵀ n_s p_s / η_s: posture springs of stiffness K
+on the joint angles C q, at rest at the recorded angles plus w, and contact forces p_s along the
+inward normals −n_s. η_s is the efficiency of the motors seen along the push of site s
+(``ProjectedEfficiency``; 1 when the hand's robot has no efficiency): a template commands its
+contact springs 1/η_s times stronger, so p_s are the forces the object felt. It returns a family
+in the hand-agnostic syntax and a lookup table of the hand's numbers.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from typing import Any
 import numpy as np
 
 from ..core.params import Param
+from ..mechanisms.coordinates.joints import projected_efficiency
 from .allocation import vf2_digits
 from .data import Primitive
 from .data import family as load_family
@@ -100,6 +103,8 @@ def fit(
         n = np.asarray(normals[name], dtype=float)
         J = kin.jacobian(q, site.site, offset=site.offset if any(site.offset) else None)
         Jn[:, j] = -(J.T @ (n / np.linalg.norm(n)))  # the torque of pressing with 1 N
+    seen = [projected_efficiency(hand.robot, q, push) for push in Jn.T]  # the motors' η_s
+    Jn = Jn / np.asarray(seen, dtype=float)
     A = np.hstack([P, -P, Jn])  # τ_template − τ_gravity = A x
     c = np.concatenate(
         [

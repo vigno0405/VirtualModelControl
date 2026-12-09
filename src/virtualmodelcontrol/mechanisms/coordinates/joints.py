@@ -83,6 +83,85 @@ class MotorAngle(Coordinate):
         return f"MotorAngle({self.indices})"
 
 
+EFFICIENCY_EPS = 1e-12  # [m²] keeps η_y at 1 where no motor moves the coordinate
+
+
+def efficiency_matrix(actuation: Any, q: Any, p: dict[str, Any], n: int) -> Any:
+    """The torques ``n`` motors deliver per commanded one at small torques, (n, n): the linear
+    part of the ``actuation``'s efficiency, as motor torques (diagonal for motors that drive their
+    own coordinates), at q with the actuation's Params ``p``."""
+    u = (ca.MX.sym if isinstance(q, ca.MX) else ca.SX.sym)("u", n)
+    delivered = actuation.allocate(actuation.generalized_force(u, q, p), q, p)
+    return ca.substitute(ca.jacobian(delivered, u), u, ca.DM.zeros(n))
+
+
+def motor_efficiency(robot: Any, q: ArrayLike) -> np.ndarray:
+    """``efficiency_matrix`` of the ``robot``'s actuation at the configuration ``q``, as numbers at
+    its Params' values: the identity when it has no actuation."""
+    from ...core.params import constants
+
+    actuation = robot.actuation
+    n = robot.model.space.nv if actuation is None else actuation.motor_sizes(robot.model.space)[1]
+    if actuation is None:
+        return np.eye(n)
+    q = ca.DM(np.asarray(q, dtype=float))
+    return np.array(ca.evalf(efficiency_matrix(actuation, q, constants(actuation.params), n)))
+
+
+def projected_efficiency(robot: Any, q: ArrayLike, tau: ArrayLike) -> float:
+    """``ProjectedEfficiency`` as a number: the efficiency of the ``robot``'s motors seen along
+    the generalized force ``tau`` at the configuration ``q`` (any scale or sign)."""
+    from ...core.params import constants
+
+    actuation = robot.actuation
+    if actuation is None:
+        return 1.0
+    qd, p = ca.DM(np.asarray(q, dtype=float)), constants(actuation.params)
+    a = np.array(ca.evalf(actuation.allocate(ca.DM(np.asarray(tau, dtype=float)), qd, p))).ravel()
+    E = motor_efficiency(robot, q)
+    return float((a @ E @ a + EFFICIENCY_EPS) / (a @ a + EFFICIENCY_EPS))
+
+
+class ProjectedEfficiency(Coordinate):
+    """The efficiency of the robot's motors seen along a scalar coordinate y,
+
+        η_y = aᵀ E a / aᵀ a,
+
+    with a the motor torques that push y with a unit force (the actuation's ``allocate`` of
+    ∂y/∂q) and E the motors' efficiency at small torques (``efficiency_matrix``): each motor's
+    efficiency weighted by the square of its share of the push. It lies between the smallest and
+    the largest efficiency, and is 1 where no motor moves y or the robot has no efficiency. A
+    spring on y scaled by 1/η_y (``Scaled``) presses on the surroundings with its own force,
+    while the controller still sends the torques it computes.
+    """
+
+    def __init__(self, robot: Any, coord: Coordinate) -> None:
+        if coord.dim != 1:
+            raise ValueError(f"the efficiency is seen along a scalar coordinate, not {coord.dim}")
+        super().__init__(1, "")
+        self.robot, self.coord = robot, coord
+
+    def children(self) -> tuple[Coordinate, ...]:
+        """The coordinate the efficiency is seen along."""
+        return (self.coord,)
+
+    def value(self, ctx: Context) -> Any:
+        """aᵀ E a / aᵀ a."""
+        actuation = self.robot.actuation
+        if actuation is None:
+            return ca.DM.ones(1, 1)
+        y = ctx.value(self.coord)
+        space = self.robot.model.space
+        tau = ca.mtimes(ca.jacobian(y, ctx.q), space.velocity_map(ctx.q)).T
+        p = ctx.view(actuation.params)
+        a = actuation.allocate(tau, ctx.q, p)
+        E = efficiency_matrix(actuation, ctx.q, p, a.numel())
+        return (ca.dot(a, ca.mtimes(E, a)) + EFFICIENCY_EPS) / (ca.dot(a, a) + EFFICIENCY_EPS)
+
+    def __repr__(self) -> str:
+        return f"ProjectedEfficiency({self.coord!r})"
+
+
 class State(Coordinate):
     """Position of a virtual degree of freedom owned by a controller (part of its state z)."""
 

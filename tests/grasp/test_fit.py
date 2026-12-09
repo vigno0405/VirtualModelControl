@@ -112,3 +112,26 @@ def test_fit_primitive_from_one_side():
                 gap = fitted.gap((x - pose[:3, 3]) @ pose[:3, :3])
                 assert np.sqrt(np.mean(gap**2)) < 6e-4, (prim.type, view)
                 assert sorted(fitted.size) == pytest.approx(sorted(prim.size), abs=1.5e-3), view
+
+
+def test_with_lossy_motors_the_fit_gives_the_forces_the_object_felt():
+    """A template on a hand that loses torque commands each contact force divided by the
+    efficiency its motors have along the push (each motor's, weighted by its share squared)."""
+    eta = np.asarray(adapt.HAND_MOTOR_EFFICIENCY)
+    hand = adapt.hand_map(adapt.hand(efficiency=eta))
+    template = grasp.compile("precision_pad", hand, BALL, vf2=["index", "middle"])
+    q = template.grasped()
+    center = template.params["pose.position"].value
+    kin = Kinematics(hand.robot)
+    normals, torque = {}, np.zeros(hand.n_q)
+    for name, force in template.forces().items():
+        site = hand.sites[name]
+        offset = site.offset if any(site.offset) else None
+        p = kin.position(q, site.site, offset=offset)
+        normals[name] = (p - center) / np.linalg.norm(p - center)
+        push = kin.jacobian(q, site.site, offset=offset).T @ normals[name]
+        torque -= push * force / ((eta @ push**2) / (push @ push))
+    hand.breakaway.value = np.full(13, 1e-6)
+    result = grasp.fit(hand, q, torque, list(template.sites), normals)
+    for site, force in template.forces().items():
+        assert result.forces[site] == pytest.approx(force, rel=1e-3)
