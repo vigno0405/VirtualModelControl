@@ -90,7 +90,7 @@ def efficiency_matrix(actuation: Any, q: Any, p: dict[str, Any], n: int) -> Any:
     """The torques ``n`` motors deliver per commanded one at small torques, (n, n): the linear
     part of the ``actuation``'s efficiency, as motor torques (diagonal for motors that drive their
     own coordinates), at q with the actuation's Params ``p``."""
-    u = (ca.MX.sym if isinstance(q, ca.MX) else ca.SX.sym)("u", n)
+    u: Any = (ca.MX.sym if isinstance(q, ca.MX) else ca.SX.sym)("u", n)
     delivered = actuation.allocate(actuation.generalized_force(u, q, p), q, p)
     return ca.substitute(ca.jacobian(delivered, u), u, ca.DM.zeros(n))
 
