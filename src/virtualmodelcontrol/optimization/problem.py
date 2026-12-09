@@ -164,18 +164,31 @@ class Problem:
         """Build the program and create the solver now, instead of at the first ``solve``."""
         self._solver_for(self.build(), False)
 
-    def initial_guess(self, warm_start: Result | Mapping[str, Any] | None = None) -> np.ndarray:
+    def initial_guess(
+        self,
+        warm_start: Result | Mapping[str, Any] | None = None,
+        references: Mapping[str, ArrayLike] | None = None,
+    ) -> np.ndarray:
         """The solver's starting point (scaled): the robot at rest at ``q0`` with the free Params
         at their values, or ``warm_start``, a previous ``Result`` or a dict with ``q``, ``v``,
         ``a`` and ``z`` (nodes × size), ``horizon`` (of a free one), ``params`` and ``steps``
-        (intervals × the Param's shape)."""
+        (intervals × the Param's shape). A Param that steps starts at its value in
+        ``references``, when it is a parameter there and the warm start does not give it. A
+        ``QuasiStatic`` whose warm start gives no ``q`` starts from its ``guess``."""
         nlp = self.build()
         variables, x = nlp.variables, nlp.x0.copy()
+        refs, p = self._references(nlp, references)
         for name in nlp.free:
             key = f"param:{name}"
             x[variables.slices[key]] = variables.scaled(key, self.params[name].value.ravel("F"))
+        stepped = getattr(nlp.trajectory, "stepped", {})
+        for name in stepped:
+            if references is not None and name in references:
+                key = f"step:{name}"
+                row = refs[name].ravel("F")
+                x[variables.slices[key]] = variables.scaled(key, np.tile(row, stepped[name][0]))
         if warm_start is None:
-            return x
+            return self._path_guess(nlp, x, p)
         if isinstance(warm_start, Result):
             get = lambda key: getattr(warm_start, key)  # noqa: E731
         elif isinstance(warm_start, Mapping):
@@ -208,6 +221,18 @@ class Problem:
                     raise ValueError(f"warm start steps {name!r}: shape {value.shape}, not {shape}")
                 rows = [row.ravel("F") for row in value]
                 x[variables.slices[key]] = variables.scaled(key, np.concatenate(rows))
+        return x if get("q") is not None else self._path_guess(nlp, x, p)
+
+    @staticmethod
+    def _path_guess(nlp: NLP, x: np.ndarray, p: np.ndarray) -> np.ndarray:
+        """``x`` with the path of a QuasiStatic's ``guess``, from the values in ``x`` and ``p``."""
+        guess = getattr(nlp.trajectory, "guess", None)
+        if guess is None:
+            return x
+        q, v = guess(x, p)
+        variables = nlp.variables
+        x[variables.slices["q"]] = variables.scaled("q", q)
+        x[variables.slices["v"]] = variables.scaled("v", v)
         return x
 
     def solve(
@@ -224,7 +249,7 @@ class Problem:
         """
         nlp = self.build()
         refs, p = self._references(nlp, references)
-        x0 = self.initial_guess(warm_start)
+        x0 = self.initial_guess(warm_start, references)
         lbx, ubx = self._bounds(nlp)
         solver = self._solver_for(nlp, progress is not None)
         self._progress, self._failure, self._iteration = progress, None, 0

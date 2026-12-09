@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,11 +15,16 @@ from .builder import Builder
 from .shooting import ShootingTrajectory, add_steps, pack_steps
 from .virtual import NO_Z
 
+NEWTON = 30  # at most, per node of the starting path
+
 
 @dataclass
 class QuasiStaticTrajectory(ShootingTrajectory):
     """The nodes of a quasi-static path. Their times are ``t``: the last step, to rest, is
-    longer than the others."""
+    longer than the others. ``guess`` (x, p) → (q, v) is the path a solve starts from when no
+    warm start gives one."""
+
+    guess: Callable[[Any, Any], tuple[np.ndarray, np.ndarray]] | None = None
 
     @property
     def times(self) -> list[Any]:
@@ -42,15 +47,22 @@ class QuasiStatic:
     sets how fast the path goes; without damping on a coordinate the velocity is not defined,
     and the build says so. ``rest`` adds one node more, one step of ``rest`` × ``horizon``
     after the last (at ``rest_time``): a step that long lands where the robot settles. Put the
-    task's cost there and on the path's last node, ``Cost(..., t_from=horizon)``: where the
-    springs make several rest poses (obstacle springs do), one long step may land in a basin
-    the path never enters, a rest the robot does not reach. ``rest=None`` leaves it out.
+    task's cost there, ``Cost(..., t_from=rest_time)``. Where the springs make several rest
+    poses (obstacle springs do), put it on the path's last node too, ``t_from=horizon``: one
+    long step may land in a basin the path never enters, a rest the robot does not reach.
+    ``rest=None`` leaves it out.
 
     ``steps`` names live Params (glob patterns) that the plan tunes: each takes one value for
     the whole path, applied at its start, and ``Result.steps`` gives it (one row). Declare them
     as parameters, and each solve starts from the values they have now; ``Retuner`` does it.
     ``q0`` is a parameter of the program when the problem declares ``quasistatic.q0``.
     ``scales`` are the typical sizes of q and v.
+
+    ``guess`` is the path a solve starts from when its warm start gives none: ``"rollout"``, the
+    path the Params give from ``q0``, node by node with Newton steps on the balance (each at most
+    the size of q in ``scales``), then the rest node; ``"rest"``, every node at ``q0``. From a node
+    where Newton does not converge on, the rollout holds the node before it; a configuration
+    space with quaternions starts from ``"rest"``.
 
     The controller's time at a node is the node's time. A controller with virtual states is not
     supported.
@@ -68,6 +80,7 @@ class QuasiStatic:
         steps: Sequence[str] = (),
         rest: float | None = 10.0,
         scales: tuple[float, float] = (1.0, 1.0),
+        guess: str = "rollout",
     ) -> None:
         if nodes < 2:
             raise ValueError("a quasi-static path needs at least 2 nodes")
@@ -77,6 +90,9 @@ class QuasiStatic:
             raise ValueError("rest is a positive multiple of the horizon, or None")
         if len(scales) != 2 or min(scales) <= 0.0:
             raise ValueError("scales are two positive numbers: the sizes of q and v")
+        if guess not in ("rollout", "rest"):
+            raise ValueError(f"guess is 'rollout' or 'rest', not {guess!r}")
+        self.guess = guess
         q0 = np.asarray(q0, dtype=float).ravel()
         self._q0 = Ref("q0", q0.size, q0, unit="")
         self.horizon, self.nodes = float(horizon), int(nodes)
@@ -158,7 +174,61 @@ class QuasiStatic:
             params=[law_params],
             now=now,
             dissipated=[],
+            guess=self._guess(builder, t, law_params, p_dyn),
         )
+
+    def _guess(self, builder: Builder, t: np.ndarray, p_law: Any, p_dyn: Any) -> Any:
+        """The starting path (x, p) → (q, v), nodes × size: the rollout, or every node at q0."""
+        space = builder.plant.model.space
+        nq, n = space.nq, t.size
+        x, p = builder.variables.x, builder._p
+        known = x.shape[0]  # terms add their variables after these: the guess does not need them
+        start = ca.Function("start", [x, p], [builder.value(self._q0.param)])
+
+        def at_rest(xv: Any, pv: Any) -> tuple[np.ndarray, np.ndarray]:
+            q0 = np.array(start(xv[:known], pv)).ravel()
+            return np.tile(q0, (n, 1)), np.zeros((n, space.nv))
+
+        manifold = space.on_manifold(ca.MX.sym("q", nq)).shape[0]
+        if self.guess == "rest" or nq != space.nv or manifold:
+            return at_rest
+        compiled, dynamics = builder.compiled, builder.dynamics
+        q, v = ca.MX.sym("q", nq), ca.MX.sym("v", nq)
+        h, tk = ca.MX.sym("h"), ca.MX.sym("t")
+        u, _ = builder.command(compiled, q, v, NO_Z, p_law, tk)
+        left = dynamics.forces(q, v, u, p_dyn, tk)
+        # the balance at a node, and its derivatives by q (with v = (q - before) / h) and by v
+        slope = [ca.jacobian(left, q) + ca.jacobian(left, v) / h, ca.jacobian(left, v)]
+        balance = ca.Function("balance", [q, v, h, tk, x, p], [left, *slope])
+        try:  # faster, when every part has a scalar form
+            balance = balance.expand()
+        except RuntimeError:
+            pass
+        largest, tol = self.scales[0], 1e-9 * self.scales[0]
+
+        def rolled(xv: Any, pv: Any) -> tuple[np.ndarray, np.ndarray]:
+            xv = xv[:known]
+            qs, vs = at_rest(xv, pv)
+            r, _, dv = (np.array(a) for a in balance(qs[0], vs[0], 1.0, 0.0, xv, pv))
+            vs[0] = -np.linalg.solve(dv, r.ravel())  # at the first node the velocity balances
+            for k in range(1, n):
+                step, tn, qk = float(t[k] - t[k - 1]), float(t[k]), qs[k - 1].copy()
+                for _ in range(NEWTON):
+                    r, dq, _ = (
+                        np.array(a) for a in balance(qk, (qk - qs[k - 1]) / step, step, tn, xv, pv)
+                    )
+                    move = -np.linalg.solve(dq, r.ravel())
+                    size = float(np.max(np.abs(move)))
+                    qk = qk + move * min(1.0, largest / (size + 1e-12))
+                    if not size >= tol:  # converged, or not finite
+                        break
+                if not size < tol:  # from here on the rollout holds the node before
+                    qs[k:], vs[k:] = qs[k - 1], 0.0
+                    break
+                qs[k], vs[k] = qk, (qk - qs[k - 1]) / step
+            return qs, vs
+
+        return rolled
 
     def _check_damping(self, builder: Builder, q0: np.ndarray, p_law: Any, p_dyn: Any) -> None:
         """Raise if the closed loop has no damping along some direction at ``q0``: the

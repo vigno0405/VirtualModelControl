@@ -34,7 +34,8 @@ class Dynamics:
 
     ``forward`` (q, v, u, p, t) → a; ``residual`` (q, v, a, u, p, t) → r; ``forces`` (q, v, u, p, t)
     → f, every force but inertia (the components' and the motors', without the velocity-squared
-    terms), which a quasi-static motion balances; ``mass`` (q, p) → M;
+    terms; equations of motion given as ``models.Equations`` keep their own velocity terms), which
+    a quasi-static motion balances; ``mass`` (q, p) → M;
     ``energy`` (q, v, p, t) → (T, V); ``power`` (q, v, u, p, t) → (input, dissipation, source)
     (both ``None`` for equations of motion without an energy: see ``needs_energy``);
     ``motors`` (q, v, p) → (θ, θ̇); ``step`` (q, v, u, p, t, h) → (q⁺, v⁺), a linearly implicit

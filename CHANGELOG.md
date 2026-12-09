@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [2.6.0] - 2026-12-09
+
+A quasi-static tuning now starts from a path that already balances the forces, and a `Retuner` can
+start from a path found before the robot moves.
+
+### Added
+
+- `Retuner.reset(warm=...)` starts the next solve from a given path and Params: a `Result`, for
+  example of an initialization, or a dict with `q`, `v` and `steps`. A tuned Param that it does not
+  give starts at the controller's value, and a path with another number of nodes is an error.
+- `QuasiStatic(..., guess="rollout")`, the default: a solve without a warm start begins from the
+  path rolled out node by node from `q0` with the Params as they are, so the forces balance at the
+  first iterate. `guess="rest"` is the old start, with every node at `q0`. On the soft arm a first
+  solve became 2 to 4 times faster.
+- `Retuner(problem, warm="rollout")`, the default: every solve starts from the path that the last
+  answer's Params give from the measured configuration. `warm="last"` starts from the last answer's
+  path as it is, as before.
+
+### Fixed
+
+- `Problem.solve` ignored `references` for the Params in a `QuasiStatic`'s `steps`: they always
+  started at their value when the problem was built, so several starts from different values gave
+  the same solution. A tuned Param declared as a parameter now starts at its value in `references`,
+  unless the warm start gives it.
+
+### Changed
+
+- "Tuning around an obstacle" tunes the stiffness of the tip spring and the strength of the pushes
+  in two stages: before the arm moves on the model, with the pull point on the target, and while it
+  moves with the `Retuner`, together with the pull point, and gives the numbers measured on ten arms
+  that differ from the model. The section that tried several pull points around the ball is gone.
+- The docstring of `Dynamics` says that equations of motion given as `models.Equations` keep their
+  own velocity terms in `forces`. The tutorials and the theory page say where the task's `Cost`
+  goes: at rest (`t_from=rest_time`), and also on the end of the path (`t_from=horizon`) when the
+  robot can rest in several places.
+
 ## [2.5.3] - 2026-12-08
 
 Only the documentation changes. All the numbers are the ones of 2.5.2.

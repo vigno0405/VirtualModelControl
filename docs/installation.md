@@ -130,10 +130,10 @@ In an experiment, the code should stay the same from one day to the next. Instal
 and change it only on purpose:
 
 ```bash
-pip install "virtualmodelcontrol==2.5.3"
+pip install "virtualmodelcontrol==2.6.0"
 ```
 
-In a `requirements.txt` file, write `virtualmodelcontrol==2.5.3`. In a conda `environment.yml`, list
+In a `requirements.txt` file, write `virtualmodelcontrol==2.6.0`. In a conda `environment.yml`, list
 the same line under `pip:`. `pip show virtualmodelcontrol` prints the installed version. The
 [changelog](development/changelog.md) says what changed between one version and the next.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
@@ -21,21 +22,35 @@ class Retuner:
     ``problem`` holds a ``QuasiStatic`` (with the Params it tunes in ``steps``) and the terms.
     The program is built once: the measured configuration, the controller's Params now, the
     tank's level (with a ``TankBudget``) and the references are the parameters of each solve.
-    ``step`` solves, starting from the last answer, and sets the tuned Params on the controller
-    through ``controller.set``, so that a ``Tank`` around it bounds what changes. An answer whose
-    solve did not converge is not applied, and the next solve starts again from the last one
-    that did; ``applied`` says whether the last answer was. ``start`` and ``poll`` do the
-    same in a thread, so that a control loop is not held while it solves (a solve lets the other
-    threads run); ``start`` waits until the last answer has been polled, and ``reset`` drops one
-    that is being made. The solver is created with the Retuner, so set the problem's solver and
-    options before it: ``"sqp"`` solves to convergence with the exact Hessian.
+    ``step`` solves and sets the tuned Params on the controller through ``controller.set``, so
+    that a ``Tank`` around it bounds what changes. An answer whose solve did not converge is not
+    applied, and the next solve starts again from the last one that did; ``applied`` says whether
+    the last answer was.
+
+    Each solve starts from the Params of the last answer. Its path depends on ``warm``: with
+    ``"rollout"`` it is the path those Params give from the measured configuration (the
+    ``QuasiStatic``'s rollout), so that it starts where the robot is, also when the robot is far
+    from the last prediction; with ``"last"`` it is the last answer's path as it is. The first
+    solve starts from the rollout with the Params the controller has, or from what
+    ``reset(warm=...)`` gives, as it is: the path of an initialization, say.
+
+    ``start`` and ``poll`` do the same in a thread, so that a control loop is not held while it
+    solves (a solve lets the other threads run); ``start`` waits until the last answer has been
+    polled, and ``reset`` drops one that is being made. The solver is created with the Retuner,
+    so set the problem's solver and options before it: ``"sqp"`` solves to convergence with the
+    exact Hessian.
     """
 
-    def __init__(self, problem: Problem) -> None:
+    def __init__(self, problem: Problem, *, warm: str = "rollout") -> None:
         blocks = problem._blocks
         path = next((b for b in blocks if isinstance(b, QuasiStatic)), None)
         if path is None:
             raise ValueError("a Retuner tunes on a QuasiStatic: add one to the problem")
+        if warm not in ("rollout", "last"):
+            raise ValueError(f"warm is 'rollout' or 'last', not {warm!r}")
+        if warm == "rollout" and path.guess != "rollout":
+            raise ValueError("warm='rollout' needs a QuasiStatic with guess='rollout'")
+        self.warm = warm
         self.problem = problem
         self._start = f"{path.name}.q0"
         self._level = next((f"{b.name}.level" for b in blocks if isinstance(b, TankBudget)), None)
@@ -47,6 +62,7 @@ class Retuner:
         self.nodes = len(self.nlp.trajectory.t)
         self.result: Result | None = None
         self._warm: dict[str, Any] | None = None
+        self._seeded = False  # the next solve starts from what reset(warm=...) gave, as it is
         self._thread: threading.Thread | None = None
         self._pending: Result | None = None
         self._error: BaseException | None = None
@@ -54,15 +70,41 @@ class Retuner:
         self._lock = threading.Lock()  # an answer is stored, or dropped by a reset, whole
         self.applied = False
 
-    def reset(self) -> None:
-        """Forget the last answer, also one that is being made: the next solve starts from the
-        measured configuration."""
+    def reset(self, warm: Result | Mapping[str, Any] | None = None) -> None:
+        """Forget the last answer, also one that is being made. The next solve starts from
+        ``warm``, a ``Result`` or a dict with ``q`` and ``v`` (one row per node of the path) and
+        ``steps``, used as it is; a tuned Param it does not give starts at the controller's value,
+        and other names are ignored. Without it, the next solve starts as the first one does."""
+        seed = None if warm is None else self._seed(warm)
         with self._lock:
-            self._warm, self.result, self._pending = None, None, None
+            self._warm, self.result, self._pending = seed, None, None
+            self._seeded = seed is not None
             self._epoch += 1
         if self._thread is not None and not self._thread.is_alive():  # an answer nobody polled
             self._thread.join()
             self._thread, self._error = None, None
+
+    def _seed(self, warm: Result | Mapping[str, Any]) -> dict[str, Any]:
+        """The start of the next solve, checked against the path's nodes."""
+        get = warm.get if isinstance(warm, Mapping) else lambda key: getattr(warm, key, None)
+        shapes = self.nlp.trajectory.shapes
+        seed: dict[str, Any] = {}
+        for key in ("q", "v"):
+            value = get(key)
+            if value is None:
+                continue
+            value = np.asarray(value, dtype=float)
+            if value.shape != shapes[key]:
+                raise ValueError(
+                    f"the warm start's {key!r} has shape {value.shape}: the Retuner's path has "
+                    f"{shapes[key][0]} nodes of {shapes[key][1]} values"
+                )
+            seed[key] = value
+        if "q" not in seed:
+            raise ValueError("a warm start for the Retuner needs the path 'q'")
+        steps = get("steps") or {}
+        seed["steps"] = {n: np.asarray(steps[n], dtype=float) for n in self.names if n in steps}
+        return seed
 
     def step(
         self, controller: Any, q: ArrayLike, references: dict[str, ArrayLike] | None = None
@@ -127,17 +169,15 @@ class Retuner:
         return refs, live
 
     def _solve(self, inputs: tuple[dict[str, Any], dict[str, Any]], epoch: int) -> Result:
-        refs, live = inputs
-        warm = self._warm
-        if warm is None:  # the robot stays where it is, the Params at their values now
-            warm = {
-                "q": np.tile(refs[self._start], (self.nodes, 1)),
-                "steps": {name: np.stack([live[name]]) for name in self.names},
-            }
+        refs, _ = inputs  # the tuned Params' values now are references: the first solve's start
+        with self._lock:
+            warm, seeded = self._warm, self._seeded
+        if warm is not None and not seeded and self.warm == "rollout":
+            warm = {"steps": warm["steps"]}  # the path again, from the measured configuration
         result = self.problem.solve(refs, warm_start=warm)
         with self._lock:
             if epoch == self._epoch:  # not after a reset: the answer is of the past
-                self.result = result
+                self.result, self._seeded = result, False
                 if result.converged:  # one that did not leaves the last that did as the start
                     self._warm = {"q": result.q, "v": result.v, "steps": result.steps}
         return result

@@ -110,10 +110,11 @@ $$
 
 There are four ingredients:
 
-- **`Cost`** is the task. With `t_from=horizon` it acts on the last node of the path and on the node
-  at rest. It is important to use both. If there are several places where the robot can rest, which
-  is common with obstacles, the long step may arrive in one that the path never approaches. The
-  optimization would then be satisfied with something that doesn't happen.
+- **`Cost`** is the task. With `t_from=rest_time` it acts on the node at rest, where the robot
+  stops. If there are several places where the robot can rest, which is common with obstacles, use
+  `t_from=horizon`: it acts on the last node of the path too. Otherwise the long step may arrive in
+  a place that the path never approaches, and the optimization would be satisfied with something
+  that doesn't happen.
 - **`Bound`** keeps the robot away from an obstacle at all the nodes, including the one at rest.
   Make it `soft`. If the robot is already too close at the beginning, the solution then leads it
   away, instead of failing with an error.
@@ -165,9 +166,20 @@ worth choosing these springs well:
 ## Tuning again and again
 
 `Retuner` puts everything together. At each call, it starts from the measured configuration and from
-its last solution, solves the problem, and changes the Params with `controller.set`. If the
-controller is inside a `Tank`, every change has to be paid for (see [Energy and
+the Params of its last solution, solves the problem, and changes the Params with `controller.set`.
+If the controller is inside a `Tank`, every change has to be paid for (see [Energy and
 passivity](../tutorials/energy.md)). So the robot stays passive, whatever the optimization asks for.
+
+The solver also needs a first guess of the path. The `Retuner` rolls it out: from the measured
+configuration, node after node, it finds where the forces balance with the Params of the last
+solution. So the guess starts where the robot is, even when the robot did not follow the last
+prediction, and the balance holds from the first iteration. A guess that doesn't balance the forces,
+such as every node at the measured configuration, leaves the solver free to find a balanced path
+first, and it may find one in another basin, on the wrong side of an obstacle.
+
+The first call has no last solution. It rolls out the Params that the controller has, or it starts
+from `tuner.reset(warm=result)`: the path and the Params of a solution found before the robot moves,
+used as they are.
 
 In the meantime the controller keeps running at its own rate, with the real robot and its real
 inertia. The optimization only decides where the springs pull and how strong they are. If the
@@ -193,8 +205,8 @@ robot, go through this list:
   the path, and the stability of the equilibrium isn't checked. On the slope of a repulsive field it
   could be a saddle point. A cost on the last node of the path makes sure that the task is about
   something the robot really reaches. The optimization is also local. It doesn't see a solution on
-  the other side of an obstacle if the robot could get there only by jumping. [Trying several ways
-  first](../tutorials/quasistatic-obstacles.md#trying-several-ways-first) helps.
+  the other side of an obstacle if the robot could get there only by jumping, or if an obstacle sits
+  right on the way ([Tuning around an obstacle](../tutorials/quasistatic-obstacles.md#good-to-know)).
 - **The robot may snap.** If an equilibrium disappears when the Params change, as with a beam that
   buckles, the robot jumps. A model without inertia can't describe this.
 - **Friction** is included only as damping.

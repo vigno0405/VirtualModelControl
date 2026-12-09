@@ -139,8 +139,11 @@ Solving the problem takes {glue:text}`path_ms:.0f` ms ({glue:text}`path_iters` i
 ## Where to pull
 
 Now the optimizer can move the pull point. `steps` names it, and the other terms describe the task.
-A `Cost` on the last node asks the tip to stop on the target. `Change` asks to move the pull point
-as little as possible from where it is:
+A `Cost` on the node at rest (`t_from=path.rest_time`) asks the tip to stop on the target. Here the
+arm has only one place to rest, so the path can take the time it needs. With obstacles the cost acts
+on the end of the path too, as in [Tuning around an
+obstacle](quasistatic-obstacles.md#the-problem-with-the-ball).
+`Change` asks to move the pull point as little as possible from where it is:
 
 ```{code-cell} python
 problem = opt.Problem(system, solver="ipopt-exact")

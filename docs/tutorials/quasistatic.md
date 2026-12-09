@@ -54,7 +54,8 @@ All of them use the same soft arm. Read the first two in order:
   and the tuning finds where it should pull, once, before the motion.
 - [While the robot moves](quasistatic-online.md) covers the steps 4 and 5. The tuning is repeated
   ten times per second, and the target moves.
-- [Around an obstacle](quasistatic-obstacles.md) adds a ball between the arm and the target, and
-  chooses the way around it.
+- [Around an obstacle](quasistatic-obstacles.md) adds a ball between the arm and the target. The
+  springs are tuned in two stages, on the model before the motion and from the measurements while
+  it goes on, which corrects the errors of the model.
 - [The theory](../concepts/quasistatic.md) explains why it works, how to choose the springs near an
   obstacle, and when to trust it.
