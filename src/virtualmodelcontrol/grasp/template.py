@@ -406,12 +406,13 @@ def _lossless(robot: Any) -> bool:
 
 
 def _contact(d: Any, d_ref: Param, squeeze: Param) -> Custom:
-    """y = d + squeeze d_ref, the site's distance d to the surface (negative inside) from the
-    rest, squeeze d_ref inside it: the spring −F tanh(k y / F) on y presses along the inward
-    normal with F tanh(k (squeeze d_ref − depth) / F), depth = −d."""
+    """y = squeeze d_ref − depth, the site's depth inside the surface (depth = −d, with d its
+    signed distance, negative inside) from the rest squeeze d_ref inside it: the spring
+    −F tanh(k y / F) on y presses along the inward normal with
+    F tanh(k (squeeze d_ref − depth) / F)."""
 
     def fn(d: Any, d_ref: Any, squeeze: Any) -> Any:
-        return d + squeeze * d_ref
+        return squeeze * d_ref + d  # squeeze d_ref − depth
 
     return Custom(fn, [d], dim=1, unit="m", params={"d_ref": d_ref, "squeeze": squeeze})
 

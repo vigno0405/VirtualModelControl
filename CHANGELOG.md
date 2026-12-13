@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [3.0.1] - 2026-12-13
+
+### Fixed
+- The contact spring's formula in the docs, the changelog and `grasp.compile`'s contact coordinate
+  is written with the depth d inside the surface, f = F tanh(k (d_ref − d) / F), as everywhere
+  else; it used the signed distance, d_ref + d, the same number with the other sign of d. No
+  change in behavior.
+
 ## [3.0.0] - 2026-12-13
 
 A grasp template's contact is a spring whose force comes from a penetration, with its own stiffness:
@@ -19,8 +27,8 @@ spring, and its power can be limited.
 
 ### Changed
 
-- `grasp.compile`: each contact spring is f = F tanh(k (squeeze d_ref + d) / F) on the site's
-  distance d to the surface (negative inside), along the surface's inward normal, with live Params
+- `grasp.compile`: each contact spring is f = F tanh(k (squeeze d_ref − d) / F) on the site's
+  depth d inside the surface (negative outside), along the surface's inward normal, with live Params
   per site, `<group>.stiffness.<site>` [N/m] and `<group>.d_ref.<site>` [m], the penetration of its
   rest inside the surface. d_ref starts at f_site/k, from the allocation; `squeeze` stays a live
   factor on every penetration. With the site on the surface the spring presses with

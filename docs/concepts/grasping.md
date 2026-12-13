@@ -196,11 +196,10 @@ while the hand closes.
 
 **Contact springs** make the fingers press. There is one for every fingertip that presses. In the
 power grasps there is also one in the middle of the middle phalanx. The spring acts along the
-inward normal of the surface, on how deep the point is inside it, $-d$ with $d$ the distance to the
-surface (negative inside):
+inward normal of the surface, on the depth $d$ of the point inside it (negative outside):
 
 $$
-f = F \tanh\!\left(\frac{k\,(d_\mathrm{ref} + d)}{F}\right) \approx k\,(d_\mathrm{ref} + d).
+f = F \tanh\!\left(\frac{k\,(d_\mathrm{ref} - d)}{F}\right) \approx k\,(d_\mathrm{ref} - d).
 $$
 
 The end of the spring is at the *penetration* $d_\mathrm{ref}$ inside the object. With the point on
