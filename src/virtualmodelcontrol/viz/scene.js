@@ -1,5 +1,6 @@
 /* The viewer of virtualmodelcontrol's 3D grasp scenes (vmc.viz.grasp_scene): WebGL, no
-   dependency. Drag to turn, scroll to zoom once clicked, double-click to reset.
+   dependency; where WebGL is missing, the same triangles on a 2D canvas, sorted back to front
+   (slower, the same controls). Drag to turn, scroll to zoom once clicked, double-click to reset.
    VMCScene.mount(element, scene, options) returns a view with update(scene, keepView),
    setGates(gates), setFrame(index), resetView(), png() and picture(width, height), a still image
    as a data URL. With options.bare the view has no buttons and no legend. The scene holds every
@@ -295,6 +296,60 @@
     });
   }
 
+  // ------------------------------------------------------------------ 2D canvas, without WebGL
+  function upload2d(m) { return m.i.length ? { p: m.p, n: m.n, i: m.i } : null; }
+
+  var KEY = unit([-0.45, 0.65, 0.62]), FILL = unit([0.65, -0.15, 0.75]);
+  function shade(color, n, v, rim, dark) {  // the fragment shader's light, once per triangle
+    var d = 0.30 + 0.14 * (0.5 + 0.5 * n[1]) + 0.58 * Math.max(dot(n, KEY), 0) +
+            0.20 * Math.max(dot(n, FILL), 0);
+    var s = (0.13 + 0.05 * (dark ? 1 : 0)) * Math.pow(Math.max(dot(n, unit(add(KEY, v))), 0), 42);
+    var r = 1 - Math.max(dot(n, v), 0), k = 1 - rim * r * r;
+    return color.map(function (c) { return Math.round(255 * Math.max(0, Math.min(1, (c * d + s) * k))); });
+  }
+
+  function draw2d(ctx, canvas, cam, items, dark) {
+    var w = canvas.width, h = canvas.height, V = cam.view, tris = [];
+    function rot(n) {
+      return [V[0] * n[0] + V[4] * n[1] + V[8] * n[2], V[1] * n[0] + V[5] * n[1] + V[9] * n[2],
+              V[2] * n[0] + V[6] * n[1] + V[10] * n[2]];
+    }
+    items.forEach(function (it) {
+      if (it.alpha < 0.02) return;  // a closed gate
+      var a = it.kind === "object" ? it.alpha : 0.15 + 0.85 * Math.max(0, Math.min(1, it.alpha));
+      var b = it.buf, view = [], screen = [];
+      for (var j = 0; j < b.p.length / 3; j++) {
+        var q = apply(V, at(b.p, j)), c = apply(cam.proj, q);
+        view.push(q);
+        screen.push(c[3] > 0 ? [(c[0] / c[3] * 0.5 + 0.5) * w, (0.5 - c[1] / c[3] * 0.5) * h] : null);
+      }
+      for (var k = 0; k < b.i.length; k += 3) {
+        var i0 = b.i[k], i1 = b.i[k + 1], i2 = b.i[k + 2];
+        if (!screen[i0] || !screen[i1] || !screen[i2]) continue;
+        var mid = mul(add(add(view[i0], view[i1]), view[i2]), 1 / 3), v = unit(mul(mid, -1));
+        var n = unit(rot(add(add(at(b.n, i0), at(b.n, i1)), at(b.n, i2))));
+        if (dot(n, v) < 0) n = mul(n, -1);  // both sides lit, as in WebGL
+        tris.push({ z: mid[2], pts: [screen[i0], screen[i1], screen[i2]], solid: a >= 0.999,
+                    fill: "rgba(" + shade(it.color, n, v, it.rim, dark).join(",") + "," + a + ")" });
+      }
+    });
+    tris.sort(function (s, t) { return s.z - t.z; });  // the farthest first
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 0.6;
+    tris.forEach(function (t) {
+      ctx.beginPath();
+      ctx.moveTo(t.pts[0][0], t.pts[0][1]);
+      ctx.lineTo(t.pts[1][0], t.pts[1][1]);
+      ctx.lineTo(t.pts[2][0], t.pts[2][1]);
+      ctx.closePath();
+      ctx.fillStyle = t.fill;
+      ctx.fill();
+      if (t.solid) { ctx.strokeStyle = t.fill; ctx.stroke(); }  // hides the seams between triangles
+    });
+  }
+
   // ------------------------------------------------------------------ the page
   var CSS = [
     ".vmc-scene{position:relative;margin:.3em 0 1em;font:11px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif}",
@@ -379,13 +434,14 @@
     var tools = el("div", "vmc-tools", stage);
     var legend = el("div", "vmc-legend", host), bar = el("div", "vmc-bar", host);
     var gl = canvas.getContext("webgl", { antialias: true, premultipliedAlpha: true, alpha: true });
-    if (!gl) {
+    var ctx = gl ? null : canvas.getContext("2d");  // without WebGL: the 2D canvas
+    if (!gl && !ctx) {
       stage.innerHTML = "";
-      el("div", "vmc-error", stage, "This 3D view needs WebGL, which this browser does not offer.");
+      el("div", "vmc-error", stage, "This 3D view needs a canvas, which this browser does not offer.");
       return null;
     }
-    var wide = !!gl.getExtension("OES_element_index_uint");
-    var prog = program(gl);
+    var wide = gl ? !!gl.getExtension("OES_element_index_uint") : true;
+    var prog = gl ? program(gl) : null;
     var state = { scene: null, frame: 0, gates: {}, az: 0, el: 0, zoom: 1, labels: !!options.labels,
                   items: [], dark: false, fit: null, dist: 0, aspect: 0, playing: false, raf: 0,
                   active: false };
@@ -481,10 +537,10 @@
 
     function build() {
       var s = state.scene, f = frameOf(s, state.frame), dark = state.dark, r = s.radius;
-      release(gl, state.items);
+      if (gl) release(gl, state.items);
       var items = [];
       function put(mesh, color, alpha, kind, rim) {
-        var buf = upload(gl, mesh, wide);
+        var buf = gl ? upload(gl, mesh, wide) : upload2d(mesh);
         if (buf) items.push({ buf: buf, color: color, alpha: alpha, kind: kind, rim: rim });
       }
       function tone(hex) { var c = rgb(hex); return dark ? lighten(c, 0.18) : c; }
@@ -543,6 +599,12 @@
       if (!state.scene) return;
       var dark = luminance(getComputedStyle(host).color) > 0.55;
       if (dark !== state.dark) { state.dark = dark; host.classList.toggle("vmc-dark", dark); build(); }
+      if (!gl) {
+        var flat = camera();
+        draw2d(ctx, canvas, flat, state.items, state.dark);
+        placeLabels(flat);
+        return;
+      }
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

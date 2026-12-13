@@ -11,7 +11,7 @@ Click on a picture to turn it in 3D.
 
 ```{raw} html
 <link rel="stylesheet" href="_static/grasp-taxonomy.css">
-<div id="gt" class="gt" data-explorer="grasp-explorer.html" data-start="14"><p>The pictures need JavaScript and WebGL.</p></div>
+<div id="gt" class="gt" data-explorer="grasp-explorer.html" data-start="14"><p>The pictures need JavaScript.</p></div>
 <script src="_static/grasp-taxonomy-data.js"></script>
 <script src="_static/vmc-scene.js"></script>
 <script src="_static/grasp-taxonomy.js"></script>

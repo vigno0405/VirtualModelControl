@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [3.1.0] - 2026-12-13
+
+### Added
+- The 3D grasp viewer (`viz.grasp_scene`, the grasp explorer and the taxonomy pages) draws on a
+  plain 2D canvas where the browser has no WebGL: the same triangles, sorted back to front and lit
+  as in WebGL, with the same controls; slower on large meshes. Before, it only said that WebGL
+  was missing.
+
 ## [3.0.1] - 2026-12-13
 
 ### Fixed

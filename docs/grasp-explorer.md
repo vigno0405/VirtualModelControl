@@ -11,7 +11,7 @@ are below, and [Grasp templates](concepts/grasping.md) explains the ideas.
 
 ```{raw} html
 <link rel="stylesheet" href="_static/grasp-explorer.css">
-<div id="gx" class="gx"><p>The explorer needs JavaScript, and its 3D view needs WebGL.</p></div>
+<div id="gx" class="gx"><p>The explorer needs JavaScript.</p></div>
 <script src="_static/grasp-explorer-data.js"></script>
 <script src="_static/vmc-scene.js"></script>
 <script src="_static/grasp-explorer.js"></script>
