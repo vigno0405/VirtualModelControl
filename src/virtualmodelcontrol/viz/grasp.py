@@ -184,7 +184,7 @@ def grasp_scene(
             n = _outward(prim, x) @ R.T
             surface = bone - prim.gap(x)[:, None] * n
             pad = bone - hand.sites[site].skin * n
-            rest = surface + rests[site] * n
+            rest = surface - rests[site] * n  # d_ref inside the surface
             ends.append(np.concatenate([pad, rest], axis=1))  # (T, 6)
             springs.append(
                 {

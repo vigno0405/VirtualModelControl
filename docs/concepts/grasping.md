@@ -195,22 +195,26 @@ number between 0 and 1 that multiplies the force. The gates switch the elements 
 while the hand closes.
 
 **Contact springs** make the fingers press. There is one for every fingertip that presses. In the
-power grasps there is also one in the middle of the middle phalanx. The spring acts on the distance
-$d$ between this point and the surface of the object:
+power grasps there is also one in the middle of the middle phalanx. The spring acts along the
+inward normal of the surface, on how deep the point is inside it, $-d$ with $d$ the distance to the
+surface (negative inside):
 
 $$
-f = -F \tanh\!\left(\frac{k\,(d - s - d_\mathrm{ref})}{F}\right),
-\qquad
-d_\mathrm{ref} = -\frac{F}{k}\,\operatorname{atanh}\frac{f_\mathrm{site}}{F},
+f = F \tanh\!\left(\frac{k\,(d_\mathrm{ref} + d)}{F}\right) \approx k\,(d_\mathrm{ref} + d).
 $$
 
-Here $s$ is the thickness of the skin, 8 mm on ADAPT. $d_\mathrm{ref}$ is negative, which means that
-the end of the spring is inside the object. When the pad touches the surface, $d = s$, and the
-spring presses exactly with the desired force $f_\mathrm{site}$.
+The end of the spring is at the *penetration* $d_\mathrm{ref}$ inside the object. With the point on
+the surface ($d = 0$) the spring presses with $F\tanh(k\,d_\mathrm{ref}/F) \approx k\,d_\mathrm{ref}$:
+the force comes from the penetration, and the stiffness $k$ is set on its own. Each site has its own
+$k$ and $d_\mathrm{ref}$, both live; `compile` starts $d_\mathrm{ref}$ at $f_\mathrm{site}/k$, and
+`squeeze` multiplies every penetration. The skin is not in the spring: a pad touches when its site
+is still a skin's width outside, and there the spring presses $k$ times the skin more. A controller
+that sees where a pad stops sets its $d_\mathrm{ref}$ from there.
 
 Far from the object, the spring pulls with at most $F$. So if a finger misses the object, it doesn't
-fly away. Of course $f_\mathrm{site}$ has to be smaller than $F$, and `compile` refuses a grasp that
-asks for more.
+fly away. A grasp is never refused for its force: a spring asked for more than $F$ presses with
+nearly $F$. With `max_power` the power that the spring gives is limited too: its force is scaled by
+$P/(P + \max(0, f\,\dot y))$, so it stays passive.
 
 **Dampers** on the same distance slow the pads down when they arrive at the surface.
 
@@ -246,8 +250,8 @@ all the forces can change.
 ## A coarse force limit
 
 Every hand has a limit. In the hand map it is the largest $F$ that a contact spring may have. For
-ADAPT it is 3 N, which is an assumption until it is measured. With $\mu = 0.5$, this means that the
-hand can pinch objects up to about 0.15 kg. The families start with $F$ = 2 N.
+ADAPT it is 8 N, a guard against a runaway rather than a working limit: the force a spring presses
+with comes from its stiffness and its penetration. The families start with $F$ = 8 N.
 
 ## Phases and gates
 

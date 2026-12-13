@@ -78,7 +78,7 @@ def _unit_meshes() -> dict[str, Any]:
 
 def _allocation(template: Any) -> dict[str, Any]:
     """The forces [N] and rests [mm] of the contact springs, and λ [N], for each mass."""
-    lam0 = float(np.ravel(template.params["lambda"].value)[0])
+    lam0 = template.allocation.lam
     out: dict[str, Any] = {
         "lambda": [],
         "forces": {s: [] for s in template.sites},
@@ -86,21 +86,15 @@ def _allocation(template: Any) -> dict[str, Any]:
         "errors": [],
     }
     for grams in MASSES:
-        lam = lam0 * grams / (1000 * REFERENCE)
-        forces = template.forces({"lambda": lam})
-        out["lambda"].append(round(lam, 3))
-        try:
-            rests = template.rests({"lambda": lam})
-            out["errors"].append(None)
-        except ValueError:
-            rests = None
-            worst = max(forces, key=forces.get)
-            F = float(np.ravel(template.params["contact.max_force"].value)[0])
-            out["errors"].append(f"{worst} would press {forces[worst]:.2f} N, F is {F:g} N")
+        scale = grams / (1000 * REFERENCE)  # λ grows with the mass: so does every penetration
+        forces = template.forces({"squeeze": scale})
+        out["lambda"].append(round(lam0 * scale, 3))
+        rests = template.rests({"squeeze": scale})
+        out["errors"].append(None)  # a spring saturates at F, no grasp is refused
         for site in template.sites:
             out["forces"][site].append(round(forces[site], 3))
-            out["rests"][site].append(None if rests is None else round(1000 * rests[site], 2))
-    out["rest0"] = {s: round(1000 * r, 2) for s, r in template.rests().items()}
+            out["rests"][site].append(round(-1000 * rests[site], 2))  # [mm], negative inside
+    out["rest0"] = {s: round(-1000 * r, 2) for s, r in template.rests().items()}
     return out
 
 

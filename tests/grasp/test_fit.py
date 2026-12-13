@@ -41,8 +41,8 @@ def test_the_fit_recovers_the_forces_without_friction(recording):
     for digit, target in result.targets.items():  # no posture correction needed
         assert target == pytest.approx(angles[hand.digits[digit]["joints"]], abs=1e-6)
     assert result.family["vf2"]["default"] == ["index", "middle"]
-    assert result.family["allocation"]["split"] == pytest.approx([0.4905, 0.4905], rel=1e-3)
-    assert result.table["lambda"] == pytest.approx(template.allocation.lam, rel=1e-3)
+    assert result.family["allocation"]["split"] == pytest.approx([0.4899, 0.4899], rel=1e-3)
+    assert result.table["lambda"] == pytest.approx(template.forces()["thumb.tip"], rel=1e-3)
     again = grasp.family(result.family)  # the family file loads
     assert again.name == "precision_pad_fitted"
 

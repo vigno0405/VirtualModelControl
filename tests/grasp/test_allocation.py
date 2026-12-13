@@ -40,13 +40,7 @@ def test_a_wrong_vf2_is_refused(vf2):
         grasp.allocate("precision_pad", 0.1, vf2=vf2)
 
 
-def test_rest_offset_gives_the_force_at_contact():
-    f, k, F = 0.7, 60.0, 2.0
-    rest = grasp.rest_offset(f, k, F)
-    assert rest < 0.0
-    assert grasp.contact_force(rest, k, F) == pytest.approx(f)
-    assert rest == pytest.approx(-(F / k) * np.arctanh(f / F))
-    with pytest.raises(ValueError, match="cannot press with"):
-        grasp.rest_offset(2.0, k, F)
-    with pytest.raises(ValueError, match="positive stiffness"):
-        grasp.rest_offset(f, 0.0, F)
+def test_contact_force_of_a_penetration():
+    k, F = 60.0, 8.0
+    assert grasp.contact_force(0.01, k, F) == pytest.approx(F * np.tanh(k * 0.01 / F))
+    assert grasp.contact_force(0.05, k, F) == pytest.approx(2.87, abs=0.01)  # 3 N asked, 4.5 % low

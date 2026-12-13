@@ -44,14 +44,16 @@ def test_z_from_a_live_param(parts):
 
 def test_gate_changes_are_paid_by_the_tank(parts):
     template, compiled = parts
-    rich = grasp.PhaseController(vmc.VMCController(compiled), template, duration=None)
+    rich = grasp.PhaseController(
+        vmc.VMCController(compiled), template, None, level=5.0, capacity=5.0
+    )
     poor = grasp.PhaseController(vmc.VMCController(compiled), template, None, level=0.0)
     for controller in (rich, poor):
         controller.step(0.0, meas())  # z = 0: the contact springs off
         controller.set({"gate.contact": 1.0})
     # at q = 0 the fingers are far from the ball: turning the contact springs on costs energy
     assert float(rich.live_params()["precision_pad.gate.contact"]) == pytest.approx(1.0)
-    assert rich.tank.level < 1.0
+    assert rich.tank.level < 5.0
     assert float(poor.live_params()["precision_pad.gate.contact"]) == pytest.approx(0.0, abs=1e-9)
     assert poor.tank.level >= -1e-12
 

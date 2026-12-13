@@ -71,7 +71,7 @@ def test_the_adapt_hand_map():
     assert hand.actuation == "full"
     assert hand.shared == (4,)  # the spread motor moves four fingers
     assert np.allclose(hand.breakaway.value, 0.045) and hand.breakaway.value.size == 13
-    assert float(hand.force_limit.value) == 3.0
+    assert float(hand.force_limit.value) == 8.0
     lo, hi = hand.limits
     for posture in hand.postures:
         for digit, angles in hand.postures[posture].items():

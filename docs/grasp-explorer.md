@@ -35,9 +35,9 @@ rim. With fewer fingers, it is pinched by its faces.
 **The size.** With each family the hand can hold only certain sizes. `compile` refuses any other
 size. The view then shows the closest size that works, in gray.
 
-**The mass.** The mass determines λ, the force with which the two sides squeeze the object. A
-contact spring can press with at most 2 N, or up to 3 N on ADAPT with a higher limit. If the object
-is too heavy for this, the template refuses it.
+**The mass.** The mass determines λ, the force with which the two sides squeeze the object, and so
+where each contact spring starts. A spring presses with at most its $F$, 8 N on ADAPT, so a heavy
+object makes it saturate, never refused.
 
 **The phase z.** A grasp has three phases. First the hand takes its shape, then it closes on the
 object, and then it holds. Move $z$ to see how the springs are switched on and off.

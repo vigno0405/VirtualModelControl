@@ -101,5 +101,9 @@ def test_every_pad_presses_a_disk_where_compile_places_it(family, across):
     plant = vmc.sim.ModelPlant(experiment.robot)
     plant.reset((rows["q"][-1], np.zeros_like(rows["q"][-1])))
     pushes = plant.elements()
-    for site, force in experiment.template.forces().items():
+    hand, ps = experiment.template.hand, experiment.template.params
+    F = float(ps["contact.max_force"].value)
+    for site, rest in experiment.template.rests().items():
+        k = float(ps[f"contact.stiffness.{site}"].value)
+        force = vmc.grasp.contact_force(rest + hand.sites[site].skin, k, F)  # stopped a skin out
         assert abs(pushes[f"object.{site}"]["force"][0]) == pytest.approx(force, rel=0.1), site

@@ -72,6 +72,13 @@ def test_a_tanh_spring_along_y_pulls_back_along_y_at_most_its_largest_force():
         assert V(y) >= 0.0 and np.linalg.norm(f) <= F
     with pytest.raises(ValueError, match="one stiffness"):
         TanhSpring(Y3, [1.0, 2.0, 3.0], F, element_wise=False)
+    P = 0.1  # with max_power: only the power it gives is cut, to at most P
+    limited = component_function(TanhSpring(Y3, k, F, element_wise=False, max_power=P), 3)
+    y = np.array([0.03, 0.0, 0.0])
+    for v in (np.array([-1.0, 0.0, 0.0]), np.array([1.0, 0.0, 0.0])):  # giving, then absorbing
+        f0, f = (np.array(g(y, v)[1]).ravel() for g in (fn, limited))
+        np.testing.assert_allclose(f, f0 * P / (P + max(float(f0 @ v), 0.0)), rtol=1e-12)
+        assert float(f @ v) <= P
 
 
 def test_a_surface_gaussian_peaks_at_the_surface_and_on_a_sphere_of_radius_sigma_is_a_gaussian():

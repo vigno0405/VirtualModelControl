@@ -10,7 +10,7 @@ vf2:
   options: [[index], [index, middle], [index, middle, ring], [index, middle, ring, pinky]]
 sites: tips
 elements:
-  contact: {on: [vf1, vf2], coordinate: surface_distance, spring: tanh, k: 60, F: 2.0}
+  contact: {on: [vf1, vf2], coordinate: surface_distance, spring: tanh, k: 60, F: 8.0}
   surface_damping: {on: [vf1, vf2], coordinate: surface_distance, damper: linear, c: 0.3}
   shape: {on: vf2, coordinate: joints, spring: linear, k: 0.05, target: pregrasp}
   posture: {on: idle, coordinate: joints, spring: linear, k: 0.05, target: pregrasp}

@@ -4,6 +4,41 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [3.0.0] - 2026-12-13
+
+A grasp template's contact is a spring whose force comes from a penetration, with its own stiffness:
+each pressing site has a live stiffness k and penetration d_ref, the skin is no longer in the
+spring, and its power can be limited.
+
+### Added
+
+- `TanhSpring(..., max_power=P)`: the spring's force is scaled by P / (P + max(0, f·ẏ)), so it
+  gives at most P [W] and absorbs without limit; it stays passive.
+- A family's contact spring takes `max_power` [W], as does `compile(..., contact={"max_power": P})`:
+  the live Param `<group>.max_power`.
+
+### Changed
+
+- `grasp.compile`: each contact spring is f = F tanh(k (squeeze d_ref + d) / F) on the site's
+  distance d to the surface (negative inside), along the surface's inward normal, with live Params
+  per site, `<group>.stiffness.<site>` [N/m] and `<group>.d_ref.<site>` [m], the penetration of its
+  rest inside the surface. d_ref starts at f_site/k, from the allocation; `squeeze` stays a live
+  factor on every penetration. With the site on the surface the spring presses with
+  F tanh(k squeeze d_ref / F) ≈ k squeeze d_ref (`Template.forces`). The skin is not in the
+  spring: a pad stops a skin's width before its site reaches the surface, where its spring presses
+  k times the skin more.
+- `Template.rests` gives each spring's rest as a depth inside the surface, squeeze d_ref (positive;
+  it was negative inside).
+- A grasp is never refused for its force: F only caps a spring. A negative squeeze is refused.
+- The families' contact springs start at F = 8 N, and the ADAPT hand's `force_limit` is 8 N, a
+  guard against a runaway rather than a working limit.
+
+### Removed
+
+- The live Params `lambda` and `split` (λ and its split stay in `Template.allocation`, and only start
+  the penetrations) and the group's single `<group>.stiffness` of a contact spring.
+- `grasp.rest_offset`, the atanh rest of the old spring.
+
 ## [2.7.0] - 2026-12-09
 
 The grasp templates press with their forces also through motors that lose part of their torque, and

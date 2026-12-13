@@ -187,6 +187,8 @@ _GAINS = {
     ("linear", "spring", "joints"): ("k", "target"),
 }
 """The elements a family can have, and the gains each one takes."""
+_OPTIONAL = {("tanh", "spring", "surface_distance"): ("max_power",)}
+"""The gains an element may also take: a contact spring's power limit [W]."""
 
 
 def family(source: Any) -> Family:
@@ -208,7 +210,7 @@ def _element(spec: Any, path: Sequence[str]) -> dict[str, Any]:
     with the coordinate it has by default (``joints``) filled in."""
     if isinstance(spec, Mapping) and True in spec:  # YAML 1.1 reads a bare `on` as True
         spec = {("on" if k is True else k): v for k, v in spec.items()}
-    keys = ("on", "coordinate", "spring", "damper", "source", "k", "F", "c", "target")
+    keys = ("on", "coordinate", "spring", "damper", "source", "k", "F", "c", "target", "max_power")
     out = _check(spec, path, keys)
     kinds = [k for k in ("spring", "damper", "source") if k in out]
     if len(kinds) != 1:
@@ -228,8 +230,9 @@ def _element(spec: Any, path: Sequence[str]) -> dict[str, Any]:
         raise ValueError(
             f"{_where(path)}: no {out[kind]} {kind} on {coordinate}; an element is one of: {known}"
         )
-    _check(out, path, ("on", "coordinate", kind, *gains), gains)
-    for gain in gains:
+    optional = tuple(g for g in _OPTIONAL.get((out[kind], kind, coordinate), ()) if g in out)
+    _check(out, path, ("on", "coordinate", kind, *gains, *optional), gains)
+    for gain in (*gains, *optional):
         if gain != "target" and not float(out[gain]) >= 0.0:
             raise ValueError(f"{_where(path)}.{gain}: must be at least 0, got {out[gain]}")
     return out

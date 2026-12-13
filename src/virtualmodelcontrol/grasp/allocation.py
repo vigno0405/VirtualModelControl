@@ -6,8 +6,8 @@ needs no element since the arm places it; the digits of VF2 share λ, equally un
 says otherwise, and a digit's share is divided among its pressing sites. In the abducted palm
 family the thumb is one more digit of VF2.
 
-A contact spring f = −F tanh(k (d − d_ref)/F) on the surface distance d presses with
-F tanh(−k d_ref / F) at contact (d = 0), so its rest d_ref = −(F/k) atanh(f/F) gives the force f.
+These forces only start a template's contact springs: each rests at the penetration d_ref = f/k
+inside the surface, and presses with F tanh(k d_ref / F) ≈ f there (``contact_force``).
 """
 
 from __future__ import annotations
@@ -113,23 +113,8 @@ def default_vf2(family: Any) -> tuple[str, ...]:
     return max((tuple(v) for v in family.vf2_options), key=len)
 
 
-def rest_offset(force: Any, stiffness: Any, max_force: Any) -> Any:
-    """The rest d_ref = −(F/k) atanh(f/F) [m] at which a contact spring of stiffness k [N/m] and
-    saturation F [N] presses with ``force`` f [N] at contact; refused for f ≥ F."""
-    f, k, F = (np.asarray(x, dtype=float) for x in (force, stiffness, max_force))
-    if not np.all(k > 0):
-        raise ValueError(f"a contact spring needs a positive stiffness to press, got {k} N/m")
-    if np.any(f < 0) or np.any(f >= F):
-        raise ValueError(
-            f"a contact spring of saturation F = {F} N cannot press with {f} N: the force must "
-            "be at least 0 and less than F (raise F, up to the hand's force limit, or lower the "
-            "mass, the margin or the squeeze)"
-        )
-    return -(F / k) * np.arctanh(f / F)
-
-
 def contact_force(rest: Any, stiffness: Any, max_force: Any) -> Any:
-    """The force [N] a contact spring with rest ``rest`` d_ref [m] presses with at contact,
-    F tanh(k ‖d_ref‖ / F)."""
+    """The force [N] a contact spring of penetration ``rest`` d_ref [m] presses with on the
+    surface, F tanh(k ‖d_ref‖ / F)."""
     d, k, F = (np.asarray(x, dtype=float) for x in (rest, stiffness, max_force))
     return F * np.tanh(k * np.abs(d) / F)

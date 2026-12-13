@@ -210,18 +210,24 @@ ax.set_ylabel("contact force [N]")
 ax.legend(fontsize=12);
 ```
 
-The gray band is the swap. Before it, three fingers share the 0.98 N of the thumb, with 0.33 N each.
-After it the ring finger has let go, and the other two press with 0.49 N each. The force of the
-thumb is the same.
+The gray band is the swap. Before it, the template gives the thumb 0.98 N and the three fingers
+share it, 0.33 N each. After it the ring finger has let go, and the other two get 0.49 N each. The
+force of the thumb is the same. On the ball each presses about 0.5 N more than the template says,
+because its pad stops a skin's width before its site reaches the surface.
 
 ```{code-cell} python
 :tags: [remove-cell]
 final = {name: pressing(q[-1], name) for name in three.sites}
-expected = {**tripod.forces(), "ring.tip": 0.0}
+def on_ball(template):  # each spring where its pad stops, a skin's width out
+    return {s: vmc.grasp.contact_force(r + hand.sites[s].skin, 60.0, 8.0)
+            for s, r in template.rests().items()}
+
+
+expected = {**on_ball(tripod), "ring.tip": 0.0}
 for name in three.sites:
     assert abs(final[name] - expected[name]) < 0.06 * expected[name] + 0.01, (name, final)
 before = {name: pressing(q[round(1.9 / dt)], name) for name in three.sites}
-assert all(abs(before[n] - f) < 0.06 * f for n, f in three.forces().items()), before
+assert all(abs(before[n] - f) < 0.06 * f for n, f in on_ball(three).items()), before
 ```
 
 ## What the logs hold

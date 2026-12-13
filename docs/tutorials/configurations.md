@@ -241,14 +241,16 @@ for site in grasp.template.sites:
 ```
 
 For each fingertip, the output shows the force that the template promises and the force that the
-fingertip really applies. The second is always a little smaller, because the ball gives way by a
-fraction of a millimeter. [A first grasp](first-grasp.md) explains this in more detail.
+fingertip really applies. The second is about 0.5 N larger: the pad stops a skin's width before
+its site reaches the surface, where the spring is stretched 8 mm more.
+[A first grasp](first-grasp.md) explains this in more detail.
 
 ```{code-cell} python
 :tags: [remove-cell]
 for site in grasp.template.sites:
     promised = rows[f"force/{site}"][-1, 0]
-    assert 0.9 * promised < pressing[f"object.{site}"]["force"][0] < promised, site
+    skin = grasp.template.hand.sites[site].skin
+    assert promised < pressing[f"object.{site}"]["force"][0] < promised + 60.0 * skin, site
 ```
 
 ## What a file can name

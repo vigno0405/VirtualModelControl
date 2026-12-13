@@ -1,18 +1,21 @@
 """Compile a grasp family, a hand map and an object into a template: a mechanism of passive
 elements, the gates of its element groups over the phase z, and an approach pose.
 
-Each pressing site gets a contact spring f = −F tanh(k (d − s − d_ref)/F) on its distance d to
-the object's surface, s the skin, whose rest d_ref = −(F/k) atanh(f_site/F) lies inside the
-surface, so that the spring presses with f_site at contact; f_site comes from the allocation
-(``allocate``), scaled by a squeeze. A damper acts on the same distance. When the hand's motors
-lose some of their torque (its robot's efficiency), both are ``Scaled`` by 1/η, the efficiency
-seen along the distance (``ProjectedEfficiency``), so that the object feels f_site. Idle digits
-hold a posture with springs on their joint angles; the thumb holds one or presses, as the family
-says.
+Each pressing site gets a contact spring along the inward normal of the object's surface,
+f = F tanh(k (squeeze d_ref − depth)/F), depth = −d with d the site's distance to the surface
+(negative inside): its rest lies at the penetration squeeze d_ref inside the surface, so that on
+the surface it presses with F tanh(k squeeze d_ref / F) ≈ k squeeze d_ref. Each site has its own
+stiffness k and penetration d_ref, live Params; d_ref starts at f_site/k, f_site from the
+allocation (``allocate``). The skin is not in the spring: d_ref takes its place. Its power can be
+limited (``max_power``). A damper acts on the same distance. When the hand's motors lose some of
+their torque (its robot's efficiency), both are ``Scaled`` by 1/η, the efficiency seen along the
+distance (``ProjectedEfficiency``), so that the object feels f. Idle digits hold a posture with
+springs on their joint angles; the thumb holds one or presses, as the family says.
 The palm gets no element: the arm places it. ``place`` decides where in the hand the object is.
 Planes of the environment push the sites out with one-sided springs. Every number is a ``stage``
-Param, live once compiled: the gates, the squeeze, λ and its split, the gains, the posture targets,
-the object's pose and size.
+Param, live once compiled: the gates, the squeeze, each site's stiffness and penetration, the
+gains, the posture targets, the object's pose and size. λ and its split only start the
+penetrations, and stay in ``Template.allocation``.
 """
 
 from __future__ import annotations
@@ -42,7 +45,7 @@ from ..mechanisms import (
     TanhSpring,
 )
 from ..mechanisms.coordinates.joints import motor_efficiency
-from .allocation import GRAVITY, MU, Allocation, allocate, pressing_sites, rest_offset, vf2_digits
+from .allocation import GRAVITY, MU, Allocation, allocate, pressing_sites
 from .data import Family, HandMap, Object, Phase, _element, _outward, _sized, object_entry
 from .data import environment as load_environment
 from .data import family as load_family
@@ -86,7 +89,6 @@ class Template:
     gates: dict[str, Schedule]
     schedules: list[Schedule] = field(default_factory=list)
     sites: tuple[str, ...] = ()
-    _shares: dict[str, Callable[[np.ndarray], float]] = field(default_factory=dict, repr=False)
     _groups: dict[str, str] = field(default_factory=dict, repr=False)  # of each contact spring
 
     @property
@@ -114,17 +116,20 @@ class Template:
         return self.family.phases[-1]
 
     def forces(self, values: Mapping[str, Any] | None = None) -> dict[str, float]:
-        """The force [N] each contact spring presses with at contact, its gate open: squeeze times
-        λ times the site's share. ``values`` gives Params by name; the others keep their own."""
-        values = dict(values or {})
-        ps = self.mechanism.params
+        """The force [N] each contact spring presses with, its site on the surface and its gate
+        open: F tanh(k squeeze d_ref / F), with the site's own k and d_ref. ``values`` gives
+        Params by name; the others keep their own."""
+        get = self._getter(values)
+        out = {}
+        for site, group in self._groups.items():
+            k, F = get(f"{group}.stiffness.{site}"), get(f"{group}.max_force")
+            depth = get("squeeze") * get(f"{group}.d_ref.{site}")
+            out[site] = float(F * np.tanh(k * depth / F)) if F > 0 else 0.0
+        return out
 
-        def get(name: str) -> np.ndarray:
-            return np.ravel(values[name] if name in values else ps[name].value)
-
-        scale = float(get("squeeze")[0] * get("lambda")[0])
-        split = get("split")
-        return {site: float(scale * share(split)) for site, share in self._shares.items()}
+    def _getter(self, values: Mapping[str, Any] | None) -> Callable[[str], float]:
+        values, ps = dict(values or {}), self.mechanism.params
+        return lambda name: float(np.ravel(values[name] if name in values else ps[name].value)[0])
 
     def grasped(self) -> np.ndarray:
         """A configuration q of the hand holding the object at its pose: each pressing digit at
@@ -170,16 +175,10 @@ class Template:
         return q
 
     def rests(self, values: Mapping[str, Any] | None = None) -> dict[str, float]:
-        """The rest d_ref [m] of each contact spring (negative: inside the surface), from
-        ``values`` as in ``forces``; refused where a force is not below its spring's F."""
-        values = dict(values or {})
-        ps = self.mechanism.params
-        out = {}
-        for site, force in self.forces(values).items():
-            names = [f"{self._groups[site]}.{x}" for x in ("stiffness", "max_force")]
-            k, F = (np.ravel(values[n] if n in values else ps[n].value)[0] for n in names)
-            out[site] = float(rest_offset(force, k, F))
-        return out
+        """How deep inside the surface [m] each contact spring rests, squeeze times its
+        penetration d_ref (``values`` as in ``forces``)."""
+        get = self._getter(values)
+        return {s: get("squeeze") * get(f"{g}.d_ref.{s}") for s, g in self._groups.items()}
 
 
 def compile(
@@ -195,10 +194,12 @@ def compile(
 
     ``overrides``: ``vf2``, the fingers (by default the object's, if it names some for this
     family; else the first that can hold it of the family's default and its options, most fingers
-    first); ``mu``, ``margin``, ``g`` and ``split`` (for ``allocate``); ``squeeze`` (1);
+    first); ``mu``, ``margin``, ``g`` and ``split`` (for ``allocate``, which starts each site's
+    penetration at f_site/k); ``squeeze`` (1, a live factor on every penetration);
     ``pose``, the object's frame in the hand's base frame (a 4x4 transform, or a mapping of
     ``position`` and ``rotation``); ``width``, rounded box edges [m]; and an element group's name
-    with a mapping of its entries to change (``contact={"k": 80}``).
+    with a mapping of its entries to change (``contact={"k": 80, "max_power": 0.1}``). A
+    grasp is never refused for its force: F only caps each spring.
 
     Without ``pose`` the object goes where the fingers hold it, its thinnest axis along the push
     that holds it: on the palm, or between the thumb and the fingers. A disk (a cylinder no longer
@@ -224,6 +225,8 @@ def compile(
     mu = float(np.ravel(getattr(mu, "value", mu))[0])
     squeezed = options.get("squeeze", 1.0)
     squeezed = float(np.ravel(getattr(squeezed, "value", squeezed))[0])
+    if not squeezed >= 0.0:
+        raise ValueError(f"compile: the squeeze must be at least 0, got {squeezed}")
     vf2 = options.get("vf2")
     if vf2 is None and obj.family in (None, fam.name):
         vf2 = obj.vf2
@@ -244,8 +247,6 @@ def compile(
 
     gates = {g: _gate_schedule(fam.phases, g) for g in fam.groups}
     gate = {g: own(f"gate.{g}", s.value(0.0), "", (0.0, 1.0)) for g, s in gates.items()}
-    lam = own("lambda", allocation.lam, "N", (0.0, np.inf))
-    split = own("split", allocation.split, "", (0.0, np.inf))
     squeeze = own("squeeze", squeezed, "", (0.0, 10.0))
     rotation = own("pose.rotation", pose[:3, :3], "", (-1.0, 1.0))
     position = own("pose.position", pose[:3, 3], "m", FREE)
@@ -301,7 +302,6 @@ def compile(
             gains[name] = Custom(lambda e: 1.0 / e, [eta], dim=1)
         return Scaled(element, gains[name])
 
-    shares = _shares(fam, allocation)
     joints = Custom(
         lambda q, coupling: ca.mtimes(coupling, q),
         [hand.robot.joint(slice(0, hand.n_q))],
@@ -316,10 +316,10 @@ def compile(
             continue
         digits = _digits(spec.get("on", "all"), fam, vf2, hand)
         if spec["coordinate"] == "surface_distance":
-            sites = [s for d in digits for s in pressing_sites(d, fam.sites) if s in shares]
+            pressing = [s for d in digits for s in pressing_sites(d, fam.sites)]
+            sites = [s for s in pressing if s in allocation.forces]
             if "spring" in spec:
-                k = own(f"{group}.stiffness", float(spec["k"]), "N/m", (0.0, np.inf))
-                F = float(spec["F"])
+                k0, F = float(spec["k"]), float(spec["F"])
                 limit = float(np.ravel(hand.force_limit.value)[0])
                 if F > limit:
                     raise ValueError(
@@ -327,19 +327,14 @@ def compile(
                         f"hand {hand.name!r}, {limit} N"
                     )
                 F_param = own(f"{group}.max_force", F, "N", (0.0, limit))
+                P = spec.get("max_power")
+                P_param = None if P is None else own(f"{group}.max_power", P, "W", (0.0, np.inf))
                 for s in sites:
-                    rest_offset(squeezed * allocation.forces[s], float(spec["k"]), F)  # f < F
-                    y = _contact(
-                        distance(s),
-                        shares[s],
-                        lam,
-                        split,
-                        squeeze,
-                        k,
-                        F_param,
-                        skin(hand.sites[s].skin),
-                    )
-                    spring = through(TanhSpring(y, k, F_param), s)
+                    k = own(f"{group}.stiffness.{s}", k0, "N/m", (0.0, np.inf))
+                    rest = allocation.forces[s] / k0 if k0 > 0 else 0.0
+                    d_ref = own(f"{group}.d_ref.{s}", rest, "m", FREE)
+                    y = _contact(distance(s), d_ref, squeeze)
+                    spring = through(TanhSpring(y, k, F_param, max_power=P_param), s)
                     m.add(f"{group}.{s}", Gated(spring, gate[group]))
                     groups[s] = group
             else:
@@ -394,7 +389,6 @@ def compile(
         gates=gates,
         schedules=schedules,
         sites=tuple(groups),
-        _shares={s: shares[s] for s in groups},
         _groups=groups,
     )
 
@@ -411,44 +405,15 @@ def _lossless(robot: Any) -> bool:
     return bool(np.allclose(E, np.eye(len(E))))
 
 
-def _contact(
-    d: Any, share: Any, lam: Param, split: Param, squeeze: Param, k: Param, F: Param, skin: Param
-) -> Custom:
-    """y = d − skin − d_ref, d_ref = −(F/k) atanh(f/F) with f = squeeze λ share(split); the
-    ratio f/F is held below 1 so that a squeeze past F saturates the spring."""
+def _contact(d: Any, d_ref: Param, squeeze: Param) -> Custom:
+    """y = d + squeeze d_ref, the site's distance d to the surface (negative inside) from the
+    rest, squeeze d_ref inside it: the spring −F tanh(k y / F) on y presses along the inward
+    normal with F tanh(k (squeeze d_ref − depth) / F), depth = −d."""
 
-    def fn(d: Any, lam: Any, split: Any, squeeze: Any, k: Any, F: Any, skin: Any) -> Any:
-        f = squeeze * lam * share(split)
-        ratio = ca.fmin(ca.fmax(f / F, 0.0), 1.0 - 1e-9)
-        return d - skin + F / ca.fmax(k, 1e-12) * ca.atanh(ratio)
+    def fn(d: Any, d_ref: Any, squeeze: Any) -> Any:
+        return d + squeeze * d_ref
 
-    params = {"lam": lam, "split": split, "squeeze": squeeze, "k": k, "F": F, "skin": skin}
-    return Custom(fn, [d], dim=1, unit="m", params=params)
-
-
-def _shares(fam: Family, allocation: Allocation) -> dict[str, Callable[[Any], Any]]:
-    """Each pressing site's share of λ, as a function of the split (CasADi or numpy)."""
-    out: dict[str, Callable[[Any], Any]] = {}
-    for digit in allocation.vf1:
-        sites = pressing_sites(digit, "tips")
-        for s in sites:
-            out[s] = _share(len(sites) * len(allocation.vf1))
-    for i, digit in enumerate(vf2_digits(fam, allocation.vf2)):
-        sites = pressing_sites(digit, fam.sites)
-        for s in sites:
-            out[s] = _share(len(sites), i)
-    return out
-
-
-def _share(n: int, i: int | None = None) -> Callable[[Any], Any]:
-    """A site's share of λ: 1/n of VF1's push, or 1/n of the share ``i`` of the split in VF2."""
-    if i is None:
-        return lambda split: 1.0 / n
-    return lambda split: split[i] / _sum(split) / n
-
-
-def _sum(x: Any) -> Any:
-    return ca.sum1(x) if isinstance(x, (ca.SX, ca.MX, ca.DM)) else np.sum(x)
+    return Custom(fn, [d], dim=1, unit="m", params={"d_ref": d_ref, "squeeze": squeeze})
 
 
 def _digits(on: Any, fam: Family, vf2: Sequence[str], hand: HandMap) -> list[str]:

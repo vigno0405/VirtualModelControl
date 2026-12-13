@@ -90,12 +90,14 @@ forces, rests = template.forces(), template.rests()
 print(f"lambda = {template.allocation.lam:.3f} N")
 for site in template.sites:
     print(f"{site:10s} {forces[site]:.3f} N, "
-          f"rest {-1000 * rests[site]:4.1f} mm inside")
+          f"rest {1000 * rests[site]:4.1f} mm inside")
 ```
 
-The last column shows how deep the end of each spring is inside the ball. For the thumb it is
-deeper, because the thumb has to press harder. The springs can never pull with more than 2 N, so a
-finger that misses the ball doesn't fly away.
+The last column shows how deep the end of each spring is inside the ball, $f/k$. For the thumb it
+is deeper, because the thumb has to press harder. These forces are those with each site on the
+surface. A pad touches a skin's width (8 mm) before its site does, so on the ball each spring presses
+about $k$ × 8 mm = 0.5 N more. The springs can never pull with more than 8 N, so a finger that
+misses the ball doesn't fly away.
 
 ## Run it
 
@@ -182,17 +184,18 @@ ax.set_ylabel("contact force [N]")
 ax.legend(fontsize=12);
 ```
 
-The solid lines are the real forces, and the dotted ones are those of the template. (The index and
-the middle finger press in the same way, so their lines coincide.) At the beginning there is no
-contact and no force. Then each finger arrives at its value, or slightly below it. The small
-difference is there because the ball gives way by a fraction of a millimeter, and this relaxes the
-spring.
+The solid lines are the real forces, and the dotted ones are those of the template, with each site
+on the surface. (The index and the middle finger press in the same way, so their lines coincide.) At
+the beginning there is no contact and no force. Then each finger arrives about 0.5 N above its
+dotted line: its pad stops a skin's width out, where the spring is stretched 8 mm more.
 
 ```{code-cell} python
 :tags: [remove-cell]
 final = {name: pressing(rows["q"][-1], name) for name in template.sites}
 for name, f in final.items():
-    assert abs(f - forces[name]) < 0.05 * forces[name], (name, f, forces[name])
+    skin = hand.sites[name].skin
+    expected = vmc.grasp.contact_force(rests[name] + skin, 60.0, 8.0)  # stopped a skin out
+    assert abs(f - expected) < 0.05 * expected, (name, f, expected)
 assert float(rows["phase"][-1, 0]) == 1.0
 ```
 
@@ -217,18 +220,19 @@ assert abs(t[np.argmax(z >= 0.3)] - 0.59) < 0.01 and abs(t[np.argmax(z >= 0.7)] 
 
 ## Change the grip
 
-While the hand holds the ball, the grip can still change. This makes all the forces 1.5 times
-larger. The change is paid from the tank, like the others:
+While the hand holds the ball, the grip can still change. This makes every penetration 1.5 times
+deeper, and so the forces about 1.5 times larger (a little less, as the springs bend toward $F$).
+The change is paid from the tank, like the others:
 
 ```{code-cell} python
-controller.set(squeeze=1.5)  # every force times 1.5
+controller.set(squeeze=1.5)  # every penetration times 1.5
 now = template.forces(controller.template_values())
 print(f"thumb.tip: {now['thumb.tip']:.2f} N")
 ```
 
 ```{code-cell} python
 :tags: [remove-cell]
-assert abs(now["thumb.tip"] - 1.5 * forces["thumb.tip"]) < 1e-9
+assert abs(now["thumb.tip"] - vmc.grasp.contact_force(1.5 * rests["thumb.tip"], 60.0, 8.0)) < 1e-9
 ```
 
 ## Next

@@ -83,9 +83,9 @@ approach:
   power_palm_abducted: {wrist: [0.0, 0.0]}
   power_palm_adducted: {wrist: [0.0, 0.0]}
 
-# The upper bound of every contact spring's saturation force F [N]: a coarse limit, so that no
-# contact asks the hand for more. An assumption until checked on the hand.
-force_limit: 3.0
+# The upper bound of every contact spring's saturation force F [N]: a guard against a runaway, not
+# a working limit; a spring's force comes from its stiffness and its penetration.
+force_limit: 8.0
 
 # Breakaway torque of each motor [N*m], for the Slip output stage: one value for all 13 motors,
 # an assumption until each motor is measured.

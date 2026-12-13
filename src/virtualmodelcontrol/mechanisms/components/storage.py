@@ -58,19 +58,32 @@ class TanhSpring(Component):
 
     ``stiffness`` k is the slope at y = 0, a scalar or (per axis) one value per axis;
     ``max_force`` F [N]. Along y, the pull is at most F however y points, and sideways the
-    spring is as stiff as its pull over ‖y‖.
+    spring is as stiff as its pull over ‖y‖. ``max_power`` P [W], optional, limits the power the
+    spring gives: its force is scaled by P / (P + max(0, f·ẏ)). What it absorbs is not limited,
+    so it gives back less than it stored, and stays passive.
     """
 
     kind = "storage"
 
     def __init__(
-        self, coord: Coordinate, stiffness: Any, max_force: Any, *, element_wise: bool = True
+        self,
+        coord: Coordinate,
+        stiffness: Any,
+        max_force: Any,
+        *,
+        element_wise: bool = True,
+        max_power: Any = None,
     ) -> None:
         super().__init__(coord)
         self.stiffness = self._param(
             "stiffness", stiffness, unit=stiffness_unit(coord.unit), scope="stage"
         )
         self.max_force = self._param("max_force", max_force, unit="N", scope="stage")
+        self.max_power = (
+            None
+            if max_power is None
+            else self._param("max_power", max_power, unit="W", scope="stage")
+        )
         self.element_wise = element_wise
         if not element_wise and np.size(self.stiffness.value) != 1:
             raise ValueError("a TanhSpring along y has one stiffness, not one per axis")
@@ -86,12 +99,18 @@ class TanhSpring(Component):
         return ca.sum1(ca.if_else(k > 0, F**2 / k * logcosh(k * y / F), zero))
 
     def force(self, ctx: Context, y: Any, yd: Any) -> Any:
-        """−F tanh(k y / F), or −F tanh(k‖y‖/F) y/‖y‖."""
+        """−F tanh(k y / F), or −F tanh(k‖y‖/F) y/‖y‖; with ``max_power``, scaled by
+        P / (P + max(0, f·ẏ))."""
         k, F = ctx.param(self.stiffness), ctx.param(self.max_force)
         if not self.element_wise:
             d = smooth_norm(y)
-            return -F * ca.tanh(k * d / F) * y / d
-        return -F * ca.tanh(k * y / F)
+            f = -F * ca.tanh(k * d / F) * y / d
+        else:
+            f = -F * ca.tanh(k * y / F)
+        if self.max_power is not None:
+            P = ctx.param(self.max_power)
+            f = f * P / (P + ca.fmax(ca.dot(f, yd), 0.0))
+        return f
 
 
 @register("component", "gaussian_spring")

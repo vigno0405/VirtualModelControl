@@ -179,14 +179,16 @@ ax.legend(fontsize=12);
 :tags: [remove-cell]
 held = time > 4.0
 mean = float(force[held].mean())
-assert abs(mean - template.forces()["index.tip"]) < 0.05 * template.forces()["index.tip"], mean
+site = hand.sites["index.tip"]  # the ball stops the pad a skin out
+expected = vmc.grasp.contact_force(template.rests()["index.tip"] + site.skin, 60.0, 8.0)
+assert abs(mean - expected) < 0.05 * expected, mean
 from myst_nb import glue
 glue("slip_mean", mean, display=False)
 glue("slip_ripple", float(force[held].max() - force[held].min()), display=False)
 ```
 
 Once the pulses have reached their full size, the average force is {glue:text}`slip_mean:.3f` N, the
-one of the template. But the force goes up and down by {glue:text}`slip_ripple:.2f` N, and for a
+one of the template's spring where the pad stops, a skin's width out. But the force goes up and down by {glue:text}`slip_ripple:.2f` N, and for a
 moment in each period the finger even leaves the ball.
 
 On the real hand it is much less. In the simulation there is no friction, so the whole pulse moves

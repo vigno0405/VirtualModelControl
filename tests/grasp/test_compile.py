@@ -35,26 +35,30 @@ def test_a_template_has_live_params_for_every_number(hand):
         "gate.contact",
         "gate.shape",
         "squeeze",
-        "lambda",
-        "split",
         "pose.rotation",
         "pose.position",
         "object.radius",
-        "contact.stiffness",
         "contact.max_force",
+        "contact.stiffness.thumb.tip",
+        "contact.d_ref.thumb.tip",
+        "contact.stiffness.index.tip",
+        "contact.d_ref.index.tip",
     ):
         assert name in names
         assert template.params[name].scope == "stage"
+    assert not {"lambda", "split", "contact.stiffness"} & names  # λ only starts the springs
     assert template.sites == ("thumb.tip", "index.tip", "middle.tip")
     assert "palm" not in " ".join(template.mechanism.components)  # the palm has no element
-    forces = template.forces()
-    assert forces["thumb.tip"] == pytest.approx(template.allocation.lam)
-    assert forces["index.tip"] == pytest.approx(template.allocation.lam / 2)
-    assert template.forces({"squeeze": 1.5})["thumb.tip"] == pytest.approx(
-        1.5 * forces["thumb.tip"]
-    )
-    for site, rest in template.rests().items():
-        assert grasp.contact_force(rest, 60.0, 2.0) == pytest.approx(forces[site])
+    lam, rests, forces = template.allocation.lam, template.rests(), template.forces()
+    assert rests["thumb.tip"] == pytest.approx(lam / 60.0)  # d_ref = f/k, no skin
+    assert rests["index.tip"] == pytest.approx(lam / 2 / 60.0)
+    for site, rest in rests.items():
+        assert forces[site] == pytest.approx(grasp.contact_force(rest, 60.0, 8.0))
+    squeezed = template.forces({"squeeze": 1.5})["thumb.tip"]
+    assert squeezed == pytest.approx(grasp.contact_force(1.5 * rests["thumb.tip"], 60.0, 8.0))
+    deeper = template.forces({"contact.d_ref.index.tip": 0.02})  # one site's penetration
+    assert deeper["index.tip"] == pytest.approx(grasp.contact_force(0.02, 60.0, 8.0))
+    assert deeper["thumb.tip"] == forces["thumb.tip"]
 
 
 def test_the_gates_follow_the_phases(hand):
@@ -68,18 +72,20 @@ def test_the_gates_follow_the_phases(hand):
 
 def test_overrides_and_limits_are_checked(hand):
     stiff = grasp.compile("precision_pad", hand, BALL, vf2=TWO, contact={"k": 80.0})
-    assert float(stiff.params["contact.stiffness"].value) == 80.0
+    assert float(stiff.params["contact.stiffness.thumb.tip"].value) == 80.0
     with pytest.raises(ValueError, match="force limit"):
-        grasp.compile("precision_pad", hand, BALL, vf2=TWO, contact={"F": 4.0})
-    with pytest.raises(ValueError, match="cannot press with"):
-        heavy = {**BALL, "mass": 0.2}  # 3.9 N on the thumb, F = 2 N
-        grasp.compile("precision_pad", hand, heavy, vf2=TWO)
+        grasp.compile("precision_pad", hand, BALL, vf2=TWO, contact={"F": 9.0})
+    heavy = {**BALL, "mass": 2.0}  # 39 N asked of the thumb: compiled, the spring capped at F
+    assert 7.9 < grasp.compile("precision_pad", hand, heavy, vf2=TWO).forces()["thumb.tip"] < 8.0
     with pytest.raises(ValueError, match="neither an option"):
         grasp.compile("precision_pad", hand, BALL, colour="red")
-    with pytest.raises(ValueError, match="cannot press with"):
-        grasp.compile("precision_pad", hand, BALL, vf2=TWO, squeeze=3.0)  # 2.9 N on the thumb
-    with pytest.raises(ValueError, match="cannot press with"):
+    with pytest.raises(ValueError, match="squeeze must be at least 0"):
         grasp.compile("precision_pad", hand, BALL, vf2=TWO, squeeze=-1.0)
+    limited = grasp.compile("precision_pad", hand, BALL, vf2=TWO, contact={"max_power": 0.1})
+    assert float(limited.params["contact.max_power"].value) == 0.1
+    assert "contact.max_power" not in stiff.params.by_name()  # no limit unless asked
+    with pytest.raises(ValueError, match="must be at least 0"):
+        grasp.compile("precision_pad", hand, BALL, vf2=TWO, contact={"max_power": -1.0})
     with pytest.raises(ValueError, match="contact: unknown keys"):
         grasp.compile("precision_pad", hand, BALL, vf2=TWO, contact={"stiffness": 80.0})
     with pytest.raises(ValueError, match="holds a sphere 1000 mm across"):
@@ -107,8 +113,9 @@ def test_the_groups_of_a_family_may_have_any_name(hand):
     template = grasp.compile(spec, hand, BALL, vf2=TWO)
     usual = grasp.compile("precision_pad", hand, BALL, vf2=TWO)
     assert template.rests() == usual.rests()
-    softer = template.rests({"press.stiffness": 30.0})
-    assert softer["thumb.tip"] == pytest.approx(2 * usual.rests()["thumb.tip"])
+    softer = template.forces({"press.stiffness.thumb.tip": 30.0})
+    rest = usual.rests()["thumb.tip"]
+    assert softer["thumb.tip"] == pytest.approx(grasp.contact_force(rest, 30.0, 8.0))
     assert (usual.approach.posture, template.approach.posture) == ("pregrasp", "open")
 
 
@@ -190,5 +197,8 @@ def test_a_precision_grasp_presses_with_the_allocated_forces(efficiency):
         R, p = model.frame(q, site.site, pm)
         p = np.array(ca.evalf(p + R @ ca.DM(site.offset))).ravel()
         press = k_ball * max(0.0, 0.02 + site.skin - np.linalg.norm(p - center))
-        # the template's spring gives a little as the ball does: k δ less
-        assert press == pytest.approx(template.forces()[name], rel=0.05)
+        # the ball stops the pad a skin out: the spring presses from its rest to the site's depth
+        depth = 0.02 - np.linalg.norm(p - center)
+        assert press == pytest.approx(
+            grasp.contact_force(template.rests()[name] - depth, 60.0, 8.0), rel=0.05
+        )

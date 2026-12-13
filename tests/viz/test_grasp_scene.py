@@ -44,7 +44,7 @@ def test_each_pad_touches_the_ball_and_its_rest_lies_d_ref_inside(tripod):
     for spring, (pad, rest) in zip(data["springs"], data["frames"][0]["springs"], strict=True):
         assert np.linalg.norm(np.array(pad) - center) == pytest.approx(20.0, abs=2.6)
         depth = 20.0 - np.linalg.norm(np.array(rest) - center)
-        assert depth == pytest.approx(-1000 * rests[spring["site"]], abs=0.2)
+        assert depth == pytest.approx(1000 * rests[spring["site"]], abs=0.2)
 
 
 def test_a_trajectory_gives_one_frame_per_row_and_gates_over_time(tripod):

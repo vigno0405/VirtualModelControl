@@ -5,7 +5,7 @@ of its element groups over the phase z, and an approach pose. ``PhaseController`
 """
 
 from . import taxonomy
-from .allocation import MU, Allocation, allocate, contact_force, rest_offset
+from .allocation import MU, Allocation, allocate, contact_force
 from .data import (
     Environment,
     Family,
@@ -50,7 +50,6 @@ __all__ = [
     "fit_primitive",
     "hand_map",
     "object_entry",
-    "rest_offset",
     "sphere_centers",
     "taxonomy",
 ]
