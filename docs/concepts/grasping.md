@@ -210,6 +210,13 @@ $k$ and $d_\mathrm{ref}$, both live; `compile` starts $d_\mathrm{ref}$ at $f_\ma
 is still a skin's width outside, and there the spring presses $k$ times the skin more. A controller
 that sees where a pad stops sets its $d_\mathrm{ref}$ from there.
 
+The penetration can also be given, as `contact={"d_ref": 0.01}` (in metres) or in the family's file.
+Every site then starts there, whatever the mass, and the grasp is one pose of the hand: the object
+stops the pads before they reach it, and the force follows from how far it keeps them away. The
+penetration must stay short of the middle of the object. Past the middle the nearest face is the
+opposite one, so the push turns around, and a finger that the object doesn't stop would swing there.
+`compile` refuses a given $d_\mathrm{ref}$ that deep.
+
 Far from the object, the spring pulls with at most $F$. So if a finger misses the object, it doesn't
 fly away. A grasp is never refused for its force: a spring asked for more than $F$ presses with
 nearly $F$. With `max_power` the power that the spring gives is limited too: its force is scaled by

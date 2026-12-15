@@ -5,12 +5,13 @@ Each pressing site gets a contact spring along the inward normal of the object's
 f = F tanh(k (squeeze d_ref − depth)/F), depth = −d with d the site's distance to the surface
 (negative inside): its rest lies at the penetration squeeze d_ref inside the surface, so that on
 the surface it presses with F tanh(k squeeze d_ref / F) ≈ k squeeze d_ref. Each site has its own
-stiffness k and penetration d_ref, live Params; d_ref starts at f_site/k, f_site from the
-allocation (``allocate``). The skin is not in the spring: d_ref takes its place. Its power can be
-limited (``max_power``). A damper acts on the same distance. When the hand's motors lose some of
-their torque (its robot's efficiency), both are ``Scaled`` by 1/η, the efficiency seen along the
-distance (``ProjectedEfficiency``), so that the object feels f. Idle digits hold a posture with
-springs on their joint angles; the thumb holds one or presses, as the family says.
+stiffness k and penetration d_ref, live Params; d_ref starts at the family's, if it gives one, else
+at f_site/k, f_site from the allocation (``allocate``). The skin is not in the spring: d_ref takes
+its place. Its power can be limited (``max_power``). A damper acts on the same distance. When the
+hand's motors lose some of their torque (its robot's efficiency), both are ``Scaled`` by 1/η, the
+efficiency seen along the distance (``ProjectedEfficiency``), so that the object feels f. Idle
+digits hold a posture with springs on their joint angles; the thumb holds one or presses, as the
+family says.
 The palm gets no element: the arm places it. ``place`` decides where in the hand the object is.
 Planes of the environment push the sites out with one-sided springs. Every number is a ``stage``
 Param, live once compiled: the gates, the squeeze, each site's stiffness and penetration, the
@@ -199,7 +200,9 @@ def compile(
     ``pose``, the object's frame in the hand's base frame (a 4x4 transform, or a mapping of
     ``position`` and ``rotation``); ``width``, rounded box edges [m]; and an element group's name
     with a mapping of its entries to change (``contact={"k": 80, "max_power": 0.1}``). A
-    grasp is never refused for its force: F only caps each spring.
+    grasp is never refused for its force: F only caps each spring. ``contact={"d_ref": 0.01}``
+    starts every contact spring at that penetration [m], whatever the mass; one that reaches the
+    middle of the object, where the nearest face changes and the push turns around, is refused.
 
     Without ``pose`` the object goes where the fingers hold it, its thinnest axis along the push
     that holds it: on the palm, or between the thumb and the fingers. A disk (a cylinder no longer
@@ -327,11 +330,18 @@ def compile(
                         f"hand {hand.name!r}, {limit} N"
                     )
                 F_param = own(f"{group}.max_force", F, "N", (0.0, limit))
+                fixed, middle = spec.get("d_ref"), float(min(obj.primitive.half_extents))
+                if fixed is not None and float(fixed) >= middle:
+                    raise ValueError(
+                        f"{fam.name}.elements.{group}: d_ref = {fixed} m reaches the middle of the "
+                        f"object, {middle:.4g} m deep, where the push turns around"
+                    )
                 P = spec.get("max_power")
                 P_param = None if P is None else own(f"{group}.max_power", P, "W", (0.0, np.inf))
                 for s in sites:
                     k = own(f"{group}.stiffness.{s}", k0, "N/m", (0.0, np.inf))
                     rest = allocation.forces[s] / k0 if k0 > 0 else 0.0
+                    rest = rest if fixed is None else float(fixed)
                     d_ref = own(f"{group}.d_ref.{s}", rest, "m", FREE)
                     y = _contact(distance(s), d_ref, squeeze)
                     spring = through(TanhSpring(y, k, F_param, max_power=P_param), s)

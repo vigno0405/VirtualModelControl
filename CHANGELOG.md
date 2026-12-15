@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [3.2.0] - 2026-12-15
+
+### Added
+- A family's contact spring takes `d_ref` [m], as does `compile(..., contact={"d_ref": 0.01})`: the
+  penetration every pressing site starts at, whatever the object's mass. One that reaches the middle
+  of the object, where the push turns around, is refused. Without it, each site starts at f_site/k
+  as before.
+
 ## [3.1.0] - 2026-12-13
 
 ### Added

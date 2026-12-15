@@ -86,6 +86,10 @@ def test_overrides_and_limits_are_checked(hand):
     assert "contact.max_power" not in stiff.params.by_name()  # no limit unless asked
     with pytest.raises(ValueError, match="must be at least 0"):
         grasp.compile("precision_pad", hand, BALL, vf2=TWO, contact={"max_power": -1.0})
+    placed = grasp.compile("precision_pad", hand, heavy, vf2=TWO, contact={"d_ref": 0.01})
+    assert set(placed.rests().values()) == {0.01}  # whatever the mass
+    with pytest.raises(ValueError, match="reaches the middle"):  # of the ball, 20 mm deep
+        grasp.compile("precision_pad", hand, BALL, vf2=TWO, contact={"d_ref": 0.02})
     with pytest.raises(ValueError, match="contact: unknown keys"):
         grasp.compile("precision_pad", hand, BALL, vf2=TWO, contact={"stiffness": 80.0})
     with pytest.raises(ValueError, match="holds a sphere 1000 mm across"):

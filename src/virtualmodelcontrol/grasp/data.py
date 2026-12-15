@@ -187,8 +187,9 @@ _GAINS = {
     ("linear", "spring", "joints"): ("k", "target"),
 }
 """The elements a family can have, and the gains each one takes."""
-_OPTIONAL = {("tanh", "spring", "surface_distance"): ("max_power",)}
-"""The gains an element may also take: a contact spring's power limit [W]."""
+_OPTIONAL = {("tanh", "spring", "surface_distance"): ("max_power", "d_ref")}
+"""The gains an element may also take: a contact spring's power limit [W], and the penetration its
+sites start at [m]."""
 
 
 def family(source: Any) -> Family:
@@ -210,9 +211,10 @@ def _element(spec: Any, path: Sequence[str]) -> dict[str, Any]:
     with the coordinate it has by default (``joints``) filled in."""
     if isinstance(spec, Mapping) and True in spec:  # YAML 1.1 reads a bare `on` as True
         spec = {("on" if k is True else k): v for k, v in spec.items()}
-    keys = ("on", "coordinate", "spring", "damper", "source", "k", "F", "c", "target", "max_power")
+    kind_keys = ("spring", "damper", "source")
+    keys = ("on", "coordinate", *kind_keys, "k", "F", "c", "target", "max_power", "d_ref")
     out = _check(spec, path, keys)
-    kinds = [k for k in ("spring", "damper", "source") if k in out]
+    kinds = [k for k in kind_keys if k in out]
     if len(kinds) != 1:
         raise ValueError(f"{_where(path)}: give one of spring, damper or source")
     if kinds == ["source"]:
