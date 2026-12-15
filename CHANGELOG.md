@@ -8,9 +8,8 @@ Versioning](https://semver.org/) (0.x: the API may change between minor versions
 
 ### Added
 - A family's contact spring takes `d_ref` [m], as does `compile(..., contact={"d_ref": 0.01})`: the
-  penetration every pressing site starts at, whatever the object's mass. One that reaches the middle
-  of the object, where the push turns around, is refused. Without it, each site starts at f_site/k
-  as before.
+  penetration every pressing site starts at, whatever the object's mass. Without it, each site
+  starts at f_site/k as before.
 
 ## [3.1.0] - 2026-12-13
 

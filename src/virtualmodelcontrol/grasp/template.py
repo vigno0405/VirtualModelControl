@@ -201,8 +201,7 @@ def compile(
     ``position`` and ``rotation``); ``width``, rounded box edges [m]; and an element group's name
     with a mapping of its entries to change (``contact={"k": 80, "max_power": 0.1}``). A
     grasp is never refused for its force: F only caps each spring. ``contact={"d_ref": 0.01}``
-    starts every contact spring at that penetration [m], whatever the mass; one that reaches the
-    middle of the object, where the nearest face changes and the push turns around, is refused.
+    starts every contact spring at that penetration [m], whatever the mass and however deep.
 
     Without ``pose`` the object goes where the fingers hold it, its thinnest axis along the push
     that holds it: on the palm, or between the thumb and the fingers. A disk (a cylinder no longer
@@ -330,18 +329,12 @@ def compile(
                         f"hand {hand.name!r}, {limit} N"
                     )
                 F_param = own(f"{group}.max_force", F, "N", (0.0, limit))
-                fixed, middle = spec.get("d_ref"), float(min(obj.primitive.half_extents))
-                if fixed is not None and float(fixed) >= middle:
-                    raise ValueError(
-                        f"{fam.name}.elements.{group}: d_ref = {fixed} m reaches the middle of the "
-                        f"object, {middle:.4g} m deep, where the push turns around"
-                    )
                 P = spec.get("max_power")
                 P_param = None if P is None else own(f"{group}.max_power", P, "W", (0.0, np.inf))
                 for s in sites:
                     k = own(f"{group}.stiffness.{s}", k0, "N/m", (0.0, np.inf))
                     rest = allocation.forces[s] / k0 if k0 > 0 else 0.0
-                    rest = rest if fixed is None else float(fixed)
+                    rest = float(spec.get("d_ref", rest))
                     d_ref = own(f"{group}.d_ref.{s}", rest, "m", FREE)
                     y = _contact(distance(s), d_ref, squeeze)
                     spring = through(TanhSpring(y, k, F_param, max_power=P_param), s)
