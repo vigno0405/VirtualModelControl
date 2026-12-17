@@ -21,6 +21,8 @@ every push, in these combinations:
 Another job uses Python 3.10 with the oldest supported packages, which are numpy 1.26, SciPy 1.11,
 CasADi 3.6 and matplotlib 3.8. The tests have also been run from a fresh clone with Python 3.11 and
 3.13. PyTorch is needed only for the models exported to it, and is tested with its newest release.
+scaly is needed only for the models rebuilt in it, and is tested on Python 3.12 with its newest 0.1
+release.
 
 When a version of Python reaches the end of its life, the next minor release stops supporting it,
 and the [changelog](changelog.md) says so. The same is true for old versions of numpy, SciPy, CasADi

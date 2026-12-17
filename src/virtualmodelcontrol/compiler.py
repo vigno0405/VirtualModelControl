@@ -58,7 +58,8 @@ class Compiled:
 
     def export(self, backend: str) -> Any:
         """The functions as Python callables of ``backend`` (``"numpy"`` or ``"torch"``), named as
-        here, each with its ``source``, which needs no CasADi."""
+        here, each with its ``source``, which needs no CasADi; with ``"scaly"``, as scaly
+        functions (``core.scaly_backend``)."""
         names = ("law", "tau", "energy", "power", "forces", "fast", "fast_energy", "fast_power")
         return export({name: getattr(self, name) for name in (*names, "fast_elements")}, backend)
 

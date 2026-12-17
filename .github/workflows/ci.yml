@@ -83,6 +83,19 @@ jobs:
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pytest tests/core/test_backends.py tests/core/test_backends_torch.py
 
+  # The models as scaly functions need scaly (Python 3.12 or newer) and a C compiler.
+  scaly:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,scaly]"
+      - run: python -m pytest tests/core/test_backends.py tests/core/test_backends_scaly.py
+
   # What a user does on a fresh Ubuntu: the system Python, a venv, pip install of the package.
   clean-install:
     strategy:

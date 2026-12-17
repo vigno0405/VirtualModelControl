@@ -65,8 +65,9 @@ class Dynamics:
 
     def export(self, backend: str) -> Any:
         """The functions as Python callables of ``backend`` (``"numpy"`` or ``"torch"``), named
-        as here, each with its ``source``, which needs no CasADi. The functions that this robot
-        does not have (without an energy) are ``None``."""
+        as here, each with its ``source``, which needs no CasADi; with ``"scaly"``, as scaly
+        functions (``core.scaly_backend``). The functions that this robot does not have (without
+        an energy) are ``None``."""
         names = (
             "forward",
             "residual",

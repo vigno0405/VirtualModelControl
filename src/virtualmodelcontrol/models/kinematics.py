@@ -55,8 +55,8 @@ class Kinematics:
         """The function x → (p, R, J, J_ω, H) for a point; H stacks ∂²p_k/∂x² row-block-wise.
 
         A CasADi function, or with ``backend="numpy"`` or ``"torch"`` a Python function of that
-        backend (its ``source`` attribute holds the code, which needs no CasADi), at the Params'
-        values now.
+        backend (its ``source`` attribute holds the code, which needs no CasADi), or with
+        ``"scaly"`` a scaly function, at the Params' values now.
         """
         off = np.zeros(3) if offset is None else np.asarray(offset, dtype=float).ravel()
         values = np.concatenate([self.model.params.vector(), self.actuation.params.vector()])

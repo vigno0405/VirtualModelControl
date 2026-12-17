@@ -2,7 +2,7 @@
 file_format: mystnb
 kernelspec:
   name: python3
-keywords: numpy, PyTorch, export, network
+keywords: numpy, PyTorch, scaly, export, network, C code
 ---
 
 # Use a model outside CasADi
@@ -13,7 +13,8 @@ computer that has only numpy, a neural network in PyTorch that is trained throug
 code of another group.
 
 For these cases the library can write a model as plain Python, for numpy or for PyTorch. The code is
-generated from the same expressions, so it gives the same numbers.
+generated from the same expressions, so it gives the same numbers. It can also rebuild a model in
+[scaly](https://github.com/PREDICT-EPFL/scaly), which compiles it to C.
 
 ```{code-cell} python
 :tags: [remove-cell]
@@ -194,6 +195,45 @@ The tests compare these values and their derivatives with CasADi, and they agree
 the largest entry. The dynamics of the soft arm are an exception, with a few parts in $10^{11}$. The
 `sin` and `cos` of PyTorch differ from the usual ones in the last digit, and the mass matrix of this
 arm amplifies the difference.
+
+## Scaly
+
+[scaly](https://github.com/PREDICT-EPFL/scaly) is a compiler for optimal control. It differentiates
+expression graphs, writes them as C and builds solvers around them. With `backend="scaly"` a model
+becomes a scaly function, rebuilt operation by operation from the CasADi one. This needs Python 3.12
+or newer and a C compiler, and scaly is installed with `pip install virtualmodelcontrol[scaly]`.
+The first call of a function compiles it: a few seconds for a controller of the hand, about ten for
+the dynamics of the soft arm. Later calls run the compiled code. This example uses the controller of
+the arm above:
+
+```python
+from pathlib import Path
+
+import scaly as sc
+from scaly.codegen import write_module
+
+law = compiled.export("scaly").fast  # law, energy, power, ... as well
+u = law(x)[: compiled.n_u]
+du_dx = sc.jacobian(law, "out", "x")(x)  # the derivative, by scaly
+# generated/fast.c, with CasADi's calling convention
+write_module(law, Path("generated"), casadi=True)
+```
+
+The C file needs nothing else. Built as a library, with
+`cc -O2 -fPIC -shared generated/fast.c -lm -o libfast.so`, it is loaded by
+`casadi.external("fast", "libfast.so")`, also on Python 3.10, where scaly cannot be installed.
+
+The tests compare the values and the derivatives with CasADi, as for PyTorch. A few things differ:
+
+- **Branches and kinks.** scaly 0.1 has no comparisons and no `if_else`, and it can't differentiate
+  `fmax`, `fmin` or `fabs`. The library writes them with exact tests, so the values are those of
+  CasADi, and so are the derivatives at the kinks. An `if_else` keeps only the branch taken, and so
+  does its derivative in forward mode (`sc.jacobian`). In reverse mode (`sc.gradient` and the
+  Hessians) a branch not taken is still differentiated. If it is singular there, as in the energy of
+  a `TanhSpring` without stiffness, the derivative is `nan` where CasADi's is zero.
+- **One state per call.** There are no batch dimensions. `sc.vmap` maps a function over many states.
+- **A young library.** scaly changes its interface between minor versions, so the library asks for
+  0.1 (`scaly<0.2`).
 
 ## Good to know
 

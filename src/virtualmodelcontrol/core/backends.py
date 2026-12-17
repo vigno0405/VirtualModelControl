@@ -6,6 +6,9 @@ graph, and ``translate`` runs that source. The text imports numpy (or torch) and
 a model can leave CasADi behind: a controller on a machine without it, a network that is trained
 through a model. The operations are the same ones in the same order, so the values agree with
 CasADi to rounding error, and PyTorch differentiates the model like any other function.
+
+``translate(function, "scaly")`` rebuilds the function in scaly instead (``scaly_backend``), which
+compiles it to C and differentiates it; scaly is optional and needs Python 3.12 or newer.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from typing import Any
 import casadi as ca
 
 BACKENDS = ("numpy", "torch")
+"""The backends that ``source`` writes as Python; ``translate`` also takes ``"scaly"``."""
 
 UNARY = {
     "EXP": "exp",
@@ -176,6 +180,8 @@ def source(function: ca.Function, backend: str = "numpy", name: str | None = Non
     It returns the outputs in the same shapes, a tuple if there are several. Everything is
     computed as the CasADi graph computes it, operation by operation.
     """
+    if backend == "scaly":
+        raise ValueError("scaly builds a graph, not Python source: use translate(f, 'scaly')")
     if backend not in BACKENDS:
         raise ValueError(f"backend takes one of {BACKENDS}, got {backend!r}")
     f = expanded(function)
@@ -254,7 +260,12 @@ def dense_index(sparsity: Any) -> list[int]:
 
 def translate(function: ca.Function, backend: str = "numpy", name: str | None = None) -> Callable:
     """``function`` as a Python callable over numpy arrays or torch tensors, from its ``source``
-    (kept as the callable's ``source`` attribute)."""
+    (kept as the callable's ``source`` attribute), or with ``backend="scaly"`` as a scaly
+    ``Function`` (``scaly_backend.function``)."""
+    if backend == "scaly":
+        from .scaly_backend import function as scaly_function
+
+        return scaly_function(function, name)
     text = source(function, backend, name)
     name = name or function.name() or "f"
     namespace: dict[str, Any] = {}
@@ -266,7 +277,8 @@ def translate(function: ca.Function, backend: str = "numpy", name: str | None = 
 
 def export(functions: Mapping[str, ca.Function | None], backend: str) -> SimpleNamespace:
     """The functions of a model, by name, as callables of ``backend`` (``None`` stays ``None``),
-    each with its ``source``. ``backend="casadi"`` gives the functions as they are."""
+    each with its ``source``, or as scaly ``Function``s with ``backend="scaly"``.
+    ``backend="casadi"`` gives the functions as they are."""
     if backend == "casadi":
         return SimpleNamespace(**dict(functions))
     return SimpleNamespace(

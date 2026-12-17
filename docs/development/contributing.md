@@ -37,7 +37,8 @@ cd VirtualModelControl
 ```
 
 The last command builds this website, at `docs/_build/html/index.html`. If PyTorch isn't installed,
-its tests are skipped. To run them too, install it with `pip install -e ".[torch]"`.
+its tests are skipped. To run them too, install it with `pip install -e ".[torch]"`. The same goes
+for scaly, with `pip install -e ".[scaly]"` on Python 3.12 or newer.
 
 ## Code
 
@@ -45,8 +46,8 @@ its tests are skipped. To run them too, install it with `pip install -e ".[torch
 - **Don't write numbers in the code of a model.** Every dimension and every physical quantity is a
   `Param`, with its default value in the template of the robot. The templates accept the dimensions
   as arguments.
-- **Write each model once**, with CasADi. The numpy and PyTorch versions are generated from it
-  (`core.backends`), so please don't add a second copy.
+- **Write each model once**, with CasADi. The numpy, PyTorch and scaly versions are generated from it
+  (`core.backends`, `core.scaly_backend`), so please don't add a second copy.
 - **Keep the docstrings short**, from one to three lines in the numpydoc style, with the units of
   physical quantities. The theory belongs in the documentation.
 - **New behavior is optional.** People pin a version for their experiments, and a finished

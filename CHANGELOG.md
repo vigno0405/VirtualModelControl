@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [3.3.0] - 2026-12-17
+
+### Added
+- `backend="scaly"` in `Compiled.export`, `Dynamics.export`, `Kinematics.functions` and
+  `core.backends.translate`: a model rebuilt in [scaly](https://github.com/PREDICT-EPFL/scaly)
+  0.1, operation by operation, which scaly compiles to C, differentiates and can write as C with
+  CasADi's calling convention (`casadi.external`). The values and the derivatives are CasADi's;
+  an `if_else` whose branch not taken is singular gives `nan` in scaly's reverse mode. Optional:
+  `pip install virtualmodelcontrol[scaly]`, Python 3.12 or newer and a C compiler. CasADi stays
+  the library's language, and nothing changes without scaly.
+
 ## [3.2.0] - 2026-12-15
 
 ### Added

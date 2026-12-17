@@ -64,7 +64,7 @@ the order of the layers, stays true with every change.
 | Record, save, replay and compare runs | `vmc.sim`: `RunLog`, `replay`, `compare` |
 | Describe an experiment in a file | `vmc.config`: `load`, `Experiment` |
 | Draw and animate | `vmc.viz` |
-| Run a model without CasADi | `backend="numpy"` or `"torch"`, `Dynamics.export`, `Compiled.export` |
+| Run a model without CasADi, or as C | `backend="numpy"`, `"torch"` or `"scaly"`, `Dynamics.export`, `Compiled.export` |
 | Work with parameters, units and scopes | `vmc.Param`, `vmc.ParamSet` ([Parameters](../tutorials/parameters.md)) |
 
 ## One symbolic source
@@ -85,7 +85,7 @@ motors act on the robot. $f_k$ are the forces of the robot's own springs, damper
 $J_k$ are the Jacobians of their coordinates with respect to the velocity. For a robot that isn't
 made of such elements, this equation can be given directly, as a function.
 
-The numpy and PyTorch versions of a model aren't written by hand either. They are generated from the
+The numpy, PyTorch and scaly versions of a model aren't written by hand either. They are generated from the
 same expression, as explained in [Use a model outside CasADi](../tutorials/outside.md).
 
 The best place to start is [A first controller](../tutorials/first-controller.md).

@@ -154,6 +154,11 @@ other packages:
 [PyTorch](https://pytorch.org) 2.0 or newer is optional. It is needed only to [export a model as
 PyTorch code](tutorials/outside.md), and is installed with `pip install virtualmodelcontrol[torch]`.
 
+[scaly](https://github.com/PREDICT-EPFL/scaly) 0.1 is optional too. It is needed only to [rebuild a
+model in scaly](tutorials/outside.md#scaly) and write it as C, and is installed with
+`pip install virtualmodelcontrol[scaly]`. It needs Python 3.12 or newer and a C compiler. On an
+older Python the extra installs nothing.
+
 ## Uninstall
 
 ```bash

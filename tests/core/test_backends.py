@@ -1,5 +1,6 @@
 """The models as numpy and PyTorch code: the same numbers as CasADi, and nothing but numpy."""
 
+import importlib.util
 import subprocess
 import sys
 
@@ -63,6 +64,13 @@ def test_export_keeps_the_functions_that_are_missing_and_the_casadi_ones_as_they
     assert backends.export({"a": function}, "casadi").a is function
     out = backends.export({"a": None, "sq": function}, "numpy")
     assert out.a is None and out.sq(3.0) == 9.0 and "def sq" in out.sq.source
+
+
+@pytest.mark.skipif(importlib.util.find_spec("scaly") is not None, reason="scaly is installed")
+def test_the_scaly_backend_without_scaly_says_how_to_install_it():
+    x = ca.SX.sym("x")
+    with pytest.raises(ImportError, match=r"Python 3\.12 or newer: pip install"):
+        backends.translate(ca.Function("sq", [x], [x * x]), "scaly")
 
 
 def test_a_function_with_no_inputs_and_an_unknown_operation_are_handled():
