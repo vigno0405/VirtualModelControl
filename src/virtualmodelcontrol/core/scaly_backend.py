@@ -7,14 +7,14 @@ scaly 0.1, which runs on Python 3.12 or newer, and a C compiler for numerical ca
 
 scaly 0.1 has no comparisons and no choice between two values, its min, max, floor and ceil have
 no derivatives, and its abs has none at zero. They are written here so that the values are the
-ones of C, as in CasADi, and the derivatives are CasADi's: a comparison is exactly 0 or 1 and has no derivative;
-``fmax`` and ``fmin`` share the derivative at a tie; ``fabs`` has the derivative ``sign``. The
-choice of ``if_else`` keeps only the branch taken, also where the other is infinite or NaN, and so
-does its derivative in forward mode (``scaly.jacobian``). In reverse mode (``scaly.gradient``, the
-Hessians) scaly still differentiates the branch not taken: where that branch is singular, such as
-the energy of a ``TanhSpring`` with no stiffness, the derivative is NaN where CasADi's is zero. A
-NaN in the branch taken comes out as −∞, and a comparison with a NaN is true where it is false in
-C; neither happens with finite values.
+ones of C, as in CasADi, and the derivatives are CasADi's: a comparison is exactly 0 or 1 and has
+no derivative; ``fmax`` and ``fmin`` share the derivative at a tie; ``fabs`` has the derivative
+``sign``. The choice of ``if_else`` keeps only the branch taken, also where the other is infinite
+or NaN, and so does its derivative in forward mode (``scaly.jacobian``). In reverse mode
+(``scaly.gradient``, the Hessians) scaly still differentiates the branch not taken: where that
+branch is singular, such as the energy of a ``TanhSpring`` with no stiffness, the derivative is
+NaN where CasADi's is zero. A NaN in the branch taken comes out as −∞, and a comparison with a NaN
+is true where it is false in C; neither happens with finite values.
 """
 
 from __future__ import annotations
