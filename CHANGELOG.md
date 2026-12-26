@@ -4,6 +4,49 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [3.6.0] - 2026-12-27
+
+The safety filter and the learning act on the virtual mechanism. The torques are always those of
+its springs, dampers and sources.
+
+### Changed
+- `safety.SafetyFilter` no longer corrects the torques. It runs in the place of a `VMCController`
+  or a `StateController`, and changes the Params of the virtual mechanism named in `tune`, as little
+  as possible and within their `bounds`, so that the barriers hold:
+  `SafetyFilter(controller, barriers, tune, *, step, runtime, robot, read)`. Any live Param of the
+  virtual mechanism can be named, and none of the robot. The filter of 3.5.0 is now
+  `safety.TorqueFilter`, with the same arguments, as a baseline for comparisons.
+- `FilterStatus` has `holding`, `missed`, `power` and `solved`. The one of 3.5.0 is
+  `TorqueFilterStatus`.
+- `learning.fit_controller` trains only the virtual mechanism. A pattern such as `"*.stiffness"`
+  also trained the Params of the robot. Now it leaves them out, unless it starts with the name of
+  the robot.
+- `learning.fit_dynamics` and `fit_controller` train each Param in units of its `scale`. Nothing
+  changes for a Param with the default `scale` of 1.
+
+### Added
+- `safety.Barrier` bounds any quantity: a coordinate, or a function of the `safety.State`, which
+  has the positions, the speeds, the time, the kinetic and the stored energy, the torques, and the
+  power that the filter adds. `weight` says which barrier matters more when they can't all hold, and
+  `brake` [N] selects the condition based on the kinetic energy for a barrier on a distance.
+- `safety.torque_limits`, and the options of `Barrier` in `joint_limits` and `speed_limits`.
+- `SurfaceGaussianSpring` takes several distances, with one strength for each, so that one element
+  keeps a whole arm away from an obstacle.
+- `VMCController.look` takes a reading without a control step, so that `inputs` and `energy` are at
+  the state that the next step will see.
+
+### Documentation
+- The pages on the safety filter, on control barrier functions, on the Franka and an obstacle, on
+  learning a controller and on the real Franka (tried only in simulation) are written again for
+  this. They show a repulsor whose strength is chosen by the barriers, and a spring made of a
+  network that is trained together with a repulsor.
+
+### From 3.5.0
+- `SafetyFilter(robot, barriers, ...)` in `output=[...]` becomes `TorqueFilter(robot, barriers,
+  ...)`, or a `SafetyFilter` around the controller, with a virtual element that can keep the
+  barrier, for example a repulsor with a strength of zero.
+- A subclass of `Barrier` can't have a Param of its own called `brake` or `weight` any more.
+
 ## [3.5.0] - 2026-12-26
 
 There is no version 3.4.0.
@@ -1426,6 +1469,7 @@ First public release.
   joint-limit spring.
 
 [Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v3.5.0...HEAD
+[3.6.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.3.0...v3.5.0
 [3.3.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.1.0...v3.2.0

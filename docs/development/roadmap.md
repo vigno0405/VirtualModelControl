@@ -5,8 +5,8 @@ nosearch: true
 # Roadmap
 
 Everything that was planned for the library is there. New parts are added when a project of the lab
-needs them, as in version 3.5.0 for the Franka arm, the safety filter and the learning. The
-[changelog](changelog.md) says what is new in each version.
+needs them, as in versions 3.5.0 and 3.6.0 for the Franka arm, the safety filter and the learning.
+The [changelog](changelog.md) says what is new in each version.
 
 ## To check on the robots
 

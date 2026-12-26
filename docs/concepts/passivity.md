@@ -131,6 +131,9 @@ On a real robot, some things are not as in the equations. These are the ones to 
   controller may not be passive. The frozen controller in [Fewer motors than
   joints](underactuated.md) is passive by construction, and [this
   tutorial](../tutorials/underactuated.md) shows how to use it.
-- **Output stages.** Friction compensation, pretension, slip pulses, torque limits and the [safety
-  filter](barriers.md#the-energy) change the torques after the controller has computed them. So the
-  robot receives a power that is different from $P$.
+- **The safety filter.** It keeps the robot within limits by changing some Params of the controller,
+  such as the strength of a repulsor, so it can add energy as any other change of parameters does.
+  This energy is known, and a barrier can [bound it](barriers.md#the-energy).
+- **Output stages.** Friction compensation, pretension, slip pulses and torque limits change the
+  torques after the controller has computed them. So the robot receives a power that is different
+  from $P$.

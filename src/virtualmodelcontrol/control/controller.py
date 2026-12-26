@@ -47,6 +47,11 @@ class VMCController:
         self.t = self.t0 = t
         self._x = None if meas is None else self._pack(meas, t)
 
+    def look(self, t: float, meas: Signals) -> None:
+        """Take the reading of time ``t`` [s] without a step: ``set``, ``jump``, ``inputs`` and
+        ``energy`` are then at the state that the next ``step`` will see."""
+        self._x = self._pack(meas, t)
+
     def step(self, t: float, meas: Signals) -> Signals:
         """One control step at time ``t`` [s]; returns the motor torques."""
         if self.t0 is None:

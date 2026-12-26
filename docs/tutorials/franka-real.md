@@ -54,10 +54,11 @@ The controller is in its own file, without ROS, so it can be tried in simulation
 :lines: 3-
 ```
 
-The spring pulls with at most 10 N, so a person can always hold the arm back. The [safety
-filter](safety.md) keeps the joints away from their ends, limits the speeds to a fifth of the
-maximum, and keeps the flange 15 cm above the base. Change the height if the table is somewhere
-else.
+The spring pulls with at most 10 N, so a person can always hold the arm back. Two repulsors have a
+strength of zero until they are needed, one for the table and one for the ends of the joints. The
+[safety filter](safety.md) raises them to keep the flange 15 cm above the base and the joints away
+from their ends. It also lowers the force of the spring, down to zero, to keep the speeds below a
+fifth of the maximum. Change the height if the table is somewhere else.
 
 This is a run in simulation. The goal is below the limit on purpose:
 
@@ -99,7 +100,7 @@ N·m. Always make this test with the controller that will run on the arm.
 
 The relay receives the torques and sends them to the arm, with three protections:
 
-- it limits each torque, and the filter knows the same limits,
+- it limits each torque,
 - it limits how fast they change, below what the arm accepts,
 - if no new torque arrives for 20 ms, it brakes the arm with a damper on each joint. This happens,
   for example, when the Python node is stopped.
@@ -210,5 +211,5 @@ it is. `ros2 control switch_controllers --deactivate torque_relay` releases it.
 ## Where to go next
 
 - [Real-time runs](real-time.md) explains the control loop and what can go wrong, for any robot.
-- [Keep the robot within limits](safety.md) shows how to add obstacles to the filter.
+- [Keep the robot within limits](safety.md) shows how to add other limits to the filter.
 - [Learn the dynamics](learn-dynamics.md) improves the model with recordings of the real arm.

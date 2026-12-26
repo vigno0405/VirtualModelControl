@@ -37,10 +37,12 @@ The library can:
   fingers and hands, a Franka FR3, a UR5, a legged robot;
 - attach springs, dampers, masses and force limits to any point or joint of it;
 - simulate the result, also in MuJoCo, look at it, and run the same controller on the hardware;
-- keep the robot within its limits and away from obstacles, with control barrier functions;
+- keep the robot within its limits and away from obstacles, with control barrier functions that act
+  on the virtual springs;
 - identify the stiffness and damping of a robot from data;
 - let an optimization choose the parameters, offline or while the robot moves;
-- learn the dynamics of a robot, or a controller, with port-Hamiltonian neural networks;
+- learn the dynamics of a robot, or the virtual springs and dampers of its controller, with
+  port-Hamiltonian neural networks;
 - grasp objects, with templates for the most common human grasps.
 
 ## Installation

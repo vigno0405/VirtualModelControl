@@ -202,7 +202,8 @@ way to feel how stiff a controller is.
   the robot, in the order of $q$. The robot of the controller has to be the same robot, for example
   loaded from its URDF.
 - **Torques.** The commands act directly on the joints, and the actuators of the scene are switched
-  off. MuJoCo doesn't limit the torques. An output stage or a [safety filter](safety.md) does.
+  off. MuJoCo doesn't limit the torques. An output stage does, or a barrier of a [safety
+  filter](safety.md).
 - **Shapes.** Meshes are not loaded, so the robot touches the world with the simple shapes of its
   URDF (spheres, cylinders and boxes). The FR3 has them for every link. The robot doesn't collide
   with itself.

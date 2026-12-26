@@ -151,31 +151,36 @@ class SurfaceGaussianSpring(Component):
     it and away from it, and only along the surface's normal: a point that slides along the
     surface does no work against it. ``GaussianSpring`` on a point's offset from a center is the
     case of a sphere of radius σ. ``strength`` A [N/m], ``sigma`` σ [m].
+
+    On several distances (a ``Stack``, or a ``safety.clearance``) it is one repulsor each, with one
+    strength per distance and one ``sigma``, or one each.
     """
 
     kind = "storage"
 
     def __init__(self, distance: Coordinate, strength: Any, sigma: Any) -> None:
-        if distance.dim != 1:
-            raise ValueError(
-                "a SurfaceGaussianSpring acts on a distance, a coordinate of one entry: "
-                "SphereDistance, BoxDistance, ..."
-            )
         super().__init__(distance)
         self.strength = self._param(
             "strength", strength, unit=stiffness_unit(distance.unit), scope="stage"
         )
         self.sigma = self._param("sigma", sigma, unit=distance.unit, scope="stage")
+        if self.strength.size != distance.dim or self.sigma.size not in (1, distance.dim):
+            raise ValueError(
+                "a SurfaceGaussianSpring acts on a distance, a coordinate of one entry "
+                "(SphereDistance, BoxDistance, ...), or on several with one strength each: got "
+                f"{distance.dim} entries, {self.strength.size} strengths and {self.sigma.size} "
+                "sigmas"
+            )
 
     def energy(self, ctx: Context, y: Any) -> Any:
-        """A σ² exp(−(d + σ)²/2σ²)."""
+        """A σ² exp(−(d + σ)²/2σ²), summed over the distances."""
         A, s = ctx.param(self.strength), ctx.param(self.sigma)
-        return A * s**2 * ca.exp(-ca.sumsqr(y + s) / (2 * s**2))
+        return ca.sum1(A * s**2 * ca.exp(-((y + s) ** 2) / (2 * s**2)))
 
     def force(self, ctx: Context, y: Any, yd: Any) -> Any:
-        """A (d + σ) exp(−(d + σ)²/2σ²)."""
+        """A (d + σ) exp(−(d + σ)²/2σ²), on each distance."""
         A, s = ctx.param(self.strength), ctx.param(self.sigma)
-        return A * ca.exp(-ca.sumsqr(y + s) / (2 * s**2)) * (y + s)
+        return A * ca.exp(-((y + s) ** 2) / (2 * s**2)) * (y + s)
 
 
 @register("component", "sigmoid_spring")

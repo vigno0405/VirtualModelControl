@@ -22,7 +22,7 @@ import docs_setup
 |---|---|---|
 | A spring, a damper or a source | A subclass of `Component` | `"component"` |
 | An element with a neural network | A subclass of `vmc.mechanisms.Neural` | `"component"` |
-| A limit for the safety filter | A subclass of `vmc.safety.Barrier` | `"barrier"` |
+| A limit that the safety filter keeps | A subclass of `vmc.safety.Barrier` | `"barrier"` |
 | A quantity to act on | A `Custom` coordinate, or a subclass of `Coordinate` | `"coordinate"` |
 | A kind of robot | A class with `space`, `params`, `sites`, `q_unit` and `frame` | `"model"` |
 | The dynamics of a robot | `Equations`, with a residual and optionally an energy, for a `FunctionModel` | Not registered, because a function can't be written to a file |
@@ -171,9 +171,13 @@ and its `unit`, computes its `value(ctx)` with CasADi operations, and returns it
 
 ## A new barrier
 
-The [safety filter](safety.md) keeps each margin of its barriers positive. `Barrier` has the
-simplest margin, the distance from a bound. Another one is a method `margin(ctx, y, yd)` away, and
-it can use the rate `yd` as well. `self.bounded(ctx, y)` gives the distances from the bounds.
+The [safety filter](safety.md) keeps the margins of its barriers positive. Most new barriers need no
+class, because `Barrier` accepts any [function of the
+state](safety.md#any-quantity-the-energy-and-the-power), such as `lambda s: s.kinetic`.
+
+A class is useful when the margin itself is different from a distance to a bound. It is a subclass
+of `Barrier` with its own `margin(ctx, y, yd)`, from the value `y` and the rate `yd` of the
+coordinate. `self.bounded(ctx, y)` gives the distances from the bounds.
 
 This barrier uses the braking that the robot has, in rad/s² for a joint. The joint can move at full
 speed until the last moment, and then brakes with this value, $\dot y \le \sqrt{2\,a\,h}$:
@@ -184,26 +188,29 @@ from virtualmodelcontrol import safety
 
 @vmc.register("barrier", "braking")
 class BrakingBarrier(safety.Barrier):
-    """Slow enough to stop before ``maximum``, braking with ``brake``."""
+    """Slow enough to stop before ``maximum``, slowing down at ``rate``."""
 
-    def __init__(self, coord, maximum, brake, *, decay=20.0):
+    def __init__(self, coord, maximum, rate, *, decay=20.0):
         super().__init__(coord, maximum=maximum, decay=decay)
-        self.brake = self._param("brake", brake, unit="rad/s^2",
-                                 scope="episode")
+        self.rate = self._param("rate", rate, unit="rad/s^2",
+                                scope="episode")
 
     def margin(self, ctx, y, yd):
         room = ca.fmax(self.bounded(ctx, y), 0.0)
-        fastest = ca.sqrt(2 * ctx.param(self.brake) * room + 1e-9)
+        fastest = ca.sqrt(2 * ctx.param(self.rate) * room + 1e-9)
         return fastest - yd
 
 
-stop = BrakingBarrier(shaft.joint(0), maximum=1.0, brake=4.0)
-keep = safety.SafetyFilter(shaft, {"stop": stop})
+angle = shaft.joint(0)
+ctrl = vmc.Mechanism("ctrl")
+ctrl.add("motor", vmc.ForceSource(angle, [0.2]))  # towards the limit
+ctrl.add("stop", vmc.SurfaceGaussianSpring(1.0 - angle, 0.0, 0.5))
+law = vmc.compile(vmc.VirtualMechanismSystem(shaft, ctrl))
+stop = BrakingBarrier(angle, maximum=1.0, rate=4.0)
+keep = safety.SafetyFilter(vmc.VMCController(law), {"stop": stop},
+                           tune=["ctrl.stop.strength"])
 plant = vmc.sim.ModelPlant(shaft)
-for _ in range(2000):  # a constant torque towards the limit
-    push = keep(np.array([0.2]), plant.read())
-    plant.write(vmc.Signals(plant.t, motor_torque=push))
-    plant.advance(0.001)
+vmc.sim.run(plant, keep, vmc.sim.SimClock(0.001), T=2.0)
 plant.q.round(3)  # [rad]
 ```
 

@@ -200,6 +200,65 @@ def test_a_controller_learns_to_reach_faster_and_its_gradient_is_right():
     assert ahead - behind == pytest.approx(-slope, rel=1e-3)
 
 
+def test_a_controller_learns_its_virtual_mechanism_and_the_robot_only_when_named():
+    robot = pendulum()
+    robot.add("bearing_spring", vmc.LinearSpring(robot.joint(0), 2.0))
+    robot.params["bearing_spring.stiffness"].bounds = (0.0, 50.0)
+    ctrl = vmc.Mechanism("ctrl")
+    ctrl.add("pull", vmc.LinearSpring(robot.joint(0) - 0.5, 4.0))
+    ctrl.add("brake", vmc.LinearDamper(robot.joint(0), 0.5))
+    ctrl.add("gravity", vmc.GravityCompensation(robot))  # it reads the robot's masses
+    system = vmc.VirtualMechanismSystem(robot, ctrl)
+    before = {name: param.value.copy() for name, param in system.params.items()}
+
+    def train(params):
+        how = {"T": 0.3, "dt": 0.01, "epochs": 2, "max_step": 0.01}
+        fit = learning.fit_controller(
+            system, lambda q, v, u, t: (q[0] - 0.5) ** 2, [[0.0]], params=params, **how
+        )
+        return fit.values
+
+    values = train("*.stiffness")
+    assert list(values) == ["ctrl.pull.stiffness"] and values["ctrl.pull.stiffness"] != 4.0
+    assert list(train(["*.stiffness", "ctrl.brake.damping"])) == [
+        "ctrl.pull.stiffness",
+        "ctrl.brake.damping",
+    ]
+    robots = f"{robot.name}.bearing_spring.stiffness"
+    assert set(train([f"{robot.name}.*.stiffness", "ctrl.*.stiffness"])) == {
+        robots,
+        "ctrl.pull.stiffness",
+    }
+    for name, value in before.items():  # the training itself leaves everything as it was
+        np.testing.assert_array_equal(system.params[name].value, value)
+    with pytest.raises(ValueError, match="need a pattern that starts with 'pendulum"):
+        train("*.mass")
+
+
+def test_a_param_is_trained_in_units_of_its_scale():
+    robot = pendulum()
+
+    def move(scale):
+        ctrl = vmc.Mechanism("ctrl")
+        stiffness = vmc.Param("stiffness", 4.0, scale=scale, bounds=(0.0, np.inf), scope="stage")
+        ctrl.add("pull", vmc.LinearSpring(robot.joint(0) - 0.5, stiffness))
+        fit = learning.fit_controller(
+            vmc.VirtualMechanismSystem(robot, ctrl),
+            lambda q, v, u, t: (q[0] - 0.5) ** 2,
+            [[0.0]],
+            0.3,
+            0.01,
+            params="ctrl.*",
+            epochs=1,
+            rate=0.01,
+        )
+        return float(fit.values["ctrl.pull.stiffness"]) - 4.0
+
+    # the first step of Adam is as long as its rate, whatever the slope
+    assert abs(move(1.0)) == pytest.approx(0.01, rel=1e-3)
+    assert abs(move(100.0)) == pytest.approx(1.0, rel=1e-3)
+
+
 def test_what_cannot_be_trained_says_why():
     robot = pendulum()
     with pytest.raises(ValueError, match="no Param of 'pendulum' matches"):
@@ -212,5 +271,5 @@ def test_what_cannot_be_trained_says_why():
     ctrl = vmc.Mechanism("ctrl")
     ctrl.add("pull", vmc.LinearSpring(robot.joint(0), 1.0))
     system = vmc.VirtualMechanismSystem(robot, ctrl)
-    with pytest.raises(ValueError, match="no Param of the system matches"):
+    with pytest.raises(ValueError, match="no Param of the virtual mechanism matches"):
         learning.fit_controller(system, lambda q, v, u, t: q[0] ** 2, [[0.0]], 0.1, 0.01)

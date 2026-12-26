@@ -104,6 +104,22 @@ def test_a_surface_gaussian_peaks_at_the_surface_and_on_a_sphere_of_radius_sigma
         SurfaceGaussianSpring(Y3, A, s)
 
 
+def test_a_surface_gaussian_spring_on_several_distances_is_one_repulsor_each():
+    A, widths = np.array([100.0, 0.0, 40.0]), np.array([0.05, 0.1, 0.02])
+    Q = np.random.default_rng(6).uniform(-0.05, 0.1, (10, 3))
+    for sigma in (0.05, widths):
+        whole = component_function(SurfaceGaussianSpring(Y3, A, sigma), 3)
+        one = [
+            component_function(SurfaceGaussianSpring(Y3[i], A[i], np.broadcast_to(sigma, 3)[i]), 3)
+            for i in range(3)
+        ]
+        for output in (0, 4):  # the generalized force and the energy
+            alone = sum(evaluate(fn, Q, output=output) for fn in one)
+            np.testing.assert_allclose(evaluate(whole, Q, output=output), alone, atol=1e-12)
+    with pytest.raises(ValueError, match="one strength each: got 3 entries, 2 strengths"):
+        SurfaceGaussianSpring(Y3, A[:2], 0.05)
+
+
 def test_a_rounded_limit_spring_is_the_sharp_one_but_near_the_limits_where_it_is_smooth():
     k, w = 2.0, 0.002
     sharp = component_function(LimitSpring(Y3, k, -0.05, 0.05), 3)

@@ -65,7 +65,9 @@ A controller made of virtual springs, dampers and masses has the same structure.
 energy of the springs, its $D$ comes from the dampers, and its port is connected to the port of the
 robot. Two port-Hamiltonian systems connected in this way are again one, with the sum of the two
 energies. So a network that is safe inside the model of a robot is also safe inside a controller,
-and the library uses the same components for both:
+and the library uses the same components for both. [Learning a
+controller](../tutorials/learn-controller.md) then means learning a virtual mechanism, never a
+torque:
 
 | Component | What the network $N$ gives | True for any weights |
 |---|---|---|

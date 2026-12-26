@@ -56,7 +56,7 @@ the order of the layers, stays true with every change.
 | Get the equations of motion of a robot | `vmc.compile_dynamics` (from the components, or from a function with `vmc.models.Equations`) |
 | Simulate the robot with its controller | `vmc.sim`: `ModelPlant`, `run`, `SimClock` |
 | Simulate it in MuJoCo | `vmc.sim.MujocoPlant` ([Simulate in MuJoCo](../tutorials/mujoco.md)) |
-| Keep the robot within limits | `vmc.safety`: `SafetyFilter`, `Barrier`, `joint_limits`, `clearance` ([Keep the robot within limits](../tutorials/safety.md)) |
+| Keep the robot within limits | `vmc.safety`: `SafetyFilter`, `Barrier`, `joint_limits`, `torque_limits`, `clearance` ([Keep the robot within limits](../tutorials/safety.md)) |
 | Estimate the state, forces and stiffness | `vmc.estimation`: `KalmanFilter`, `ContactForce`, `TaskStiffness` |
 | Adapt a controller while it runs, to track a goal | `vmc.adaptation`: `ForceTracking`, `StiffnessTracking`, `DitherSeeking` |
 | Fit stiffness, damping and efficiencies to data | `vmc.identification` |

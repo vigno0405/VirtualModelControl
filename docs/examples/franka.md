@@ -3,14 +3,16 @@ file_format: mystnb
 kernelspec:
   name: python3
 keywords: >-
-  FR3, Franka Research 3, Panda, CBF, control barrier function, safety filter, obstacle, MuJoCo
+  FR3, Franka Research 3, Panda, CBF, control barrier function, safety filter, obstacle, repulsor,
+  MuJoCo
 ---
 
 # Franka: past an obstacle
 
-In this example a Franka arm moves from one side of an obstacle to the other. The controller is only
-a spring to the goal, and it knows nothing about the obstacle. Alone, it hits it. With a [safety
-filter](../tutorials/safety.md), the same spring brings the arm around it. The world is simulated by
+In this example a Franka arm moves from one side of an obstacle to the other. A spring pulls it
+straight to the goal, and alone it hits the obstacle. Repulsors along the whole arm could keep it
+away, but their strength is difficult to choose. Here a [safety filter](../tutorials/safety.md)
+chooses it at every step, and the arm goes around the obstacle. The world is simulated by
 [MuJoCo](../tutorials/mujoco.md), which has its own model of the robot, so the filter is tested on
 something slightly different from what it knows.
 
@@ -43,18 +45,46 @@ ctrl = vmc.Mechanism("ctrl")
 ctrl.add("reach", vmc.TanhSpring(flange - goal, 400.0, 30.0))
 ctrl.add("damp", vmc.LinearDamper(joints, [8, 8, 8, 8, 1, 0.5, 0.02]))
 ctrl.add("gravity", vmc.GravityCompensation(arm))
+```
+
+## The repulsors
+
+The obstacle is a ball with a radius of 10 cm, fixed in front of the robot. `franka.link_points()`
+gives the spheres that cover the arm, and `clearance` their distances from the ball. A repulsor acts
+on each distance. They all start with a strength of zero:
+
+```{code-cell} python
+ball, radius = [0.55, 0.0, 0.45], 0.10  # [m]
+center = vmc.Param("center", ball, unit="m", scope="stage")
+spheres = franka.link_points()
+gaps = safety.clearance(
+    arm, spheres, lambda p: vmc.SphereDistance(p, center, radius))
+strength = vmc.Param("strength", np.zeros(len(spheres)), unit="N/m",
+                     bounds=(0.0, 3000.0), scope="stage")
+ctrl.add("push", vmc.SurfaceGaussianSpring(gaps, strength, 0.10))
 law = vmc.compile(vmc.VirtualMechanismSystem(arm, ctrl))
+```
+
+## The filter
+
+The barrier keeps every sphere at least 2 cm from the ball. Its
+[decay](../tutorials/safety.md#when-it-starts-to-push) is 20/s. The filter can only change the
+strengths of the repulsors:
+
+```{code-cell} python
+def protected():
+    return safety.SafetyFilter(
+        vmc.VMCController(law),
+        {"ball": safety.Barrier(gaps, minimum=0.02, decay=20.0)},
+        tune=["ctrl.push.strength"])
 ```
 
 ## The scene
 
-The obstacle is a ball with a radius of 10 cm, fixed in front of the robot. In MuJoCo it is a solid
-body, and the plant also records the force between the ball and the arm:
+In MuJoCo the ball is a solid body, and the plant also records the force between the ball and the
+arm:
 
 ```{code-cell} python
-ball, radius = np.array([0.55, 0.0, 0.45]), 0.10  # [m]
-
-
 class Scene(vmc.sim.MujocoPlant):
     def __init__(self, center):
         scene = self.scene(franka.urdf())
@@ -71,27 +101,6 @@ class Scene(vmc.sim.MujocoPlant):
         return seen
 ```
 
-## The filter
-
-The filter has three barriers. The first one keeps the whole arm at least 2 cm from the ball. It
-uses the spheres of `franka.link_points()`, which cover the arm. The other two keep the joints
-within their range, and their speeds under half of the maximum:
-
-```{code-cell} python
-def away_from(center):
-    gaps = safety.clearance(
-        arm, franka.link_points(),
-        lambda p: vmc.SphereDistance(p, center, radius))
-    return safety.Barrier(gaps, minimum=0.02)  # [m]
-
-
-keep = safety.SafetyFilter(arm, {
-    "ball": away_from(ball),
-    "joints": safety.joint_limits(arm, margin=0.05),  # [rad]
-    "speeds": safety.speed_limits(arm, fraction=0.5),
-})
-```
-
 ## The run
 
 The arm first goes to the right side, and then the goal jumps to the left. The run is the same for
@@ -101,15 +110,18 @@ the two controllers:
 clock = vmc.sim.SimClock(dt=0.001)
 
 
-def cross(output, center=ball):
-    controller = vmc.VMCController(law, output=output)
-    plant = Scene(center)
+def cross(controller, where=ball):
+    controller.set({"ctrl.push.center": where, "ctrl.reach.goal": right})
+    plant = Scene(where)
     vmc.sim.run(plant, controller, clock, T=2.0)
     controller.set({"ctrl.reach.goal": left})
-    return vmc.sim.run(plant, controller, clock, T=3.0).arrays()
+    return vmc.sim.run(plant, controller, clock, T=3.0,
+                       record=["params", "elements"]).arrays()
 
 
-runs = {"spring alone": cross([]), "with the filter": cross([keep])}
+keep = protected()
+runs = {"spring alone": cross(vmc.VMCController(law)),
+        "with the filter": cross(keep)}
 ```
 
 Seen from above, these are the paths of the flange and the ball:
@@ -141,19 +153,18 @@ for (name, rows), style in zip(runs.items(), ("--", "-")):
 ax.axhline(20.0, color="k", lw=2, ls=":")
 ax.set_xlabel("time [s]")
 ax.set_ylabel("distance [mm]")
-ax.legend();
+ax.legend(loc="center right");
 ```
 
 ```{code-cell} python
 :tags: [remove-cell]
 alone, safe = runs["spring alone"], runs["with the filter"]
+parts = sum(safe[f"element/{name}/torque"] for name in law.component_names)
+np.testing.assert_allclose(parts, safe["motor_torque"], atol=1e-9)
 assert alone["touch"].max() > 20 and safe["touch"].max() == 0.0
 arrived = {n: np.linalg.norm(kin.position(r["q"][-1], "flange") - left) for n, r in runs.items()}
 assert max(arrived.values()) < 0.01, arrived
-limit = arm.params["limits.torque"].value
-speed = arm.params["limits.velocity"].value
-assert (np.abs(safe["motor_torque"]) <= limit + 1e-9).all()
-assert (np.abs(safe["v"]) <= 0.5 * speed * 1.01).all()
+assert (np.abs(safe["motor_torque"]) <= arm.params["limits.torque"].value).all()
 gap = distance(safe).min()
 assert 17 < gap < 20.5
 glue("force", float(alone["touch"].max()), display=False)
@@ -167,6 +178,12 @@ two stay in contact for {glue:text}`contact:.1f` s. (The distance becomes negati
 spheres are a little larger than the arm.) With the filter there is no contact at all. The arm
 passes the ball at the distance that was asked for, and arrives at the same goal.
 
+The smallest distance is {glue:text}`gap:.1f` mm and not exactly 20. The reason is the difference
+between the two models. MuJoCo simulates the dry friction of the joints, and the filter doesn't know
+about it. The light joints of the wrist feel it the most. This is a small example of what happens on
+a real robot, and the reason for the margin of 2 cm. With a smaller decay the corrections are
+gentler, and friction hides more of them.
+
 ```{code-cell} python
 :tags: [remove-output]
 def draw_ball(ax, row):
@@ -179,25 +196,48 @@ viz.animate(arm, runs["with the filter"], "franka.mp4", plane="xy",
 ```
 
 ```{video} franka.mp4
-:caption: From above: the spring pulls straight to the goal (red cross), and the filter brings the arm around the ball.
+:caption: From above: the spring pulls straight to the goal (red cross), and the repulsors bring the arm around the ball.
 ```
 
-The smallest distance is {glue:text}`gap:.1f` mm and not exactly 20. The reason is the difference
-between the two models. MuJoCo simulates the dry friction of the joints, and the filter doesn't know
-about it. This is a small example of what happens on a real robot, and the reason for the margin of
-2 cm.
+## Which part of the arm pushes
+
+The controller is still a mechanism, so each force can be looked at. These are the repulsors that
+push the most, with the link to which each one is attached:
+
+```{code-cell} python
+force = safe["element/ctrl.push/force"]  # [N], one column per sphere
+links = np.array([site for site, _, _ in spheres])
+most = {link: force[:, links == link].max(axis=1)
+        for link in dict.fromkeys(links)}
+fig, ax = plt.subplots()
+for link in sorted(most, key=lambda k: -most[k].max())[:3]:
+    ax.plot(safe["t"] - safe["t"][0], most[link],
+            label=f"link {link[-1]}")
+ax.set_xlabel("time [s]")
+ax.set_ylabel("force of the repulsor [N]")
+ax.legend();
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+strongest = max(most, key=lambda k: most[k].max())
+assert strongest == "fr3_link7" and 5 < most[strongest].max() < 20
+glue("strongest", float(most[strongest].max()), display=False)
+```
+
+The wrist (link 7) is the nearest part, and at most {glue:text}`strongest:.0f` N on it are enough. The
+repulsors of the other links do almost nothing, because the filter found no reason to use them.
 
 ## What a filter doesn't do
 
 The filter only looks at the present. It doesn't plan. Here the arm finds its way because the spring
 pulls it to the side a little. If the ball is exactly between the arm and the goal, the spring pulls
-straight into it, the filter stops the arm, and the arm stays there. It is safe, but it doesn't
+straight into it, the repulsors stop the arm, and the arm stays there. It is safe, but it doesn't
 arrive:
 
 ```{code-cell} python
-middle = np.array([0.45, 0.0, 0.45])  # [m], on the straight line
-stop = safety.SafetyFilter(arm, {"ball": away_from(middle)})
-rows = cross([stop], middle)
+middle = [0.45, 0.0, 0.45]  # [m], on the straight line
+rows = cross(protected(), middle)
 end = kin.position(rows["q"][-1], "flange")
 print(f"{100 * np.linalg.norm(end - left):.0f} cm from the goal")
 ```
@@ -213,6 +253,6 @@ from what the plan didn't expect.
 
 ## On the real arm
 
-The same controller and the same filter run on the real FR3 with a few changes: the arm compensates
-its own weight, so both use `franka.arm(gravity=None)`, and the torques go through ROS 2. [Run on
+A controller like this one can run on the real FR3 with a few changes: the arm compensates its own
+weight, so it uses `franka.arm(gravity=None)`, and the torques go through ROS 2. [Run on
 the real Franka](../tutorials/franka-real.md) explains it.

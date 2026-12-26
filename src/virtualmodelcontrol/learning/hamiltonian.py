@@ -144,8 +144,9 @@ def fit_dynamics(
     within their bounds.
 
     ``optimizer`` makes a PyTorch optimizer from a list of tensors (by default, Adam); its ``rate``
-    falls to a hundredth along the ``epochs`` (half a cosine). With runs ``held_out``, the values
-    returned are those of the epoch that predicts these best.
+    falls to a hundredth along the ``epochs`` (half a cosine). Each Param is trained in units of its
+    ``scale``: give one to a number that is far from 1, as a strength in N/m. With runs
+    ``held_out``, the values returned are those of the epoch that predicts these best.
     """
     names = robot.params.select(patterns=[params] if isinstance(params, str) else params)
     if not names:
@@ -184,6 +185,7 @@ def fit_dynamics(
     best, losses, checks = _descend(
         TorchFunction(loss, _threads(threads)),
         robot.params.vector(names),
+        _scales(robot.params, names),
         _bounds(robot.params, names),
         pieces,
         test,
@@ -208,9 +210,13 @@ def fit_controller(
     seed: int = 0,
     **options: Any,
 ) -> Training:
-    """Train the ``params`` of a controller (names or patterns in ``system.params``; by default
-    every network's weights of the virtual mechanism) through its simulated closed loop. Returns the
-    values; the controller stays as it was.
+    """Train the ``params`` of a virtual mechanism through its simulated closed loop, by default
+    every network's weights. Returns the values; the controller stays as it was.
+
+    ``params`` are names or patterns in ``system.params``. What is learned is the virtual mechanism,
+    never a torque: a pattern leaves out the Params of the robot, also those that the controller
+    shares with it (its masses, in a gravity compensation). One that starts with the robot's name
+    (``arm.*.stiffness``) picks them, to design the robot together with its controller.
 
     ``cost(q, v, u, t)`` is a scalar of the state, the motor torques [N·m] and the time [s] at one
     step, written in CasADi operations. The loss is its mean over the steps ``dt`` [s] of a run of
@@ -220,12 +226,20 @@ def fit_controller(
     so a run cannot blow up while it learns. ``epochs``, ``rate`` and ``optimizer`` are those of
     ``fit_dynamics``.
     """
-    every, own = system.params, system.virtual.params
-    if isinstance(params, str) and params == WEIGHTS:
-        params = [f"{system.virtual.name}.{name}" for name in own.select(patterns=[WEIGHTS])]
-    names = every.select(patterns=[params] if isinstance(params, str) else params)
+    every, robot = system.params, f"{system.robot.name}."
+    patterns = [params] if isinstance(params, str) else list(params)
+    found = {
+        name
+        for pattern in patterns
+        for name in every.select([pattern])
+        if pattern.startswith(robot) or not name.startswith(robot)
+    }
+    names = [name for name in every if name in found]
     if not names:
-        raise ValueError(f"no Param of the system matches {params}: {list(every)}")
+        raise ValueError(
+            f"no Param of the virtual mechanism matches {patterns}: {list(every)}. Those of the "
+            f"robot need a pattern that starts with {robot!r}"
+        )
     space = system.robot.space
     pairs = [x if isinstance(x, tuple) else (x, np.zeros(space.nv)) for x in starts]
     data = tuple(
@@ -246,6 +260,7 @@ def fit_controller(
     best, losses, _ = _descend(
         TorchFunction(loss, _threads(threads)),
         every.vector(names),
+        _scales(every, names),
         _bounds(every, names),
         data,
         None,
@@ -280,6 +295,10 @@ def _bounds(params: ParamSet, names: list[str]) -> tuple[np.ndarray, np.ndarray]
         for side in (0, 1)
     )
     return lower, upper
+
+
+def _scales(params: ParamSet, names: list[str]) -> np.ndarray:
+    return np.concatenate([np.full(params[name].size, params[name].scale) for name in names])
 
 
 def _unpack(params: ParamSet, names: list[str], x: np.ndarray) -> dict[str, np.ndarray]:
@@ -334,17 +353,20 @@ def _change(pieces: tuple[np.ndarray, ...], space: Any) -> np.ndarray:
 def _descend(
     loss: TorchFunction,
     start: np.ndarray,
+    scale: np.ndarray,
     bounds: tuple[np.ndarray, np.ndarray],
     data: tuple[np.ndarray, ...],
     test: tuple[np.ndarray, ...] | None,
     how: tuple[int, int, float, Callable[[list[Any]], Any] | None, int],
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Mini-batch descent on the mean ``loss`` of the rows of ``data``: the parameters (the last,
-    or the best on ``test``), and the losses by epoch."""
+    """Mini-batch descent on the mean ``loss`` of the rows of ``data``, with the parameters in units
+    of their ``scale``: the parameters (the last, or the best on ``test``), and the losses by
+    epoch."""
     torch = import_torch()
     epochs, batch, rate, optimizer, seed = how
-    x = torch.tensor(start, dtype=torch.float64, requires_grad=True)
-    lower, upper = (torch.as_tensor(b) for b in bounds)
+    x = torch.tensor(start / scale, dtype=torch.float64, requires_grad=True)
+    lower, upper = (torch.as_tensor(b / scale) for b in bounds)
+    unit = torch.as_tensor(scale)
     steps = torch.optim.Adam([x], lr=rate) if optimizer is None else optimizer([x])
     fall = torch.optim.lr_scheduler.LambdaLR(
         steps,
@@ -360,7 +382,7 @@ def _descend(
         for k in range(0, n - batch + 1, batch):
             pick = torch.as_tensor(order[k : k + batch])
             steps.zero_grad()
-            value = loss(x, *[column[pick] for column in rows]).mean()
+            value = loss(x * unit, *[column[pick] for column in rows]).mean()
             value.backward()
             steps.step()
             with torch.no_grad():
@@ -374,9 +396,9 @@ def _descend(
             )
         if kept is not None:
             with torch.no_grad():
-                checks.append(float(loss(x, *kept).mean()))
+                checks.append(float(loss(x * unit, *kept).mean()))
             if checks[-1] <= min(checks):
-                best = x.detach().numpy().copy()
+                best = x.detach().numpy() * scale
     if kept is None:
-        best = x.detach().numpy().copy()
+        best = x.detach().numpy() * scale
     return best, np.array(losses), np.array(checks)
