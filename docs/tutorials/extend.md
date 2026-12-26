@@ -2,14 +2,14 @@
 file_format: mystnb
 kernelspec:
   name: python3
-keywords: custom, plugin, register, own component
+keywords: custom, plugin, register, own component, barrier, neural network, simulator
 ---
 
 # Extend the library
 
 Some projects need an element that the library doesn't have. This tutorial shows how to add a new
-spring, coordinate, kind of robot and plant, without changing the library. At the end they are
-registered, so that other projects and configuration files can use them by name.
+spring, network, coordinate, barrier, kind of robot and plant, without changing the library. At the
+end they are registered, so that other projects and configuration files can use them by name.
 
 This table shows what can be added, and what has to be written for it:
 
@@ -21,6 +21,8 @@ import docs_setup
 | What to add | What to write | Registered as |
 |---|---|---|
 | A spring, a damper or a source | A subclass of `Component` | `"component"` |
+| An element with a neural network | A subclass of `vmc.mechanisms.Neural` | `"component"` |
+| A limit for the safety filter | A subclass of `vmc.safety.Barrier` | `"barrier"` |
 | A quantity to act on | A `Custom` coordinate, or a subclass of `Coordinate` | `"coordinate"` |
 | A kind of robot | A class with `space`, `params`, `sites`, `q_unit` and `frame` | `"model"` |
 | The dynamics of a robot | `Equations`, with a residual and optionally an energy, for a `FunctionModel` | Not registered, because a function can't be written to a file |
@@ -113,6 +115,42 @@ the gradient of a [Rayleigh function](../concepts/passivity.md#dampers-and-the-r
 and this is true for a new one as well unless it mixes its axes in an unusual way (with a skew
 part). A source also has `force`, and the library keeps track of the power that it adds.
 
+### With a network
+
+A component can also contain a neural network. `NeuralDamper` learns a damping that depends on the
+position. But the friction of a bearing depends on the speed. It is large at low speed, and smaller
+when the parts slide. A subclass of `Neural` gets a network ready to use, `self.network(ctx, x)`,
+and its weights are Params that [the trainings](learn-dynamics.md) find by themselves:
+
+```{code-cell} python
+from virtualmodelcontrol.mechanisms import Neural
+
+
+@vmc.register("component", "learned_friction")
+class LearnedFriction(Neural):
+    """f = −d N(ẏ)² ẏ: a damping that depends on the speed."""
+
+    kind = "dissipation"
+
+    def __init__(self, coord, damping, *, scale=1.0, seed=0):
+        super().__init__(coord, scale=scale, seed=seed, start=1.0)
+        self.damping = self._param("damping", damping,
+                                   unit="N*m*s/rad", scope="episode")
+
+    def force(self, ctx, y, yd):
+        return -ctx.param(self.damping) * self.network(ctx, yd)**2 * yd
+
+
+shaft = vmc.Mechanism("shaft", model=vmc.models.JointSpace(1))
+shaft.add("rotor", vmc.Inertance(shaft.joint(0), 0.01))  # [kg·m²]
+shaft.add("bearing", LearnedFriction(shaft.joint(0), 0.05))
+shaft.params.select(patterns=[vmc.learning.WEIGHTS])
+```
+
+The important part is the square. With it, the force is opposite to the speed for any weights, so
+the new component is a damper even before the training. Write the law so that this holds, as in
+[Port-Hamiltonian networks](../concepts/port-hamiltonian.md).
+
 ## A new coordinate
 
 To act on a new quantity, the quickest way is `Custom`. It takes a function of other coordinates,
@@ -130,6 +168,51 @@ vmc.compile(vmc.VirtualMechanismSystem(arm, ctrl)).live  # its live Params
 For a coordinate that is needed in many places, write a subclass of `Coordinate`. It says its `dim`
 and its `unit`, computes its `value(ctx)` with CasADi operations, and returns its Params from
 `params()` and the coordinates it depends on from `children()`.
+
+## A new barrier
+
+The [safety filter](safety.md) keeps each margin of its barriers positive. `Barrier` has the
+simplest margin, the distance from a bound. Another one is a method `margin(ctx, y, yd)` away, and
+it can use the rate `yd` as well. `self.bounded(ctx, y)` gives the distances from the bounds.
+
+This barrier uses the braking that the robot has, in rad/s² for a joint. The joint can move at full
+speed until the last moment, and then brakes with this value, $\dot y \le \sqrt{2\,a\,h}$:
+
+```{code-cell} python
+from virtualmodelcontrol import safety
+
+
+@vmc.register("barrier", "braking")
+class BrakingBarrier(safety.Barrier):
+    """Slow enough to stop before ``maximum``, braking with ``brake``."""
+
+    def __init__(self, coord, maximum, brake, *, decay=20.0):
+        super().__init__(coord, maximum=maximum, decay=decay)
+        self.brake = self._param("brake", brake, unit="rad/s^2",
+                                 scope="episode")
+
+    def margin(self, ctx, y, yd):
+        room = ca.fmax(self.bounded(ctx, y), 0.0)
+        fastest = ca.sqrt(2 * ctx.param(self.brake) * room + 1e-9)
+        return fastest - yd
+
+
+stop = BrakingBarrier(shaft.joint(0), maximum=1.0, brake=4.0)
+keep = safety.SafetyFilter(shaft, {"stop": stop})
+plant = vmc.sim.ModelPlant(shaft)
+for _ in range(2000):  # a constant torque towards the limit
+    push = keep(np.array([0.2]), plant.read())
+    plant.write(vmc.Signals(plant.t, motor_torque=push))
+    plant.advance(0.001)
+plant.q.round(3)  # [rad]
+```
+
+```{code-cell} python
+:tags: [remove-cell]
+assert 0.95 < plant.q[0] < 1.001
+```
+
+The filter differentiates the margin, and finds by itself whether it contains the rate.
 
 ## A new kind of model
 
@@ -325,6 +408,10 @@ assert "needs the energy" in refusal
 A plant is what the controller controls. For the hardware it is an object with `read` and `write`.
 For a simulation it also has the time `t` and a method `advance(dt)`, and then `vmc.sim.run` can use
 it.
+
+Another simulator is connected in the same way. `advance(dt)` moves it forward with the last
+command, and `reset()` brings it back to the start. A complete example is `MujocoPlant`, in the file
+`sim/mujoco_plant.py` of the library.
 
 An existing plant can also be wrapped to change its behavior. On a real robot, for example, every
 command arrives a little late. This wrapper applies each command one control period later:

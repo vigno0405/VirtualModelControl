@@ -159,3 +159,14 @@ def _plain(value: Any) -> Any:
     if isinstance(value, (np.ndarray, np.generic)):
         return value.tolist()
     raise TypeError(f"cannot store {type(value).__name__} in a run log's metadata")
+
+
+def read_log(run: Any) -> tuple[Any, ...]:
+    """A run (a ``RunLog``, or a mapping) as its arrays, ``t``, ``q``, ``v``, the motor torques,
+    and which samples train (all, unless the run says)."""
+    rows = run.arrays() if hasattr(run, "arrays") else run
+    t = np.asarray(rows["t"], dtype=float).ravel()
+    torque = rows["motor_torque"] if "motor_torque" in rows else rows["u"]
+    q, v, u = (np.asarray(x, dtype=float) for x in (rows["q"], rows["v"], torque))
+    train = np.asarray(rows.get("train", np.ones(len(t))), dtype=bool).ravel()
+    return rows, t, q, v, u, train

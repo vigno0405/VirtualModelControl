@@ -40,7 +40,8 @@ def test_torch_differentiates_a_model_as_casadi_does():
     same(jac.numpy(), function(q)[2])
     # and the Hessian of one coordinate of the position is its slice of H
     hess = torch.autograd.functional.hessian(lambda x: run(x)[0][2], torch.as_tensor(q))
-    same(hess.numpy(), np.array(function(q)[4])[18:27])
+    # (differentiating twice adds up the rounding, by an amount that depends on the processor)
+    same(hess.numpy(), np.array(function(q)[4])[18:27], 1e-10)
     dynamics = vmc.compile_dynamics(arm())
     out = dynamics.export("torch")
     p = torch.as_tensor(dynamics.live_values())

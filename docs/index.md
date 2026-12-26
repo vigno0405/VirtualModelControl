@@ -62,9 +62,15 @@ import docs_setup
 :::
 
 :::{grid-item-card} Add a new robot
-- [Describe it](tutorials/build-a-robot.md)
-- [Fit the model to a run](tutorials/fit.md)
+- [Load its URDF](tutorials/urdf.md)
+- [Describe it by hand](tutorials/build-a-robot.md)
 - [Run on the hardware](tutorials/real-time.md)
+:::
+
+:::{grid-item-card} Use a Franka arm
+- [Past an obstacle](examples/franka.md)
+- [Simulate it in MuJoCo](tutorials/mujoco.md)
+- [Run on the real arm](tutorials/franka-real.md)
 :::
 
 :::{grid-item-card} Touch things
@@ -85,6 +91,12 @@ import docs_setup
 - [Find a grasp type](grasp-taxonomy.md)
 :::
 
+:::{grid-item-card} Learn from data
+- [Learn the dynamics](tutorials/learn-dynamics.md)
+- [Learn a controller](tutorials/learn-controller.md)
+- [Fit a few numbers](tutorials/fit.md)
+:::
+
 :::{grid-item-card} See complete tasks
 - [A soft arm past an obstacle](examples/soft-arm.md)
 - [Two arms that squeeze an object](examples/two-arms.md)
@@ -92,9 +104,15 @@ import docs_setup
 :::
 
 :::{grid-item-card} Keep it safe
+- [Keep it within limits](tutorials/safety.md)
 - [Limit the energy](tutorials/energy.md)
 - [Change it without a jump](tutorials/swaps.md)
-- [Why it stays stable](concepts/passivity.md)
+:::
+
+:::{grid-item-card} Make it yours
+- [Add a new part](tutorials/extend.md)
+- [Keep experiments in files](tutorials/configurations.md)
+- [Use a model outside CasADi](tutorials/outside.md)
 :::
 
 :::{grid-item-card} Look something up
@@ -169,6 +187,7 @@ tutorials/components
 tutorials/parameters
 tutorials/configurations
 tutorials/kinematics
+tutorials/urdf
 tutorials/build-a-robot
 tutorials/joints
 tutorials/soft-and-assemblies
@@ -182,7 +201,9 @@ tutorials/outside
 :caption: Run
 
 tutorials/run-logs
+tutorials/mujoco
 tutorials/real-time
+tutorials/franka-real
 tutorials/swaps
 tutorials/tuning
 tutorials/estimation
@@ -198,6 +219,7 @@ tutorials/force
 tutorials/force-estimates
 tutorials/stiffness
 tutorials/energy
+tutorials/safety
 tutorials/underactuated
 ```
 
@@ -242,6 +264,15 @@ grasp-explorer
 
 ```{toctree}
 :hidden:
+:caption: Learning
+
+tutorials/learn-dynamics
+tutorials/learn-controller
+concepts/port-hamiltonian
+```
+
+```{toctree}
+:hidden:
 :caption: Examples
 
 examples/soft-arm
@@ -249,6 +280,7 @@ examples/hanging-arm
 examples/two-arms
 examples/finger
 examples/hand
+examples/franka
 examples/turtle
 ```
 
@@ -259,6 +291,7 @@ examples/turtle
 concepts/library
 concepts/vmc
 concepts/passivity
+concepts/barriers
 concepts/underactuated
 concepts/pcc
 concepts/finger

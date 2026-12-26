@@ -43,13 +43,13 @@ def rollout(
     Row k of ``t``, ``q``, ``v``, ``z`` (if the controller has virtual states) and ``u`` (motor
     torques) is the state at the start of step k and the command computed from it, like ``run``
     except for ``z``, which ``run`` logs after the step's update. ``p`` replaces the live Params
-    (as ``compiled.live_values()``); a CasADi MX symbol gives the results as MX expressions to
-    differentiate. With ``u``, motor torques [N·m] with one row per step, the robot gets them
-    instead of the controller's command (open loop, as in a logged run). ``output`` lists output
-    stages with a ``symbolic`` form (``control.TensionFloor``, the passive correction), applied to
-    the controller's command as ``VMCController(output=)`` applies them. A robot with fewer motors
-    than coordinates is controlled from its motors, as ``VMCController`` does: the frozen
-    controller, with ``rest`` ``"constant"`` or ``"moving"``; ``reads="state"`` gives it the
+    (as ``compiled.live_values()``). With a CasADi MX symbol for ``p``, ``q0`` or ``v0`` the results
+    are MX expressions to differentiate. With ``u``, motor torques [N·m] with one row per step, the
+    robot gets them instead of the controller's command (open loop, as in a logged run). ``output``
+    lists output stages with a ``symbolic`` form (``control.TensionFloor``, the passive correction),
+    applied to the controller's command as ``VMCController(output=)`` applies them. A robot with
+    fewer motors than coordinates is controlled from its motors, as ``VMCController`` does: the
+    frozen controller, with ``rest`` ``"constant"`` or ``"moving"``; ``reads="state"`` gives it the
     naive controller instead, and ``"motors"`` asks for the frozen one outright (see ``Problem``).
     """
     if integrator not in INTEGRATORS:
@@ -80,13 +80,13 @@ def rollout(
         "control_step", [x, tw, pp], [ca.vertcat(robot, zpos, zvel), ca.vertcat(x, command)]
     )
 
-    symbolic = isinstance(p, ca.MX)
+    symbolic = any(isinstance(x, ca.MX) for x in (p, q0, v0))
     if p is None:
         p = compiled.live_values()
-    p = p if symbolic else ca.DM(np.asarray(p, dtype=float).reshape(-1, 1))
+    p = _column(p)
     z_start = compiled.z0 if z0 is None else np.asarray(z0, dtype=float)
-    v_start = np.zeros(nv) if v0 is None else np.asarray(v0, dtype=float)
-    x0 = np.concatenate([np.asarray(q0, dtype=float), v_start, z_start])
+    v_start = np.zeros(nv) if v0 is None else v0
+    x0 = ca.vertcat(*[ca.densify(ca.vec(_column(x))) for x in (q0, v_start, z_start)])
     times = dt * np.arange(steps)
     tws = np.vstack([times, np.r_[0.0, np.full(steps - 1, dt)]])  # t_k, and dt (0 at the start)
     if given is not None:
@@ -98,6 +98,11 @@ def rollout(
     if nz:
         out["z"] = rows[nx : nx + 2 * nz, :].T
     return out
+
+
+def _column(x: Any) -> Any:
+    """An MX expression as it is, and numbers as a CasADi column."""
+    return x if isinstance(x, ca.MX) else ca.DM(np.asarray(x, dtype=float).reshape(-1, 1))
 
 
 def ode(

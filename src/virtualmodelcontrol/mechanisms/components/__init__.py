@@ -12,6 +12,7 @@ from .dissipation import ContactDamper, ContactFriction, DiodeDamper, LinearDamp
 from .gated import Gated
 from .inertance import Inertance, PointMass, RotationalInertia
 from .locomotion import PhaseSpring
+from .neural import Neural, NeuralDamper, NeuralInertance, NeuralPotential, NeuralSpring
 from .scaled import Scaled
 from .sources import ForceSource, GravityCompensation, SpeedRegulator
 from .storage import (
@@ -47,6 +48,11 @@ __all__ = [
     "LimitSpring",
     "LinearDamper",
     "LinearSpring",
+    "Neural",
+    "NeuralDamper",
+    "NeuralInertance",
+    "NeuralPotential",
+    "NeuralSpring",
     "PhaseSpring",
     "PointMass",
     "PolynomialSpring",

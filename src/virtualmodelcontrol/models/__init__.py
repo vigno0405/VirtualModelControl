@@ -9,7 +9,7 @@ from .function import FunctionModel
 from .joint_space import JointSpace
 from .kinematic import KinematicModel, evaluate_frame, from_dict
 from .kinematics import Kinematics
-from .rigid import LinearCoupling, SerialChain
+from .rigid import LinearCoupling, RigidTree, SerialChain
 
 __all__ = [
     "PCC",
@@ -24,6 +24,7 @@ __all__ = [
     "Kinematics",
     "LinearCoupling",
     "Passive",
+    "RigidTree",
     "SerialChain",
     "StackedActuation",
     "TendonTransmission",

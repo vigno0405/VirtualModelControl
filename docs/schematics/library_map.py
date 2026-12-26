@@ -15,7 +15,7 @@ LAYERS = [
     ("compiler, dynamics", "control law, equations of motion"),
     ("control", "controller, output stages"),
     ("sim", "plants, run loop, log"),
-    ("estimation, identification, learning", "from measurements and recordings"),
+    ("estimation, identification, learning, safety", "measure, fit, learn, keep the limits"),
     ("adaptation, grasp, optimization", "tune, hold an object, plan"),
 ]
 
@@ -35,7 +35,7 @@ def figure() -> Any:
             h,
             code(name) + "\n" + what,
             TEAL if name == "sim" else NAVY,
-            size=16 if len(name) < 20 else 13,
+            size=16 if len(name) < 20 else 13 if len(name) < 40 else 11.5,
         )
         tops.append(y)
     # a controller needs the layers up to control, nothing above

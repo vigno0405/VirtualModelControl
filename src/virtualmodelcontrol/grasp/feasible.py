@@ -28,7 +28,7 @@ import casadi as ca
 import numpy as np
 
 from ..core.params import Param, constants, named
-from ..models import Assembly, LinearCoupling, SerialChain
+from ..models import Assembly, LinearCoupling, RigidTree, SerialChain
 from .allocation import MU, vf2_digits
 from .data import family as load_family
 
@@ -109,7 +109,7 @@ def _site_function(hand: Any, names: Sequence[str]) -> ca.Function:
 
 
 def _chain_points(model: Any, q: Any, site: str) -> list[Any]:
-    """The joint points of the serial chain that holds ``site``, symbolic in q, in the model's
+    """The joint points of the chain that holds ``site``, symbolic in q, in the model's
     base frame (through a linear coupling and an assembly's mounts); none for other models."""
     if isinstance(model, LinearCoupling):
         coupling = ca.DM(np.asarray(model.coupling.value, dtype=float))
@@ -121,6 +121,9 @@ def _chain_points(model: Any, q: Any, site: str) -> list[Any]:
         R, t = model.mount(q, name, constants(model.params))
         part = model.parts[name]
         return [ca.mtimes(R, x) + t for x in _chain_points(part, q[model._slices[name]], rest)]
+    if isinstance(model, RigidTree):
+        points = model.joint_points(q, constants(model.params))
+        return [points[joint - 1] for joint in model.path(model.site_joint[site])]
     if isinstance(model, SerialChain):
         return list(model.joint_points(q, constants(model.params)))
     return []

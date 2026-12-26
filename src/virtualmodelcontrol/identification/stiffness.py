@@ -14,19 +14,9 @@ from ..dynamics import compile_dynamics
 from ..mechanisms.mechanism import Mechanism
 from ..models.actuation import Direct
 from ..sim.rollout import rollout
+from ..sim.runlog import read_log
 from ..system import VirtualMechanismSystem
 from .identifiability import check_smoothing, undetermined
-
-
-def _read(run: Any) -> tuple[Any, ...]:
-    """A run (a ``RunLog``, or a mapping) as its arrays, ``t``, ``q``, ``v``, the motor torques,
-    and which samples train (all, unless the run says)."""
-    rows = run.arrays() if hasattr(run, "arrays") else run
-    t = np.asarray(rows["t"], dtype=float).ravel()
-    torque = rows["motor_torque"] if "motor_torque" in rows else rows["u"]
-    q, v, u = (np.asarray(x, dtype=float) for x in (rows["q"], rows["v"], torque))
-    train = np.asarray(rows.get("train", np.ones(len(t))), dtype=bool).ravel()
-    return rows, t, q, v, u, train
 
 
 def fit_stiffness_damping(
@@ -74,7 +64,7 @@ def fit_stiffness_damping(
     delivered = ca.Function("delivered", [u_s, q_s], [delivered])
     rows, rhs = [], []
     for run in runs:
-        run, t, q, v, u, keep = _read(run)
+        run, t, q, v, u, keep = read_log(run)
         u = np.array(delivered.map(len(t))(u.T, q.T)).T  # what the motors deliver for the commands
         p = np.asarray(run.get("p", dyn.live_values()), dtype=float)
         dt = float(np.median(np.diff(t)))
@@ -120,7 +110,7 @@ def validate(model: Any, run: Any) -> dict[str, np.ndarray]:
     root-mean-square error ``rms`` of q and the share ``vaf`` of its variance that the model
     explains (1 is exact), one value per coordinate.
     """
-    _, t, q, v, u, train = _read(run)
+    _, t, q, v, u, train = read_log(run)
     held = np.flatnonzero(~train)
     if not held.size:
         raise ValueError("the run has no held-out samples: its train mask is on everywhere")

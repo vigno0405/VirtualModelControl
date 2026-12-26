@@ -33,12 +33,14 @@ energy, a controller made of them stays calm when the robot touches its surround
 
 The library can:
 
-- describe a robot, or take one of those included: soft arms, tendon-driven fingers and hands, a
-  UR5, a legged robot;
+- describe a robot, load it from a URDF, or take one of those included: soft arms, tendon-driven
+  fingers and hands, a Franka FR3, a UR5, a legged robot;
 - attach springs, dampers, masses and force limits to any point or joint of it;
-- simulate the result, look at it, and run the same controller on the hardware;
+- simulate the result, also in MuJoCo, look at it, and run the same controller on the hardware;
+- keep the robot within its limits and away from obstacles, with control barrier functions;
 - identify the stiffness and damping of a robot from data;
 - let an optimization choose the parameters, offline or while the robot moves;
+- learn the dynamics of a robot, or a controller, with port-Hamiltonian neural networks;
 - grasp objects, with templates for the most common human grasps.
 
 ## Installation
@@ -99,6 +101,7 @@ and a video:
 - [Two arms][two-arms] hold an object between their tips.
 - [A finger][finger] keeps its fingertip stiff and its joints within their limits.
 - [A hand][hand] grasps a ball, alone and on a UR5.
+- [A Franka arm][franka] goes around an obstacle in MuJoCo, thanks to a safety filter.
 - [A turtle][turtle] walks by following a virtual flywheel.
 
 The [grasp explorer][explorer] shows them in 3D in the browser. It shows a robot hand holding balls,
@@ -118,7 +121,8 @@ If something doesn't work or isn't clear, please [open an issue][issues]. To con
 
 This library is developed by Lorenzo Vignoli at the [CREATE Lab][lab] of EPFL, with Prof. Josie
 Hughes, in collaboration with Prof. Fulvio Forni at the University of Cambridge. To cite it, use the
-information in [CITATION.cff][cite]. The code is released under the [MIT license][license].
+information in [CITATION.cff][cite]. The code is released under the [MIT license][license]. The
+description of the Franka arm comes from Franka Robotics, under the [Apache License 2.0][apache].
 
 [lab]: https://www.epfl.ch/labs/create/
 [install]: https://vigno0405.github.io/VirtualModelControl/installation.html
@@ -132,6 +136,7 @@ information in [CITATION.cff][cite]. The code is released under the [MIT license
 [two-arms]: https://vigno0405.github.io/VirtualModelControl/examples/two-arms.html
 [finger]: https://vigno0405.github.io/VirtualModelControl/examples/finger.html
 [hand]: https://vigno0405.github.io/VirtualModelControl/examples/hand.html
+[franka]: https://vigno0405.github.io/VirtualModelControl/examples/franka.html
 [turtle]: https://vigno0405.github.io/VirtualModelControl/examples/turtle.html
 [explorer]: https://vigno0405.github.io/VirtualModelControl/grasp-explorer.html
 [first-grasp]: https://vigno0405.github.io/VirtualModelControl/tutorials/first-grasp.html
@@ -141,3 +146,4 @@ information in [CITATION.cff][cite]. The code is released under the [MIT license
 [contributing]: https://vigno0405.github.io/VirtualModelControl/development/contributing.html
 [cite]: https://github.com/vigno0405/VirtualModelControl/blob/main/CITATION.cff
 [license]: https://github.com/vigno0405/VirtualModelControl/blob/main/LICENSE
+[apache]: https://github.com/vigno0405/VirtualModelControl/blob/main/src/virtualmodelcontrol/robots/franka_description/LICENSE

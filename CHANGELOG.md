@@ -4,6 +4,40 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [3.5.0] - 2026-12-26
+
+There is no version 3.4.0.
+
+### Added
+- Robots from a URDF. `robots.urdf.load` reads the whole tree of a file, branches included: joints
+  (revolute, continuous, prismatic, floating, fixed, `mimic`), masses, inertias, damping, and the
+  limits as Params; `lock` holds joints still, `sites` names points. `robots.franka.arm` is the
+  Franka FR3, with or without its hand, from Franka's own description (Apache License 2.0, in the
+  package). `models.RigidTree` is a chain with branches, and `Mechanism.joint` takes a joint's name.
+- `sim.MujocoPlant` (`pip install virtualmodelcontrol[mujoco]`): a robot simulated by MuJoCo in the
+  place of a `ModelPlant`, from a URDF, an MJCF file or an `MjModel`, with a scene around it.
+- `vmc.safety`, control barrier functions. `SafetyFilter` is an output stage that corrects the
+  torques as little as possible, in the metric of the robot's inertia, so that its barriers hold,
+  within the torque limits. `Barrier` bounds any coordinate and `SpeedBarrier` its rate;
+  `joint_limits`, `speed_limits` and `clearance` (spheres on the links against a surface) make the
+  usual ones.
+- Port-Hamiltonian networks. `NeuralSpring`, `NeuralPotential`, `NeuralDamper` and `NeuralInertance`
+  learn energies, dampings and inertias, so that a robot or a controller with them is passive for
+  any weights. `learning.hamiltonian_robot` adds them to a robot, `learning.fit_dynamics` trains
+  them on logged runs and `learning.fit_controller` through the simulated closed loop.
+  `learning.TorchFunction` makes any CasADi function differentiable in PyTorch. The trainings need
+  PyTorch (`[torch]`).
+- `sim.rollout` takes CasADi symbols for `q0` and `v0`.
+- Documentation: loading a URDF, MuJoCo, the safety filter and its theory, port-Hamiltonian
+  networks, learning the dynamics and a controller, the Franka past an obstacle, and the real Franka
+  through ROS 2 (tried only with simulated hardware).
+
+### Changed
+- `compile_dynamics` differentiates the kinetic energy along the motion instead of building the
+  whole matrix. The accelerations are the same up to rounding, with about half of the operations.
+- The license of the package is `MIT AND Apache-2.0`, because of the description of the FR3. The
+  library itself stays MIT.
+
 ## [3.3.0] - 2026-12-17
 
 ### Added
@@ -1391,7 +1425,15 @@ First public release.
 - `robots.adapt`: the ADAPT finger (two motors, coupled distal joints), joint-angle coordinate and
   joint-limit spring.
 
-[Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.3...HEAD
+[Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v3.5.0...HEAD
+[3.5.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.3.0...v3.5.0
+[3.3.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.2.0...v3.3.0
+[3.2.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.1.0...v3.2.0
+[3.1.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.0.1...v3.1.0
+[3.0.1]: https://github.com/vigno0405/VirtualModelControl/compare/v3.0.0...v3.0.1
+[3.0.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.7.0...v3.0.0
+[2.7.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.6.0...v2.7.0
+[2.6.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.3...v2.6.0
 [2.5.3]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.2...v2.5.3
 [2.5.2]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.1...v2.5.2
 [2.5.1]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.0...v2.5.1

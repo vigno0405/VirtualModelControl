@@ -130,10 +130,10 @@ In an experiment, the code should stay the same from one day to the next. Instal
 and change it only on purpose:
 
 ```bash
-pip install "virtualmodelcontrol==2.6.0"
+pip install "virtualmodelcontrol==3.5.0"
 ```
 
-In a `requirements.txt` file, write `virtualmodelcontrol==2.6.0`. In a conda `environment.yml`, list
+In a `requirements.txt` file, write `virtualmodelcontrol==3.5.0`. In a conda `environment.yml`, list
 the same line under `pip:`. `pip show virtualmodelcontrol` prints the installed version. The
 [changelog](development/changelog.md) says what changed between one version and the next.
 
@@ -151,10 +151,18 @@ other packages:
 | [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) | 0.5 or newer | MP4 videos |
 | [PyYAML](https://pyyaml.org) | 6 or newer | Configuration files |
 
-[PyTorch](https://pytorch.org) 2.0 or newer is optional. It is needed only to [export a model as
-PyTorch code](tutorials/outside.md), and is installed with `pip install virtualmodelcontrol[torch]`.
+Three more packages are optional, and each one is needed only for one thing.
 
-[scaly](https://github.com/PREDICT-EPFL/scaly) 0.1 is optional too. It is needed only to [rebuild a
+[MuJoCo](https://mujoco.org) 3.3 or newer is needed to [simulate in MuJoCo](tutorials/mujoco.md), and
+is installed with `pip install virtualmodelcontrol[mujoco]`.
+
+[PyTorch](https://pytorch.org) 2.0 or newer is needed to [train
+networks](tutorials/learn-dynamics.md) and to [export a model as PyTorch
+code](tutorials/outside.md). It is installed with `pip install virtualmodelcontrol[torch]`. On Linux
+this downloads several gigabytes for the graphics card, which the library doesn't use. To avoid
+them, first run `pip install torch --index-url https://download.pytorch.org/whl/cpu`.
+
+[scaly](https://github.com/PREDICT-EPFL/scaly) 0.1 is needed to [rebuild a
 model in scaly](tutorials/outside.md#scaly) and write it as C, and is installed with
 `pip install virtualmodelcontrol[scaly]`. It needs Python 3.12 or newer and a C compiler. On an
 older Python the extra installs nothing.

@@ -12,8 +12,8 @@ it for a simple arm with two links. It writes the geometry, adds the masses and 
 Then it turns the code into a function that can build arms of any size, tests that the model is
 correct, and shows what is needed to control the real one.
 
-For other kinds of robots, continue with [Joints and bodies](joints.md) and [Soft arms and
-assemblies](soft-and-assemblies.md).
+If the robot has a URDF, [load it](urdf.md) instead. For other kinds of robots, continue with
+[Joints and bodies](joints.md) and [Soft arms and assemblies](soft-and-assemblies.md).
 
 ```{code-cell} python
 :tags: [remove-cell]

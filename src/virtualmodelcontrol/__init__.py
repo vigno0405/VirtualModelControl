@@ -3,7 +3,17 @@
 import importlib
 from typing import TYPE_CHECKING, Any
 
-from . import adaptation, estimation, grasp, identification, learning, math, optimization, sim
+from . import (
+    adaptation,
+    estimation,
+    grasp,
+    identification,
+    learning,
+    math,
+    optimization,
+    safety,
+    sim,
+)
 from .compiler import Compiled, compile
 from .control import VMCController
 from .core import SO2, Euclidean, Param, ParamSet, Product, Quaternion, Signals, register
@@ -38,6 +48,10 @@ from .mechanisms import (
     LinearSpring,
     Mechanism,
     MotorAngle,
+    NeuralDamper,
+    NeuralInertance,
+    NeuralPotential,
+    NeuralSpring,
     Norm,
     OrientationError,
     PhaseSpring,
@@ -117,6 +131,10 @@ __all__ = [
     "LinearSpring",
     "Mechanism",
     "MotorAngle",
+    "NeuralDamper",
+    "NeuralInertance",
+    "NeuralPotential",
+    "NeuralSpring",
     "Norm",
     "OrientationError",
     "Param",
@@ -159,6 +177,7 @@ __all__ = [
     "math",
     "optimization",
     "register",
+    "safety",
     "sim",
     "testing",
     "viz",

@@ -7,8 +7,9 @@ name = "virtualmodelcontrol"
 dynamic = ["version"]
 description = "Virtual Model Control: robots and controllers as mechanisms of springs, dampers and inertances, compiled with CasADi."
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+# MIT, except the FR3's description, which is Franka's (Apache-2.0).
+license = "MIT AND Apache-2.0"
+license-files = ["LICENSE", "src/virtualmodelcontrol/robots/franka_description/LICENSE", "src/virtualmodelcontrol/robots/franka_description/NOTICE"]
 authors = [{ name = "Lorenzo Vignoli" }]
 requires-python = ">=3.10"
 dependencies = [
@@ -40,6 +41,11 @@ docs = [
     "myst-nb>=1.1",
     "sphinx-immaterial>=0.13",
     "sphinx-design>=0.5",
+    "mujoco>=3.3",
+    "torch>=2.0",
+]
+mujoco = [
+    "mujoco>=3.3",
 ]
 torch = [
     "torch>=2.0",
@@ -139,7 +145,7 @@ name = "Layers: each layer imports only from the layers below it"
 type = "layers"
 layers = [
     "virtualmodelcontrol.grasp | virtualmodelcontrol.adaptation | virtualmodelcontrol.optimization",
-    "virtualmodelcontrol.estimation | virtualmodelcontrol.identification | virtualmodelcontrol.learning",
+    "virtualmodelcontrol.estimation | virtualmodelcontrol.identification | virtualmodelcontrol.learning | virtualmodelcontrol.safety",
     "virtualmodelcontrol.sim",
     "virtualmodelcontrol.control",
     "virtualmodelcontrol.compiler | virtualmodelcontrol.dynamics",
@@ -174,6 +180,7 @@ source_modules = [
     "virtualmodelcontrol.optimization",
     "virtualmodelcontrol.grasp",
     "virtualmodelcontrol.learning",
+    "virtualmodelcontrol.safety",
 ]
 forbidden_modules = [
     "virtualmodelcontrol.robots",

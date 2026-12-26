@@ -8,6 +8,9 @@ build:
     post_checkout:
       # The package version comes from git tags, which a shallow clone may lack.
       - git fetch --unshallow --tags || true
+    pre_install:
+      # PyTorch without the gigabytes for the graphics card.
+      - pip install torch --index-url https://download.pytorch.org/whl/cpu
 
 sphinx:
   configuration: docs/conf.py

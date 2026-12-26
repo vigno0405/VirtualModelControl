@@ -12,7 +12,7 @@ from matplotlib.patches import FancyArrowPatch
 from numpy.typing import ArrayLike
 
 from ..core.params import constants
-from ..models import PCC, Assembly, LinearCoupling, SerialChain, evaluate_frame
+from ..models import PCC, Assembly, LinearCoupling, RigidTree, SerialChain, evaluate_frame
 from .style import PALETTE
 
 AXES = {"x": 0, "y": 1, "z": 2}
@@ -51,6 +51,8 @@ def _parts(robot: Any, q: ArrayLike, n: int = 60) -> list[tuple[np.ndarray, bool
         s = ca.SX.sym("s")
         f = ca.Function("backbone", [s], [model.frame(ca.DM(q), s, p)[1]])
         return [(np.array(f.map(n)(np.linspace(0.0, 1.0, n))).T, False)]
+    if isinstance(model, RigidTree):
+        return _tree_parts(model, q, p)
     if isinstance(model, SerialChain):
         points = [np.array(x).ravel() for x in model.joint_points(ca.DM(q), p)]
         end = next((site for site in ("tip", "tool") if site in model.sites), None)
@@ -60,6 +62,32 @@ def _parts(robot: Any, q: ArrayLike, n: int = 60) -> list[tuple[np.ndarray, bool
     if not model.sites:  # joint-space models have no geometry to draw
         return []
     return [(np.array([evaluate_frame(model, q, site)[1] for site in model.sites]), True)]
+
+
+def _tree_parts(model: RigidTree, q: np.ndarray, p: Any) -> list[tuple[np.ndarray, bool]]:
+    """One polyline per branch, from the joint where it leaves the ones before it to its farthest
+    site, and a line from the base to each joint on it."""
+    joints = [np.array(ca.evalf(ca.DM(x))).ravel() for x in model.joint_points(ca.DM(q), p)]
+    sites: dict[int, list[np.ndarray]] = {}
+    for site, joint in model.site_joint.items():
+        sites.setdefault(joint, []).append(evaluate_frame(model, q, site)[1])
+    base = sites.get(0, [np.zeros(3)])[0]
+    parts, drawn = [], set()
+    for branch in model.branches():
+        new = [joint for joint in branch if joint not in drawn]
+        start = model.parents[new[0] - 1]
+        first = joints[new[0] - 1]
+        line = [joints[joint - 1] for joint in new]
+        if start:
+            line.insert(0, joints[start - 1])
+        else:
+            parts.append((np.array([base, first]), False))
+        ends = sites.get(new[-1], [])
+        if ends:
+            line.append(max(ends, key=lambda x: float(np.linalg.norm(x - joints[new[-1] - 1]))))
+        parts.append((np.array(line), True))
+        drawn.update(new)
+    return parts
 
 
 def draw_robot(

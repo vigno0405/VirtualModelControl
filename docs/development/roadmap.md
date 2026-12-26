@@ -4,15 +4,17 @@ nosearch: true
 
 # Roadmap
 
-Everything that was planned for the library is there. Version 2.5.0 was the last large release. The
-versions after it, 2.5.x, only fix mistakes and improve the documentation. The
-[changelog](changelog.md) says what is new in each.
+Everything that was planned for the library is there. New parts are added when a project of the lab
+needs them, as in version 3.5.0 for the Franka arm, the safety filter and the learning. The
+[changelog](changelog.md) says what is new in each version.
 
 ## To check on the robots
 
 Some numbers in the models of the robots are still assumptions, or come from two sources that don't
 agree. They have to be measured on the robots:
 
+- **Franka FR3.** The controllers, the safety filter and the ROS 2 package of [Run on the real
+  Franka](../tutorials/franka-real.md) have been tried only in simulation.
 - **ADAPT hand, grasp templates.** In `adapt.hand_map()`, the breakaway torque (0.045 N·m for every
   motor), the largest contact force (3 N) and the thickness of the skin (8 mm) are assumptions. The
   pulses of `Slip` have been tried only in simulation.

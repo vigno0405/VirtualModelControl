@@ -191,10 +191,14 @@ acceleration = model.forward(q_batch, v_batch, u_batch, p, 0.0)  # (64, 9)
 acceleration.sum().backward()  # d(acceleration)/dq, from the same graph
 ```
 
-The tests compare these values and their derivatives with CasADi, and they agree to $10^{-12}$ of
-the largest entry. The dynamics of the soft arm are an exception, with a few parts in $10^{11}$. The
-`sin` and `cos` of PyTorch differ from the usual ones in the last digit, and the mass matrix of this
-arm amplifies the difference.
+The tests compare these values and their derivatives with CasADi, and they agree to $10^{-10}$ of
+the largest entry or better. The accelerations of the soft arm are the exception, with a tolerance
+of $10^{-9}$. The `sin` and `cos` of PyTorch differ from the usual ones in the last digit, and the
+mass matrix of this arm amplifies the difference.
+
+To train a model of the library with PyTorch, there is a shorter way. `vmc.learning.TorchFunction`
+makes any CasADi function differentiable in PyTorch without generating code, as explained in [Learn
+the dynamics](learn-dynamics.md).
 
 ## Scaly
 

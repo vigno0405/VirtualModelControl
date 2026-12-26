@@ -6,6 +6,7 @@ import numpy as np
 import virtualmodelcontrol as vmc
 from virtualmodelcontrol.core import Binding, Euclidean, Param, ParamSet
 from virtualmodelcontrol.mechanisms import Context, walk
+from virtualmodelcontrol.models import evaluate_frame
 
 
 class Rod:
@@ -73,3 +74,32 @@ def flywheel(robot, K, C, Jv, bv, speed, delta, ramp=0.0, spring=vmc.PhaseSpring
 
 def controller_of(robot, ctrl):
     return vmc.VMCController(vmc.compile(vmc.VirtualMechanismSystem(robot, ctrl)))
+
+
+def compare_with_mujoco(robot, plant, links, samples=10):
+    """The robot's positions of ``links``, mass matrix and bias (Coriolis, weight, damping) against
+    those of a ``MujocoPlant``, at random states."""
+    import mujoco
+
+    dynamics = vmc.compile_dynamics(robot)
+    p, n = dynamics.live_values(), robot.model.space.nq
+    rng = np.random.default_rng(1)
+    for _ in range(samples):
+        q, v = rng.uniform(-1.0, 1.0, n), rng.normal(size=n)
+        plant.reset((q, v))
+        for link in links:
+            np.testing.assert_allclose(
+                evaluate_frame(robot.model, q, link)[1],
+                plant.data.body(link).xpos,
+                atol=1e-12,
+            )
+        full = np.zeros((plant.model.nv, plant.model.nv))
+        try:
+            mujoco.mj_fullM(plant.model, plant.data, full)
+        except TypeError:  # MuJoCo 3
+            mujoco.mj_fullM(plant.model, full, plant.data.qM)
+        mass = np.array(dynamics.mass(q, p))
+        np.testing.assert_allclose(mass, full[np.ix_(plant._v, plant._v)], atol=1e-7)
+        bias = np.array(dynamics.residual(q, v, 0 * q, 0 * q, p, 0.0)).ravel()
+        reference = (plant.data.qfrc_bias - plant.data.qfrc_passive)[plant._v]
+        np.testing.assert_allclose(bias, reference, atol=1e-6)

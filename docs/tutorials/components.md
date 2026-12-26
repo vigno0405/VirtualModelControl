@@ -62,6 +62,7 @@ and `GravityCompensation` are the most useful ones.
 | `ForceSource(y, f)` | source | $f$, a live parameter, bounded in force and in power on request |
 | `GravityCompensation(robot)` | source | $-m_i g$ on each mass of the robot |
 | `SpeedRegulator(y, b, ω, T)` | source | $b\,(\omega r(t) - \dot y)$, the ramp $r$ rising from 0 to 1 in $T$ |
+| `NeuralSpring`, `NeuralPotential`, `NeuralDamper`, `NeuralInertance` | storage, dissipation, inertance | an energy, a damping or an inertia given by a small network, to [learn](../concepts/port-hamiltonian.md) it from data |
 | `Gated(component, gate)` | that of `component` | the force of another component times a live gate between 0 and 1 (not for an inertance) |
 | `Scaled(component, g)` | that of `component` | a spring or a damper times a scalar coordinate $g > 0$: the spring stores $g V$, so it stays passive (see [Transmission efficiency](../concepts/efficiency.md)) |
 

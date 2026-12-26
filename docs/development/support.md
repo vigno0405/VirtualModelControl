@@ -20,9 +20,9 @@ every push, in these combinations:
 
 Another job uses Python 3.10 with the oldest supported packages, which are numpy 1.26, SciPy 1.11,
 CasADi 3.6 and matplotlib 3.8. The tests have also been run from a fresh clone with Python 3.11 and
-3.13. PyTorch is needed only for the models exported to it, and is tested with its newest release.
-scaly is needed only for the models rebuilt in it, and is tested on Python 3.12 with its newest 0.1
-release.
+3.13. The optional packages have their own jobs. PyTorch, for the exported models and the trainings,
+is tested with its newest release. MuJoCo is tested with 3.9, the last version for Python 3.10, and
+with its newest release. scaly is tested on Python 3.12 with its newest 0.1 release.
 
 When a version of Python reaches the end of its life, the next minor release stops supporting it,
 and the [changelog](changelog.md) says so. The same is true for old versions of numpy, SciPy, CasADi
@@ -54,9 +54,10 @@ to the format of the configuration files are listed in the changelog.
 
 :::{warning}
 The library can't guarantee that a real robot is safe. It doesn't limit the torques without the
-output stage that does it. And a controller that is passive in theory can still become unstable,
-because of the delay and the sampling of the control loop. Before the first use on a robot, read
-"Before the first run" in [Real-time runs](../tutorials/real-time.md).
+output stage that does it. The [safety filter](../tutorials/safety.md) knows only its model of the
+robot, and is not a certified safety function. And a controller that is passive in theory can still
+become unstable, because of the delay and the sampling of the control loop. Before the first use on
+a robot, read "Before the first run" in [Real-time runs](../tutorials/real-time.md).
 :::
 
 ## Problems

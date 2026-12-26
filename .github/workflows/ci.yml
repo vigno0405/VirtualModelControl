@@ -69,7 +69,24 @@ jobs:
       - run: uv pip install --system --resolution lowest-direct -e . "pytest>=8"
       - run: python -m pytest
 
-  # The models as PyTorch code need torch, which the other jobs leave out.
+  # The robots simulated by MuJoCo: 3.9, the last version for Python 3.10, and the newest one.
+  mujoco:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev,mujoco]"
+      - run: python -m pytest tests/robots tests/sim/test_mujoco_plant.py
+
+  # The models as PyTorch code and the trainings need torch, which the other jobs leave out.
   torch:
     runs-on: ubuntu-24.04
     steps:
@@ -81,7 +98,9 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: python -m pytest tests/core/test_backends.py tests/core/test_backends_torch.py
+      - run: >-
+          python -m pytest tests/core/test_backends.py tests/core/test_backends_torch.py
+          tests/learning tests/mechanisms/test_neural.py
 
   # The models as scaly functions need scaly (Python 3.12 or newer) and a C compiler.
   scaly:

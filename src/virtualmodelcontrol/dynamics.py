@@ -163,9 +163,7 @@ def compile_dynamics(
     tau_u = actuation.generalized_force(u, q, pa)
     if equations is None:
         T = 0.5 * ca.dot(v, ca.mtimes(M, v))
-        h_vec = ca.mtimes(ca.jacobian(ca.mtimes(M, v), q), ca.mtimes(G, v)) - ca.mtimes(
-            G.T, ca.gradient(T, q)
-        )
+        h_vec = ca.jtimes(ca.mtimes(M, v), q, ca.mtimes(G, v)) - ca.mtimes(G.T, ca.gradient(T, q))
         h_vec -= space.coadjoint(
             v, ca.mtimes(M, v)
         )  # velocities that do not commute (a spinning body)

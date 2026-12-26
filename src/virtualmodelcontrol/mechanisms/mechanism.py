@@ -73,7 +73,14 @@ class Mechanism:
 
     def joint(self, index: Any) -> Joint:
         """Entries of the robot's generalized coordinates: an index, a slice or a list of indices,
-        negative ones counting from the end."""
+        negative ones counting from the end; or a joint's name, or a list of them, when the model
+        has names (``joint_names``: a robot from a URDF)."""
+        names = [index] if isinstance(index, str) else index
+        if isinstance(names, (list, tuple)) and any(isinstance(n, str) for n in names):
+            find = getattr(self.model, "joint_index", None)
+            if find is None:
+                raise ValueError(f"the joints of {self.name!r} have no names: give an index")
+            index = [find(n) if isinstance(n, str) else n for n in names]
         unit = getattr(self.model, "q_unit", "")
         n = getattr(getattr(self.model, "space", None), "nq", None)
         return Joint(index if n is None else select_indices(index, n), unit)

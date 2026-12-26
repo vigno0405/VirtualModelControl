@@ -1,0 +1,10 @@
+/**:
+  torque_relay:
+    ros__parameters:
+      type: vmc_franka/TorqueRelay
+      joints: [fr3_joint1, fr3_joint2, fr3_joint3, fr3_joint4,
+               fr3_joint5, fr3_joint6, fr3_joint7]
+      limits: [30.0, 30.0, 30.0, 30.0, 8.0, 8.0, 8.0]  # [N·m], low for the first runs
+      braking: [10.0, 10.0, 10.0, 10.0, 2.0, 2.0, 1.0]  # [N·m·s/rad], when no torque arrives
+      rate: 900.0  # [N·m/s]: the arm refuses torques that change faster than 1000
+      timeout: 0.02  # [s] without a new torque before it brakes

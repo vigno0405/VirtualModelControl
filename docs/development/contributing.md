@@ -36,9 +36,17 @@ cd VirtualModelControl
 .venv/bin/sphinx-build -W -b html docs docs/_build/html
 ```
 
-The last command builds this website, at `docs/_build/html/index.html`. If PyTorch isn't installed,
-its tests are skipped. To run them too, install it with `pip install -e ".[torch]"`. The same goes
-for scaly, with `pip install -e ".[scaly]"` on Python 3.12 or newer.
+The last command builds this website, at `docs/_build/html/index.html`. The extra `docs` also
+installs PyTorch and MuJoCo, which some pages and some tests need. Without them, those tests are
+skipped. The same goes for scaly, installed with `pip install -e ".[scaly]"` on Python 3.12 or
+newer.
+
+On Linux, pip installs PyTorch with several gigabytes for the graphics card. For a smaller download,
+first install the version without them:
+
+```bash
+.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
 
 ## Code
 
@@ -46,8 +54,8 @@ for scaly, with `pip install -e ".[scaly]"` on Python 3.12 or newer.
 - **Don't write numbers in the code of a model.** Every dimension and every physical quantity is a
   `Param`, with its default value in the template of the robot. The templates accept the dimensions
   as arguments.
-- **Write each model once**, with CasADi. The numpy, PyTorch and scaly versions are generated from it
-  (`core.backends`, `core.scaly_backend`), so please don't add a second copy.
+- **Write each model once**, with CasADi. The numpy, PyTorch and scaly versions are generated from
+  it (`core.backends`, `core.scaly_backend`), so please don't add a second copy.
 - **Keep the docstrings short**, from one to three lines in the numpydoc style, with the units of
   physical quantities. The theory belongs in the documentation.
 - **New behavior is optional.** People pin a version for their experiments, and a finished
@@ -94,8 +102,8 @@ A page should read like an explanation to a new colleague, in an impersonal styl
 
 There are also some technical rules:
 
-- Add a new tutorial to `docs/index.md`, in the tab of its topic (Build, Run, Force and energy, Plan
-  or Grasp).
+- Add a new tutorial to `docs/index.md`, in the tab of its topic (Build, Run, Force and energy,
+  Planning, Grasp or Learning).
 - Write `keywords` at the top of the page, with the words that somebody might search for and that
   are not in the title. The search treats them like the title.
 - Visible lines of code have at most 76 characters.

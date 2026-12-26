@@ -10,8 +10,8 @@ import casadi as ca
 import numpy as np
 
 from ..dynamics import compile_dynamics
+from ..sim.runlog import read_log
 from .identifiability import blind_directions, check_smoothing, undetermined
-from .stiffness import _read
 
 
 @dataclass
@@ -82,7 +82,7 @@ def fit_params(
 
     samples = []
     for run in runs:
-        rows, ts, qs, vs, us, keep = _read(run)
+        rows, ts, qs, vs, us, keep = read_log(run)
         if "a" in rows:
             accel = np.asarray(rows["a"], dtype=float)
         else:
