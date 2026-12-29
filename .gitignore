@@ -35,5 +35,8 @@ docs/tutorials/walk.yaml
 docs/tutorials/again.yaml
 docs/tutorials/session.yaml
 
+# Settings of the editor, with paths of one computer
+.vscode/
+
 # Lock file written by editor tooling; the project pins nothing
 uv.lock

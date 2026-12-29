@@ -57,7 +57,7 @@ intersphinx_mapping = {
 }
 
 # The changelog's comparison of a new version exists only once the version is tagged.
-linkcheck_ignore = [r"https://github\.com/vigno0405/VirtualModelControl/compare/.*"]
+linkcheck_ignore = [r"https://github\.com/CREATE-Lab-EPFL/VirtualModelControl/compare/.*"]
 
 html_theme = "sphinx_immaterial"
 html_title = "virtualmodelcontrol"
@@ -68,7 +68,8 @@ exclude_patterns = ["_build", "jupyter_execute", "schematics", "_ext"]
 # The layout of Material for MkDocs: the sections of the site as tabs under the header, the
 # pages of the current section in the left sidebar, the outline of the page on the right.
 html_theme_options = {
-    "repo_url": "https://github.com/vigno0405/VirtualModelControl",
+    "site_url": "https://create-lab-epfl.github.io/VirtualModelControl/",  # for sitemap.xml
+    "repo_url": "https://github.com/CREATE-Lab-EPFL/VirtualModelControl",
     "repo_name": "VirtualModelControl",
     "icon": {"repo": "fontawesome/brands/github"},
     "font": {"text": "Inter", "code": "JetBrains Mono"},
@@ -102,7 +103,7 @@ html_theme_options = {
     "social": [
         {
             "icon": "fontawesome/brands/github",
-            "link": "https://github.com/vigno0405/VirtualModelControl",
+            "link": "https://github.com/CREATE-Lab-EPFL/VirtualModelControl",
         },
         {
             "icon": "fontawesome/brands/python",

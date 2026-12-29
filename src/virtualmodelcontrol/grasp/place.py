@@ -213,4 +213,4 @@ def _opposes(
         pushes.append(_pushes(hand, prim, T, digit, hand.pressing(digit, which)))
         if not len(pushes[-1]):
             return False
-    return _opposed(pushes[0], pushes[1:])[0] <= np.arctan(mu)
+    return bool(_opposed(pushes[0], pushes[1:])[0] <= np.arctan(mu))

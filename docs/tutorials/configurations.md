@@ -46,7 +46,7 @@ becomes a goal called `ref`, exactly like `tip - [0.1, 0.0, 0.40]` in Python.
 ## Run it
 
 Download
-[reach.yaml](https://github.com/vigno0405/VirtualModelControl/blob/main/docs/tutorials/reach.yaml)
+[reach.yaml](https://github.com/CREATE-Lab-EPFL/VirtualModelControl/blob/main/docs/tutorials/reach.yaml)
 into the folder where the code runs. It contains two more sections, `swaps` and `experiment`,
 explained below. The order of the sections doesn't matter.
 

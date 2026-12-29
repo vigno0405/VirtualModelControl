@@ -110,3 +110,14 @@ computed from the angles of the motors, with the exact inverse of the transmissi
 
 The same function also gives the energy and the power of the controller, which are used in
 [Passivity](passivity.md).
+
+## References
+
+- J. Pratt, C.-M. Chew, A. Torres, P. Dilworth and G. Pratt, *Virtual Model Control: an intuitive
+  approach for bipedal locomotion*, The International Journal of Robotics Research, 2001. The method
+  and its name come from the work of this group on walking robots.
+- D. Larby and F. Forni, [Optimal Virtual Model Control for robotics: design and tuning of
+  passivity-based controllers](https://arxiv.org/abs/2411.06627), 2024. It simulates the robot with
+  its virtual mechanism, and tunes the parameters by optimization.
+- [VMRobotControl.jl](https://github.com/Cambridge-Control-Lab/VMRobotControl.jl), from the
+  University of Cambridge, is a library for Virtual Model Control in Julia.

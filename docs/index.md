@@ -3,6 +3,11 @@ file_format: mystnb
 kernelspec:
   name: python3
 hide-navigation: true
+myst:
+  html_meta:
+    description: >-
+      A Python library for Virtual Model Control: robots, from soft arms to hands, controlled with
+      virtual springs and dampers, in simulation and on the hardware.
 ---
 
 # virtualmodelcontrol
@@ -12,9 +17,9 @@ hide-navigation: true
 :class-container: hero
 
 ::::{grid-item}
-`virtualmodelcontrol` is a Python library to control robots with virtual springs and dampers. The
-controller is designed by choosing where to attach them and how stiff they are, and the library
-turns them into motor torques, in simulation and on the real robot.
+`virtualmodelcontrol` is a Python library for Virtual Model Control, which moves robots with virtual
+springs and dampers. The controller is designed by choosing where to attach them and how stiff they
+are, and the library turns them into motor torques, in simulation and on the real robot.
 
 ```{raw} html
 <button type="button" class="hero-search">
@@ -165,8 +170,9 @@ examples](installation.md#run-the-examples).
 This library is developed by Lorenzo Vignoli at the [CREATE Lab](https://www.epfl.ch/labs/create/)
 of EPFL, with Prof. Josie Hughes, in collaboration with Prof. Fulvio Forni at the University of
 Cambridge. To cite it, use the information in the `CITATION.cff` file of the
-[repository](https://github.com/vigno0405/VirtualModelControl). If something doesn't work or isn't
-clear, please [open an issue](https://github.com/vigno0405/VirtualModelControl/issues).
+[repository](https://github.com/CREATE-Lab-EPFL/VirtualModelControl). If something doesn't work or
+isn't clear, please [open an
+issue](https://github.com/CREATE-Lab-EPFL/VirtualModelControl/issues).
 
 ```{toctree}
 :hidden:

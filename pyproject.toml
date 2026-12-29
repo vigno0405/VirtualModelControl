@@ -64,8 +64,8 @@ dev = [
 ]
 
 [project.urls]
-Repository = "https://github.com/vigno0405/VirtualModelControl"
-Documentation = "https://vigno0405.github.io/VirtualModelControl/"
+Repository = "https://github.com/CREATE-Lab-EPFL/VirtualModelControl"
+Documentation = "https://create-lab-epfl.github.io/VirtualModelControl/"
 
 [tool.hatch.version]
 source = "vcs"

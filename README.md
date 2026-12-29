@@ -1,20 +1,20 @@
-<a href="https://www.epfl.ch/labs/create/"><img align="right" height="72" src="https://raw.githubusercontent.com/vigno0405/VirtualModelControl/main/docs/_static/create-lab.png" alt="CREATE Lab, EPFL"></a>
+<a href="https://www.epfl.ch/labs/create/"><img align="right" height="72" src="https://raw.githubusercontent.com/CREATE-Lab-EPFL/VirtualModelControl/main/docs/_static/create-lab.png" alt="CREATE Lab, EPFL"></a>
 
 # VirtualModelControl
 
-`virtualmodelcontrol` is a Python library to control robots with virtual springs and dampers. The
-controller is designed by choosing where to attach them and how stiff they are, like building a
-small mechanism around the robot. The library turns this mechanism into motor torques, fast enough
-for the real robot.
+`virtualmodelcontrol` is a Python library for Virtual Model Control, which moves robots with virtual
+springs and dampers. The controller is designed by choosing where to attach them and how stiff they
+are, like building a small mechanism around the robot. The library turns this mechanism into motor
+torques, fast enough for the real robot.
 
 <p align="center">
-  <a href="https://vigno0405.github.io/VirtualModelControl/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vigno0405/VirtualModelControl/main/docs/_static/logo-light.svg"><img src="https://raw.githubusercontent.com/vigno0405/VirtualModelControl/main/docs/_static/logo.svg" height="64" align="middle" alt="virtualmodelcontrol logo"></picture></a>
+  <a href="https://create-lab-epfl.github.io/VirtualModelControl/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/CREATE-Lab-EPFL/VirtualModelControl/main/docs/_static/logo-light.svg"><img src="https://raw.githubusercontent.com/CREATE-Lab-EPFL/VirtualModelControl/main/docs/_static/logo.svg" height="64" align="middle" alt="virtualmodelcontrol logo"></picture></a>
   &nbsp;
-  <a href="https://vigno0405.github.io/VirtualModelControl/"><img src="https://img.shields.io/badge/Documentation-tutorials%20%C2%B7%20examples%20%C2%B7%20API-3c5488?style=for-the-badge&labelColor=13294b" align="middle" alt="Documentation: tutorials, examples, API"></a>
+  <a href="https://create-lab-epfl.github.io/VirtualModelControl/"><img src="https://img.shields.io/badge/Documentation-tutorials%20%C2%B7%20examples%20%C2%B7%20API-3c5488?style=for-the-badge&labelColor=13294b" align="middle" alt="Documentation: tutorials, examples, API"></a>
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/vigno0405/VirtualModelControl/main/docs/_static/readme-hero.svg" width="820" alt="A soft arm whose tip a virtual spring pulls towards a goal, and the distance from the tip to the goal over time">
+  <img src="https://raw.githubusercontent.com/CREATE-Lab-EPFL/VirtualModelControl/main/docs/_static/readme-hero.svg" width="820" alt="A soft arm whose tip a virtual spring pulls towards a goal, and the distance from the tip to the goal over time">
 </p>
 
 *A virtual spring pulls the tip of a soft arm to a goal. The code for this figure is below.*
@@ -127,25 +127,25 @@ information in [CITATION.cff][cite]. The code is released under the [MIT license
 description of the Franka arm comes from Franka Robotics, under the [Apache License 2.0][apache].
 
 [lab]: https://www.epfl.ch/labs/create/
-[install]: https://vigno0405.github.io/VirtualModelControl/installation.html
-[first]: https://vigno0405.github.io/VirtualModelControl/tutorials/first-controller.html
-[intro]: https://vigno0405.github.io/VirtualModelControl/tutorials/introduction.html
-[passivity]: https://vigno0405.github.io/VirtualModelControl/concepts/passivity.html
-[issues]: https://github.com/vigno0405/VirtualModelControl/issues
-[figure]: https://github.com/vigno0405/VirtualModelControl/blob/main/docs/scripts/readme_figure.py
-[soft-arm]: https://vigno0405.github.io/VirtualModelControl/examples/soft-arm.html
-[hanging-arm]: https://vigno0405.github.io/VirtualModelControl/examples/hanging-arm.html
-[two-arms]: https://vigno0405.github.io/VirtualModelControl/examples/two-arms.html
-[finger]: https://vigno0405.github.io/VirtualModelControl/examples/finger.html
-[hand]: https://vigno0405.github.io/VirtualModelControl/examples/hand.html
-[franka]: https://vigno0405.github.io/VirtualModelControl/examples/franka.html
-[turtle]: https://vigno0405.github.io/VirtualModelControl/examples/turtle.html
-[explorer]: https://vigno0405.github.io/VirtualModelControl/grasp-explorer.html
-[first-grasp]: https://vigno0405.github.io/VirtualModelControl/tutorials/first-grasp.html
-[docs]: https://vigno0405.github.io/VirtualModelControl/
-[changelog]: https://vigno0405.github.io/VirtualModelControl/development/changelog.html
-[roadmap]: https://vigno0405.github.io/VirtualModelControl/development/roadmap.html
-[contributing]: https://vigno0405.github.io/VirtualModelControl/development/contributing.html
-[cite]: https://github.com/vigno0405/VirtualModelControl/blob/main/CITATION.cff
-[license]: https://github.com/vigno0405/VirtualModelControl/blob/main/LICENSE
-[apache]: https://github.com/vigno0405/VirtualModelControl/blob/main/src/virtualmodelcontrol/robots/franka_description/LICENSE
+[install]: https://create-lab-epfl.github.io/VirtualModelControl/installation.html
+[first]: https://create-lab-epfl.github.io/VirtualModelControl/tutorials/first-controller.html
+[intro]: https://create-lab-epfl.github.io/VirtualModelControl/tutorials/introduction.html
+[passivity]: https://create-lab-epfl.github.io/VirtualModelControl/concepts/passivity.html
+[issues]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/issues
+[figure]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/blob/main/docs/scripts/readme_figure.py
+[soft-arm]: https://create-lab-epfl.github.io/VirtualModelControl/examples/soft-arm.html
+[hanging-arm]: https://create-lab-epfl.github.io/VirtualModelControl/examples/hanging-arm.html
+[two-arms]: https://create-lab-epfl.github.io/VirtualModelControl/examples/two-arms.html
+[finger]: https://create-lab-epfl.github.io/VirtualModelControl/examples/finger.html
+[hand]: https://create-lab-epfl.github.io/VirtualModelControl/examples/hand.html
+[franka]: https://create-lab-epfl.github.io/VirtualModelControl/examples/franka.html
+[turtle]: https://create-lab-epfl.github.io/VirtualModelControl/examples/turtle.html
+[explorer]: https://create-lab-epfl.github.io/VirtualModelControl/grasp-explorer.html
+[first-grasp]: https://create-lab-epfl.github.io/VirtualModelControl/tutorials/first-grasp.html
+[docs]: https://create-lab-epfl.github.io/VirtualModelControl/
+[changelog]: https://create-lab-epfl.github.io/VirtualModelControl/development/changelog.html
+[roadmap]: https://create-lab-epfl.github.io/VirtualModelControl/development/roadmap.html
+[contributing]: https://create-lab-epfl.github.io/VirtualModelControl/development/contributing.html
+[cite]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/blob/main/CITATION.cff
+[license]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/blob/main/LICENSE
+[apache]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/blob/main/src/virtualmodelcontrol/robots/franka_description/LICENSE

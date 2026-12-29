@@ -63,6 +63,6 @@ a robot, read "Before the first run" in [Real-time runs](../tutorials/real-time.
 ## Problems
 
 Bugs, and pages that don't work as they say, can be reported on the [issue
-tracker](https://github.com/vigno0405/VirtualModelControl/issues). A report should include the
+tracker](https://github.com/CREATE-Lab-EPFL/VirtualModelControl/issues). A report should include the
 output of `pip show virtualmodelcontrol` and of
 `python -c "import casadi, numpy; print(casadi.__version__, numpy.__version__)"`.

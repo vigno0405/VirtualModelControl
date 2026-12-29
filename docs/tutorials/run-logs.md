@@ -262,9 +262,9 @@ Add these lines to the section `experiment`:
 configuration file. `record` lists the groups of signals to add.
 
 To try it, download
-[reach.yaml](https://github.com/vigno0405/VirtualModelControl/blob/main/docs/tutorials/reach.yaml)
+[reach.yaml](https://github.com/CREATE-Lab-EPFL/VirtualModelControl/blob/main/docs/tutorials/reach.yaml)
 and
-[run-settings.yaml](https://github.com/vigno0405/VirtualModelControl/blob/main/docs/tutorials/run-settings.yaml)
+[run-settings.yaml](https://github.com/CREATE-Lab-EPFL/VirtualModelControl/blob/main/docs/tutorials/run-settings.yaml)
 into the folder where the code runs. The next piece of code adds these lines to the end of
 `reach.yaml`, and runs the result:
 

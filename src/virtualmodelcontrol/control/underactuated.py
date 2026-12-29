@@ -299,7 +299,10 @@ class DirectionalForce:
         self._site = site
         actuation = compiled.system.actuation
         B = getattr(actuation, "params", {}).get("B")
-        self._E = projector(np.reshape(B.value, (actuation.n, actuation.m), order="F")) if B else 0
+        # Without a B every joint has its motor, and nothing is lost.
+        self._E = (
+            projector(np.reshape(B.value, (actuation.n, actuation.m), order="F")) if B else None
+        )
         self.s = 0.0
         self.reading = 0.0
 
@@ -311,7 +314,7 @@ class DirectionalForce:
         for s in (0.0, 1.0):
             p[self._where] = np.ravel(self.K + s * np.outer(self.n, self.n), order="F")
             tau.append(np.array(compiled.tau(q, v, controller.z, p, x[-1])).ravel())
-        realized = [t - self._E @ t for t in tau]
+        realized = tau if self._E is None else [t - self._E @ t for t in tau]
         g = self._kin.jacobian(q, self._site).T @ self.n
         c0 = float(g @ realized[0]) / float(g @ g)
         return c0, float(g @ (realized[1] - realized[0])) / float(g @ g)

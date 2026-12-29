@@ -289,6 +289,25 @@ def test_the_force_floor_keeps_the_stiffness_positive_for_any_force():
     assert tracker.s == pytest.approx(0.95 * -150.0, rel=1e-3)
 
 
+def test_directional_force_on_a_robot_with_a_motor_on_every_joint():
+    from virtualmodelcontrol.robots import ur5
+
+    robot = ur5.arm()
+    q, v = np.array([0.1, -1.2, 1.4, -0.9, 0.5, 0.2]), np.zeros(6)
+    ctrl = vmc.Mechanism("ctrl")
+    ctrl.add("reach", vmc.LinearSpring(robot.point("tool") - [0.4, 0.1, 0.4], 150.0 * np.eye(3)))
+    controller = vmc.VMCController(vmc.compile(vmc.VirtualMechanismSystem(robot, ctrl)))
+    meas = vmc.Signals(0.0, motor_position=q, motor_velocity=v)
+    controller.reset(0.0, meas)
+    controller.step(0.0, meas)
+    tracker = ua.DirectionalForce(
+        controller, "tool", "ctrl.reach.stiffness", [1, 0, 0], 3.0, rate=2.0
+    )
+    for _ in range(4000):
+        tracker.step(controller, q, v, 1e-2)
+    assert tracker.reading == pytest.approx(3.0, abs=1e-2)  # no projection: the motors give it all
+
+
 def test_the_frozen_point_holds_the_passive_joint_at_its_rest_only():
     from virtualmodelcontrol.robots import planar
 

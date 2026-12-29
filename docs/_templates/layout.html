@@ -1,0 +1,9 @@
+{#- The home page's title in the browser and in the search engines says what the library is for. -#}
+{% extends "!layout.html" %}
+{% block htmltitle %}
+  {% if page.is_homepage %}
+    <title>virtualmodelcontrol: Virtual Model Control in Python</title>
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}

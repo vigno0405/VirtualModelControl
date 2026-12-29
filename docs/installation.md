@@ -98,7 +98,7 @@ activated. This is intended, and ROS's value comes back when the environment is 
 The newest code is on the `main` branch on GitHub, and can be installed directly:
 
 ```bash
-pip install --upgrade "git+https://github.com/vigno0405/VirtualModelControl.git"
+pip install --upgrade "git+https://github.com/CREATE-Lab-EPFL/VirtualModelControl.git"
 ```
 
 This documentation always describes that version. When `main` contains something that has not been
@@ -130,10 +130,10 @@ In an experiment, the code should stay the same from one day to the next. Instal
 and change it only on purpose:
 
 ```bash
-pip install "virtualmodelcontrol==3.6.0"
+pip install "virtualmodelcontrol==3.6.1"
 ```
 
-In a `requirements.txt` file, write `virtualmodelcontrol==3.6.0`. In a conda `environment.yml`, list
+In a `requirements.txt` file, write `virtualmodelcontrol==3.6.1`. In a conda `environment.yml`, list
 the same line under `pip:`. `pip show virtualmodelcontrol` prints the installed version. The
 [changelog](development/changelog.md) says what changed between one version and the next.
 

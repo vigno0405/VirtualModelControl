@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [3.6.1] - 2026-12-29
+
+The repository moves to the organization of the CREATE Lab on GitHub.
+
+### Changed
+- The repository is now at
+  [CREATE-Lab-EPFL/VirtualModelControl](https://github.com/CREATE-Lab-EPFL/VirtualModelControl), and
+  the documentation at
+  [create-lab-epfl.github.io/VirtualModelControl](https://create-lab-epfl.github.io/VirtualModelControl/).
+  GitHub redirects the old address of the repository, but not that of the documentation. In an
+  existing clone, `git remote set-url origin` sets the new one.
+
+### Fixed
+- `control.underactuated.DirectionalForce` works on a robot with a motor on every joint, such as the
+  UR5. It gave a `ValueError` at the first step.
+
+### Documentation
+- [Virtual Model Control](https://create-lab-epfl.github.io/VirtualModelControl/concepts/vmc.html)
+  has references: the original work of Pratt et al., the optimal tuning of Larby and Forni, and
+  VMRobotControl.jl, the library in Julia.
+- The website has a description, a title that names the method, and a sitemap, so that search engines
+  can find it.
+
 ## [3.6.0] - 2026-12-27
 
 The safety filter and the learning act on the virtual mechanism. The torques are always those of
@@ -263,7 +286,7 @@ the ones of 2.5.1.
 - When `vmc.grasp.compile` finds no place for an object, the message says to pass `pose=` to set its
   pose.
 - The list of the packages that pip installs moved from the README to
-  [Installation](https://vigno0405.github.io/VirtualModelControl/installation.html).
+  [Installation](https://create-lab-epfl.github.io/VirtualModelControl/installation.html).
 
 ### Fixed
 
@@ -1468,33 +1491,34 @@ First public release.
 - `robots.adapt`: the ADAPT finger (two motors, coupled distal joints), joint-angle coordinate and
   joint-limit spring.
 
-[Unreleased]: https://github.com/vigno0405/VirtualModelControl/compare/v3.5.0...HEAD
-[3.6.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.5.0...v3.6.0
-[3.5.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.3.0...v3.5.0
-[3.3.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.2.0...v3.3.0
-[3.2.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.1.0...v3.2.0
-[3.1.0]: https://github.com/vigno0405/VirtualModelControl/compare/v3.0.1...v3.1.0
-[3.0.1]: https://github.com/vigno0405/VirtualModelControl/compare/v3.0.0...v3.0.1
-[3.0.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.7.0...v3.0.0
-[2.7.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.6.0...v2.7.0
-[2.6.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.3...v2.6.0
-[2.5.3]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.2...v2.5.3
-[2.5.2]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.1...v2.5.2
-[2.5.1]: https://github.com/vigno0405/VirtualModelControl/compare/v2.5.0...v2.5.1
-[2.5.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.2.0...v2.5.0
-[2.2.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.1.0...v2.2.0
-[2.1.0]: https://github.com/vigno0405/VirtualModelControl/compare/v2.0.0...v2.1.0
-[2.0.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.6.0...v2.0.0
-[1.6.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.5.0...v1.6.0
-[1.5.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.4.0...v1.5.0
-[1.4.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.3.0...v1.4.0
-[1.3.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.2.2...v1.3.0
-[1.2.2]: https://github.com/vigno0405/VirtualModelControl/compare/v1.2.1...v1.2.2
-[1.2.1]: https://github.com/vigno0405/VirtualModelControl/compare/v1.2.0...v1.2.1
-[1.2.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.1.0...v1.2.0
-[1.1.0]: https://github.com/vigno0405/VirtualModelControl/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/vigno0405/VirtualModelControl/compare/v0.5.0...v1.0.0
-[0.5.0]: https://github.com/vigno0405/VirtualModelControl/compare/v0.3.0...v0.5.0
-[0.3.0]: https://github.com/vigno0405/VirtualModelControl/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/vigno0405/VirtualModelControl/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/vigno0405/VirtualModelControl/releases/tag/v0.1.0
+[Unreleased]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v3.6.1...HEAD
+[3.6.1]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v3.6.0...v3.6.1
+[3.6.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v3.5.0...v3.6.0
+[3.5.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v3.3.0...v3.5.0
+[3.3.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v3.2.0...v3.3.0
+[3.2.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v3.1.0...v3.2.0
+[3.1.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v3.0.1...v3.1.0
+[3.0.1]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v3.0.0...v3.0.1
+[3.0.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v2.7.0...v3.0.0
+[2.7.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v2.6.0...v2.7.0
+[2.6.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v2.5.3...v2.6.0
+[2.5.3]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v2.5.2...v2.5.3
+[2.5.2]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v2.5.1...v2.5.2
+[2.5.1]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v2.5.0...v2.5.1
+[2.5.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v2.2.0...v2.5.0
+[2.2.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v2.1.0...v2.2.0
+[2.1.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v1.6.0...v2.0.0
+[1.6.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v1.5.0...v1.6.0
+[1.5.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v1.2.2...v1.3.0
+[1.2.2]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v1.2.1...v1.2.2
+[1.2.1]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v0.5.0...v1.0.0
+[0.5.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v0.3.0...v0.5.0
+[0.3.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/releases/tag/v0.1.0

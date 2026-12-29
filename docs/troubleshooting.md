@@ -8,8 +8,8 @@ keywords: errors, problems, help, crash, slow, ROS
 # Troubleshooting
 
 Here are the problems that people meet most often, and how to solve them. Other problems can be
-reported [as an issue](https://github.com/vigno0405/VirtualModelControl/issues), with the code that
-was run and its output.
+reported [as an issue](https://github.com/CREATE-Lab-EPFL/VirtualModelControl/issues), with the code
+that was run and its output.
 
 ## Import errors with ROS 2 sourced
 

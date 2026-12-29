@@ -1,14 +1,14 @@
 cff-version: 1.2.0
 message: "To cite this software, use the entry below."
 type: software
-version: 3.6.0
-date-released: "2026-12-27"
+version: 3.6.1
+date-released: "2026-12-29"
 title: "virtualmodelcontrol: Virtual Model Control for robots"
 authors:
   - family-names: Vignoli
     given-names: Lorenzo
     affiliation: "EPFL"
-repository-code: "https://github.com/vigno0405/VirtualModelControl"
+repository-code: "https://github.com/CREATE-Lab-EPFL/VirtualModelControl"
 license: MIT
 keywords:
   - robotics

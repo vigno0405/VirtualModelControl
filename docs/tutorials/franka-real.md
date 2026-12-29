@@ -106,7 +106,7 @@ The relay receives the torques and sends them to the arm, with three protections
   for example, when the Python node is stopped.
 
 This is the function that runs every millisecond. The whole file is
-[torque_relay.cpp](https://github.com/vigno0405/VirtualModelControl/blob/main/docs/tutorials/franka_ros2/src/torque_relay.cpp):
+[torque_relay.cpp](https://github.com/CREATE-Lab-EPFL/VirtualModelControl/blob/main/docs/tutorials/franka_ros2/src/torque_relay.cpp):
 
 ```{literalinclude} franka_ros2/src/torque_relay.cpp
 :language: cpp
@@ -137,7 +137,7 @@ its examples already tried on the arm. The package of this page goes into the sa
 `~/franka_ros2_ws`:
 
 ```bash
-git clone --depth 1 https://github.com/vigno0405/VirtualModelControl.git ~/VirtualModelControl
+git clone --depth 1 https://github.com/CREATE-Lab-EPFL/VirtualModelControl.git ~/VirtualModelControl
 cp -r ~/VirtualModelControl/docs/tutorials/franka_ros2 ~/franka_ros2_ws/src/vmc_franka
 cd ~/franka_ros2_ws
 source install/setup.bash
