@@ -10,6 +10,7 @@ authors:
     affiliation: "EPFL"
 repository-code: "https://github.com/CREATE-Lab-EPFL/VirtualModelControl"
 license: MIT
+doi: 10.5281/zenodo.25750720
 keywords:
   - robotics
   - virtual model control

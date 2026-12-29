@@ -122,9 +122,13 @@ If something doesn't work or isn't clear, please [open an issue][issues]. To con
 ## Authors
 
 This library is developed by Lorenzo Vignoli at the [CREATE Lab][lab] of EPFL, with Prof. Josie
-Hughes, in collaboration with Prof. Fulvio Forni at the University of Cambridge. To cite it, use the
-information in [CITATION.cff][cite]. The code is released under the [MIT license][license]. The
-description of the Franka arm comes from Franka Robotics, under the [Apache License 2.0][apache].
+Hughes, in collaboration with Prof. Fulvio Forni at the University of Cambridge. The code is
+released under the [MIT license][license]. The description of the Franka arm comes from Franka
+Robotics, under the [Apache License 2.0][apache].
+
+To cite the library, use the information in [CITATION.cff][cite]. Its DOI is
+[10.5281/zenodo.25750720][doi], which leads to the newest version. Every version also has a DOI of
+its own, listed on the same page, for the experiments that used it.
 
 [lab]: https://www.epfl.ch/labs/create/
 [install]: https://create-lab-epfl.github.io/VirtualModelControl/installation.html
@@ -147,5 +151,6 @@ description of the Franka arm comes from Franka Robotics, under the [Apache Lice
 [roadmap]: https://create-lab-epfl.github.io/VirtualModelControl/development/roadmap.html
 [contributing]: https://create-lab-epfl.github.io/VirtualModelControl/development/contributing.html
 [cite]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/blob/main/CITATION.cff
+[doi]: https://doi.org/10.5281/zenodo.25750720
 [license]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/blob/main/LICENSE
 [apache]: https://github.com/CREATE-Lab-EPFL/VirtualModelControl/blob/main/src/virtualmodelcontrol/robots/franka_description/LICENSE

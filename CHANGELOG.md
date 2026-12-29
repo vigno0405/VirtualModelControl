@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic
 Versioning](https://semver.org/) (0.x: the API may change between minor versions).
 
+## [Unreleased]
+
+### Documentation
+- The library has a DOI on Zenodo, in the README and in `CITATION.cff`.
+
 ## [3.6.1] - 2026-12-29
 
 The repository moves to the organization of the CREATE Lab on GitHub.
